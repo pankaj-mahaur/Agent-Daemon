@@ -1,7 +1,8 @@
 {
-  "tag": "rust-v0.163.0",
+  "tag": "rust-v0.171.0",
   "names": [
     "model",
+    "presets",
     "daybreak",
     "ide",
     "permissions",
@@ -41,6 +42,8 @@
     "mention",
     "status",
     "daemon",
+    "rc",
+    "remote",
     "warnings",
     "cd",
     "pwd",
@@ -74,6 +77,16 @@
       "name": "model",
       "aliases": [],
       "desc": "choose what model and reasoning effort to use",
+      "args": true,
+      "duringTask": true,
+      "sideAllowed": false,
+      "visible": "always",
+      "popup": "shown"
+    },
+    {
+      "name": "presets",
+      "aliases": [],
+      "desc": "run or save reusable prompts and slash commands",
       "args": false,
       "duringTask": true,
       "sideAllowed": false,
@@ -104,7 +117,7 @@
       "name": "permissions",
       "aliases": [],
       "desc": "choose what Codex is allowed to do",
-      "args": false,
+      "args": true,
       "duringTask": true,
       "sideAllowed": false,
       "visible": "always",
@@ -216,7 +229,7 @@
       "desc": "rename the current thread",
       "args": true,
       "duringTask": true,
-      "sideAllowed": false,
+      "sideAllowed": true,
       "visible": "always",
       "popup": "shown"
     },
@@ -373,7 +386,7 @@
     {
       "name": "side",
       "aliases": [],
-      "desc": "start a side conversation in an ephemeral fork",
+      "desc": "start a side conversation",
       "args": true,
       "duringTask": true,
       "sideAllowed": false,
@@ -383,7 +396,7 @@
     {
       "name": "btw",
       "aliases": [],
-      "desc": "start a side conversation in an ephemeral fork",
+      "desc": "start a side conversation",
       "args": true,
       "duringTask": true,
       "sideAllowed": false,
@@ -471,6 +484,18 @@
       "popup": "shown"
     },
     {
+      "name": "rc",
+      "aliases": [
+        "remote"
+      ],
+      "desc": "manage remote control for the local background server",
+      "args": true,
+      "duringTask": true,
+      "sideAllowed": true,
+      "visible": "always",
+      "popup": "shown"
+    },
+    {
       "name": "warnings",
       "aliases": [],
       "desc": "view retained warnings and diagnostic details",
@@ -526,7 +551,7 @@
       "name": "title",
       "aliases": [],
       "desc": "configure which items appear in the terminal title",
-      "args": false,
+      "args": true,
       "duringTask": true,
       "sideAllowed": false,
       "visible": "always",
@@ -536,7 +561,7 @@
       "name": "statusline",
       "aliases": [],
       "desc": "configure which items appear in the status line",
-      "args": false,
+      "args": true,
       "duringTask": true,
       "sideAllowed": false,
       "visible": "always",
@@ -567,7 +592,7 @@
     {
       "name": "mcp",
       "aliases": [],
-      "desc": "list MCP tools; use /mcp verbose or /mcp login <name>",
+      "desc": "list MCP tools; /mcp verbose or /mcp login <name> [--environment <id>]",
       "args": true,
       "duringTask": true,
       "sideAllowed": false,
@@ -627,7 +652,7 @@
     {
       "name": "feedback",
       "aliases": [],
-      "desc": "send logs to maintainers",
+      "desc": "send logs to maintainers or save a ZIP",
       "args": false,
       "duringTask": true,
       "sideAllowed": false,
