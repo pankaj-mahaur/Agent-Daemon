@@ -22,7 +22,8 @@ unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE
 # /opt/homebrew/.../templates into the new repo ("fatal: cannot copy ...commit-msg.sample").
 mkdir -p "$ROOT/empty-template"; export GIT_TEMPLATE_DIR="$ROOT/empty-template"
 PASS=0; FAIL=0
-ok() { if ( eval "$2" ) >/dev/null 2>&1; then echo "PASS $1"; PASS=$((PASS+1)); else echo "FAIL $1"; FAIL=$((FAIL+1)); fi; }
+# A failed check prints its last stderr lines as FAIL-WHY (the sandboxed CI log shows only these lines).
+ok() { local err; if err=$( ( eval "$2" ) 2>&1 >/dev/null ); then echo "PASS $1"; PASS=$((PASS+1)); else echo "FAIL $1"; printf '%s\n' "$err" | tail -3 | sed 's/^/FAIL-WHY /'; FAIL=$((FAIL+1)); fi; }
 sha() { if command -v sha256sum >/dev/null; then sha256sum "$@" | cut -c1-64; else shasum -a 256 "$@" | cut -c1-64; fi; }
 ID=(-c user.name=flows -c user.email=flows@invalid)
 FLAGS=(--binary --no-color --no-ext-diff --no-textconv --src-prefix=a/ --dst-prefix=b/)
@@ -141,7 +142,9 @@ E0=$(snap "$W" end-0)
 E1=$(snap "$W" end-1)
 git diff "${FLAGS[@]}" "$E0" "$E1" > "$M/run.diff"
 ok "round: end-0 and end-1 refs exist" '[ -n "$E0" ] && [ -n "$E1" ]'
-ok "round: run.diff applies cleanly to end-0 (check)" 'g=$(mktemp -d); git worktree add -q --detach "$g" "$E0" && git -C "$g" apply --check --whitespace=nowarn "$M/run.diff"; r=$?; git worktree remove --force "$g"; exit $r'
+# The check worktree lives where flows puts every worktree (.claude/worktrees, hooks off): a
+# sandboxed run can't write the OS temp folder (macOS Seatbelt denied `mktemp -d`'s worktree).
+ok "round: run.diff applies cleanly to end-0 (check)" 'g="$T/.claude/worktrees/flows-r1-check"; git -c core.hooksPath="$EMPTYH" worktree add -q --detach "$g" "$E0" && git -C "$g" apply --check --whitespace=nowarn "$M/run.diff"; r=$?; git worktree remove --force "$g"; exit $r'
 # core.filemode=false (Git for Windows): a chmod isn't seen, so run diffs carry no mode
 # changes there (flows states it; Apply keeps the user's mode).
 if [ "$(git config --bool core.filemode)" = false ]; then

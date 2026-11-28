@@ -217,7 +217,16 @@ export function readinessFacts({ project, top, env = process.env, home = os.home
   const guards = readJson(guardsFile);
 
   const configHome = env.CLAUDE_CONFIG_DIR && path.isAbsolute(env.CLAUDE_CONFIG_DIR) ? env.CLAUDE_CONFIG_DIR : path.join(home, ".claude");
-  const dirs = [...new Set([project, top].filter(Boolean))];
+  // One entry per real folder: on macOS the project (/var/…) and git's top (/private/var/…) can be
+  // the same folder spelled twice, which would count its unsafe skill names twice.
+  const real = (d) => {
+    try {
+      return fs.realpathSync.native(d);
+    } catch {
+      return path.resolve(d);
+    }
+  };
+  const dirs = [...new Map([project, top].filter(Boolean).map((d) => [real(d), d])).values()];
   const settingsFiles = [path.join(configHome, "settings.json"), ...dirs.flatMap((d) => [path.join(d, ".claude", "settings.json"), path.join(d, ".claude", "settings.local.json")])];
   const allow = [];
   const deny = [];
