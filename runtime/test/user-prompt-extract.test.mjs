@@ -4,7 +4,7 @@
 
 import { LEGACY } from "../src/engine/attribution.mjs";
 import { after, test } from "node:test";
-import { existsSync as existsTemp, rmSync as rmTemp } from "node:fs";
+import { removeTempDirs } from "../testkit/temp-cleanup.mjs";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import fs from "node:fs/promises";
@@ -16,18 +16,8 @@ import { markOwnFolder } from "../src/memory/projects.mjs";
 // Every temp folder this file makes goes when its tests are done (FINAL-PLAN W7).
 const madeTemp = [];
 const track = (dir) => (madeTemp.push(dir), dir);
-// A hook's detached background work (a store upgrade) may still write for a moment: retry until gone.
 after(async () => {
-  for (const dir of madeTemp) {
-    for (let i = 0; i < 50 && existsTemp(dir); i++) {
-      try {
-        rmTemp(dir, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
-      } catch {
-        // still being written: try again
-      }
-      if (existsTemp(dir)) await new Promise((r) => setTimeout(r, 200));
-    }
-  }
+  await removeTempDirs(madeTemp);
 });
 
 const __filename = fileURLToPath(import.meta.url);
