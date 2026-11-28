@@ -60,6 +60,12 @@ async function home({ codex = false, plugin = false, env: extraEnv = {} } = {}) 
   fs.mkdirSync(env.AD_ROOT, { recursive: true });
   const db = await open({ dbPath: path.join(env.AD_ROOT, "episodic.db"), prefer: "node:sqlite" });
   db?.close();
+  // Drop an index the schema recreates: any read-write open (schema, migrations) then rewrites the
+  // file on every OS, so the "unchanged" check catches it even where SQLite would skip a no-op write.
+  const { DatabaseSync } = await import("node:sqlite");
+  const raw = new DatabaseSync(path.join(env.AD_ROOT, "episodic.db"));
+  raw.exec("DROP INDEX IF EXISTS idx_sessions_project; PRAGMA wal_checkpoint(TRUNCATE);");
+  raw.close();
   fs.writeFileSync(path.join(env.AD_ROOT, "projects.json"), JSON.stringify({ schemaVersion: 1, revision: 1, projects: [{ id: "p1", name: "shop-app", paths: [] }] }));
   lines.length = 0;
   return { h, env, ctx, lines };
@@ -77,7 +83,8 @@ function snapshot(root) {
       // SQLite's sidecars: the shared-memory index is not data; a write-ahead log must be empty.
       else if (rel === "episodic.db-shm") continue;
       else if (rel === "episodic.db-wal") assert.equal(fs.statSync(p).size, 0, "the store has unflushed writes");
-      else out[rel] = crypto.createHash("sha256").update(fs.readFileSync(p)).digest("hex");
+      // Bytes and the modified time: a write that leaves the same bytes (a no-op migration, upkeep) still counts.
+      else out[rel] = `${crypto.createHash("sha256").update(fs.readFileSync(p)).digest("hex")} ${fs.statSync(p).mtimeMs}`;
     }
   };
   walk(root);
