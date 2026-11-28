@@ -61,6 +61,7 @@ afterwards. Details and every option: [install](install.md).
 | [recall](recall.md) | What your agents get back: the session brief, prompt-time learnings, `/recall`, turning it off, other memory on the machine |
 | [tools](tools.md) | Every memory tool, which project the server serves, protocol versions |
 | [rules](rules.md) | When a correction asks or stops a command or a file edit: review's rule step, `rules` commands, allow once, pause, self-protection, what happens when the check fails, the typed code |
+| [rules evidence](rules-evidence.md) | How often rules match a look-alike call or miss a real repeat, on a frozen test set, and how to reproduce it |
 | [security](security.md) | What keeps notes in their project, and the limits |
 | [starter safety policy](security.md#starter-safety-policy-off-by-default) | `safety on` / `status` / `off`: ask before four kinds of catastrophic commands (off by default) |
 | [metrics](metrics.md) | `ad memory report`: is memory working here? `view` writes the same numbers, your learnings and your rules as one read-only HTML page |
