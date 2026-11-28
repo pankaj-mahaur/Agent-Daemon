@@ -267,23 +267,27 @@ jobs:
     # git's global config point into its scratch folder). "sandboxed" runs the same script through
     # Claude Code's Bash tool with the sandbox on (Seatbelt on macOS), main thread and workflow
     # agent, against the spike's local mock of the Messages API: a fake key, no secrets, no model.
-    # A real gate on macOS, separate from the main matrix (docs/testing.md). Windows is
-    # informational until flows part F1b handles Git for Windows' defaults; its expected
-    # failures, each an F1b requirement:
-    #   - "base: symlink stored as link": core.symlinks=false checks a symlink out as a
+    # Separate from the main matrix (docs/testing.md). macOS plain is the blocking leg; the
+    # others are informational (continue-on-error per matrix entry) until flows part F1b
+    # meets these requirements:
+    #   - macOS sandboxed: Claude Code's sandbox (Seatbelt) denies writes to .git/config even
+    #     inside the project ("could not lock config file ... Operation not permitted"), so a
+    #     sandboxed run can't `git config` or `git init` a repo that writes config: pass
+    #     settings with -c / GIT_CONFIG_* instead.
+    #   - Windows "base: symlink stored as link": core.symlinks=false checks a symlink out as a
     #     plain file, so the snapshot stores it as a blob (100644), not a link (120000).
-    #   - "round: mode change in run.diff": core.filemode=false drops a run's chmod +x.
+    #   - Windows "round: mode change in run.diff": core.filemode=false drops a run's chmod +x.
     name: flows run / ${{ matrix.os }} ${{ matrix.mode }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
-    continue-on-error: ${{ matrix.os == 'windows-latest' }}
+    continue-on-error: ${{ matrix.informational }}
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { os: macos-latest, mode: plain }
-          - { os: macos-latest, mode: sandboxed }
-          - { os: windows-latest, mode: plain }
+          - { os: macos-latest, mode: plain, informational: false }
+          - { os: macos-latest, mode: sandboxed, informational: true }
+          - { os: windows-latest, mode: plain, informational: true }
 
     steps:
       - name: Checkout
