@@ -18,7 +18,6 @@ All notable changes to agent-daemon. Format: [Keep a Changelog](https://keepacha
 - **Test runs no longer leave folders in the temp folder.** A full run used to leave about 50 (`ad-uph`, `ad-apply-dedup`, `ad-journal`, `agent-daemon-launch`, `ad-drain`, `ad-tmux` and others), and hundreds with the real home (one `ad-test-locks-<pid>` and `ad-test-launch-<pid>` per test process). Those per-process folders are now removed when the process exits; the engine removes its temp launch folder when it exits; and each leaking test file removes its folders when done.
 - **The real-engine terminal UI test no longer leaves an empty `/tmp/.git`.** The engine's Linux sandbox mounted a read-only `.git` inside its writable `/tmp` root, and while that folder existed 5 other tests failed. The test engine home now keeps `/tmp` and `$TMPDIR` out of the sandbox's writable roots.
 
-
 ## [3.2.0] — 2026-11-16
 
 ### Added
