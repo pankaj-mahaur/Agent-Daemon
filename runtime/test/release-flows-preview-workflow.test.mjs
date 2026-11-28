@@ -13,8 +13,10 @@ import { fileURLToPath } from "node:url";
 import { buildRelease, flowsArtifactNames } from "../scripts/release-flows-build.mjs";
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
-const WF = fs.readFileSync(path.join(REPO, ".github", "workflows", "release-flows-preview.yml"), "utf8");
-const MEMORY_WF = fs.readFileSync(path.join(REPO, ".github", "workflows", "release-memory.yml"), "utf8");
+// CRLF checkouts (core.autocrlf=true, Windows CI) read as LF here.
+const readText = (...p) => fs.readFileSync(path.join(REPO, ...p), "utf8").replace(/\r\n/g, "\n");
+const WF = readText(".github", "workflows", "release-flows-preview.yml");
+const MEMORY_WF = readText(".github", "workflows", "release-memory.yml");
 
 test("the workflow is dispatch-only, a dry run by default, with its own key, environment and a pre-release", () => {
   const on = WF.slice(WF.indexOf("\non:"), WF.indexOf("\npermissions:"));
