@@ -1,0 +1,91 @@
+name: Beta acceptance record
+description: Attach the JSON that `accept` wrote after you set up ad's memory on your own host.
+title: "[acceptance] <host> <surface> on <OS>"
+labels: ["beta-acceptance"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for testing. Run this in a terminal (or ask your agent to run it in its shell),
+        then paste the file it wrote below:
+
+        ```sh
+        npx -y agent-daemon-memory@beta accept --host claude-code --surface cli   # or desktop, vscode
+        npx -y agent-daemon-memory@beta accept --host codex
+        ```
+
+        From ad's clone: `ad memory accept --host <host>`. The record names no home folder and
+        holds no memory notes; read it before you paste it. The fields below mirror the JSON,
+        so fill them in only if you can't paste the file.
+  - type: textarea
+    id: record
+    attributes:
+      label: Acceptance JSON
+      description: The whole file `accept` wrote (it prints the path). Paste it as it is.
+      render: json
+    validations:
+      required: true
+  - type: dropdown
+    id: host
+    attributes:
+      label: Host
+      options:
+        - Claude Code CLI
+        - Claude Code desktop app
+        - Claude Code in VS Code
+        - Codex
+        - Other (say which below)
+    validations:
+      required: true
+  - type: input
+    id: host-version
+    attributes:
+      label: Host version
+      placeholder: "2.1.x (claude --version) or 0.163.0 (codex --version)"
+  - type: input
+    id: os
+    attributes:
+      label: OS
+      placeholder: "macOS 15, Windows 11, Ubuntu 24.04…"
+  - type: dropdown
+    id: route
+    attributes:
+      label: Route
+      options:
+        - plugin
+        - installer
+        - both (plugin and installer)
+  - type: input
+    id: install-command
+    attributes:
+      label: Install command used
+  - type: dropdown
+    id: tools-visible
+    attributes:
+      label: Tools visible in the host (/mcp)
+      options: ["yes", "no", "didn't check"]
+  - type: dropdown
+    id: project-bound
+    attributes:
+      label: Project bound
+      options: ["yes", "no", "didn't check"]
+  - type: input
+    id: capture-path
+    attributes:
+      label: Capture path
+      placeholder: "hooks, or the record tools; did you see 'saved for review'?"
+  - type: dropdown
+    id: recall
+    attributes:
+      label: Recall check (a new session brought an accepted learning back)
+      options: ["passed", "failed", "didn't check"]
+  - type: dropdown
+    id: codex-hooks
+    attributes:
+      label: "Codex only: ad's hooks trusted in /hooks"
+      options: ["yes", "no", "not Codex"]
+  - type: textarea
+    id: notes
+    attributes:
+      label: What went wrong or felt off
+      description: Anything the record doesn't say. No secrets, tokens or private paths, please.

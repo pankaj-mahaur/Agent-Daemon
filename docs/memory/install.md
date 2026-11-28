@@ -235,6 +235,25 @@ launcher starts, even when every host is already set up. `--purge-data` also del
 type `delete my memory`; it refuses while ad itself uses the same memory,
 unless you add `--force`.
 
+## Acceptance record (beta testers)
+
+```sh
+npx agent-daemon-memory accept --host claude-code --surface cli   # or desktop, vscode
+npx agent-daemon-memory accept --host codex
+```
+
+`accept` checks the activation path on your host and writes one JSON file to
+attach to a beta acceptance issue: host and version, OS, route, install
+command, tools visible, project bound, capture path, a recall check and the
+date (the fields in the [support matrix](../support-matrix.md#how-to-file-an-acceptance-record)).
+It runs `doctor`'s checks and starts the installed server against a
+throw-away store and project folder, removed afterwards: your memory is never
+changed and nothing goes over the network. It can run from the agent's own
+shell. Steps it can't check from outside a live session are listed as
+`manualSteps`; after you check recall in a new session, rerun with
+`--recall passed` or `--recall failed`. Exit code: 0 pass, 1 a check failed
+(the file is still written), 2 a bad flag.
+
 ## Reviewing what agents record
 
 In hosts without ad's hooks, the agent saves corrections with the record tools,

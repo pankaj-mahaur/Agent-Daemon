@@ -4,6 +4,9 @@ All notable changes to agent-daemon. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+### Added
+- **`accept --host claude-code|codex`: a beta acceptance record.** `npx agent-daemon-memory accept` (or `ad memory accept`) walks the activation path on your own host and writes one JSON file with the support matrix's fields: host and version (and, for Claude Code, which surface: `--surface cli|desktop|vscode`, or read from the agent's shell), OS, route (plugin or installer), install command, tools visible, project bound, capture path, a recall check, the date, and for Codex whether you trusted the hooks in `/hooks`. It reuses `doctor`'s checks and starts the installed server against a throw-away store and project, removed afterwards, so it never changes your memory; what it can't check safely is listed as a manual step (`--recall passed|failed` records the in-host recall you checked). A new issue template, *Beta acceptance record*, takes the file.
+
 ## [3.2.0] — 2026-11-16
 
 ### Added
