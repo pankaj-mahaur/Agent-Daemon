@@ -42,8 +42,10 @@ project. Nothing is used until you accept it.
   A git rule can name branches (`git push on main`).
 - **Self-protection:** whatever your rules, the check stops or asks about calls
   that would change ad itself: its commands, files, hooks or variables.
-- **Fail-closed:** while any rule exists, a check that crashes or times out
-  blocks the call instead of letting it through.
+- **Fail-closed (removed after 3.2.0):** while any rule existed, a check that
+  crashed or timed out blocked the call. The next version fails open instead,
+  and its setup, `repair` or `ad init` puts the entry back
+  ([rules](memory/rules.md#if-the-check-fails)).
 - **A typed code:** commands that lower enforcement (`rules rm`, `rules pause`,
   `safety off`, …) ask you to type a 4-letter code in your own terminal.
 

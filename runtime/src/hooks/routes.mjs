@@ -242,16 +242,16 @@ const canon = (hostEvent, matcher, h) => {
 
 /**
  * What a new route keeps from the entries of ad's it replaces (the user's own
- * edits): `onFailure` from a route of the same event (the review service sets
- * it once rules exist; "block" wins); `if` and `async` when every replaced entry
+ * edits): `onFailure` from a route of the same event, never "block" (ad's rules
+ * check fails open; 3.2.0 could leave one); `if` and `async` when every replaced entry
  * agrees; the longest timeout; for a route with no matcher of its own, a
  * matcher every replaced entry shares (SessionStart "startup", say).
  */
 function carryInto(group, route, ours) {
   const h = group.hooks[0];
   const prev = ours.filter((o) => o.hostEvent === route.hostEvent && o.info.steps.some((s) => route.steps.includes(s)));
-  const failures = ours.filter((o) => o.info.kind === "dispatcher" && o.hostEvent === route.hostEvent && o.info.event === route.event && o.handler.onFailure !== undefined).map((o) => o.handler.onFailure);
-  if (failures.length) h.onFailure = failures.includes("block") ? "block" : failures[0];
+  const failures = ours.filter((o) => o.info.kind === "dispatcher" && o.hostEvent === route.hostEvent && o.info.event === route.event && o.handler.onFailure !== undefined && o.handler.onFailure !== "block").map((o) => o.handler.onFailure);
+  if (failures.length) h.onFailure = failures[0];
   if (!prev.length) return group;
   for (const key of ["if", "async"]) {
     const vals = prev.map((o) => o.handler[key]);

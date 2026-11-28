@@ -27,7 +27,6 @@ const HOOK_ROW_CODES = {
   "Memory plugin hooks": "hooks.plugin",
   "Rules check mode (Claude Code)": "rules.mode",
   "Rules check mode (Codex)": "rules.mode",
-  "Claude Code version (fail-closed)": "rules.version",
   "Hook log": "hooks.log",
 };
 

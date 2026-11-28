@@ -60,7 +60,7 @@ export function normalizeEngineInput(input) {
 /**
  * tool.before's read (L7 D5): the whole payload up to `max` (a Write of a large file is
  * still checked), and no silent `{}` — a payload over the cap or not JSON comes back as
- * {input: null, raw, why}, so the caller can fail closed while rules exist.
+ * {input: null, raw, why}, so the caller can let the call run (fail-open) and say so.
  * @returns {Promise<{input:object|null, raw:string, why:string|null}>}
  */
 export async function readStdinWhole({ max = 64 * 1024 * 1024, stream = process.stdin } = {}) {

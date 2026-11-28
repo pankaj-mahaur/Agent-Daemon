@@ -4,7 +4,8 @@
 // pure matcher: no memory store, no project registry, nothing that can be slow.
 //
 //   1. the snapshot (both files gone, or a last-good copy older than the sentinel, while
-//      guards.active says rules exist → can't check: the failure decision, never "no rules");
+//      guards.active says rules exist → can't check: failOpen — the call runs with a notice
+//      and a hook log line, never read as "no rules");
 //   2. self-protection (L7 P2; always, zero rules included);
 //   3. the folder's projects: by the session folder and the call's own folder, each as
 //      spelled and as its real path, and — in a git worktree — the main repository's (a
@@ -129,11 +130,6 @@ function projectsHere(snapshot, dirs, { platform, realpath }) {
 }
 
 /**
- * The decision when the check itself can't run (an internal error, an unreadable payload,
- * a snapshot that can't be read while rules exist): ask (deny where the host can't or may
- * not ask) while any rule is active; nothing when none is.
- */
-/**
  * The snapshot the failure path may judge "no active rules" by (D5, D10): a current one the
  * sentinel vouches for (a known count it holds, the same store); otherwise none, and the
  * sentinel decides. With no sentinel, whatever was read.
@@ -147,37 +143,39 @@ export function failSnapshot(g, active) {
   return s;
 }
 
-export function failDecision(input, { host = "claude", snapshot = null, rulesExist = false, now = Date.now(), why = "couldn't check this call against your rules" } = {}) {
+/**
+ * When the check itself can't run (an internal error, an unreadable payload, rules that
+ * can't be read or trusted while rules exist): the call runs (fail-open, 28 Nov 2026).
+ * While a rule is active, `onFail(why)` records it (the hook log) and the user gets a
+ * notice that the call ran unchecked; with none, nothing. Never an ask or a deny.
+ */
+export function failOpen(input, { host = "claude", snapshot = null, rulesExist = false, now = Date.now(), why = "couldn't check this call against your rules", onFail = null } = {}) {
   const active = snapshot ? activeRuleCount(snapshot, now) > 0 : rulesExist;
   if (!active) return null;
+  onFail?.(why);
   const { cmd, name } = naming(snapshot);
-  return toolDecision("ask", {
-    host,
-    permissionMode: input?.permission_mode,
-    reason: `${name} ${why}. Tell the user.`,
-    notice: `${name}: ${why} · pause rules: \`${cmd} rules pause --all\` · repair: \`${cmd} repair\``,
-  });
+  return noticeOnly(host, `${name}: ${why}, so this call ran unchecked · repair: \`${cmd} repair\``);
 }
 
 /**
  * Decide one PreToolUse call.
  * @returns {object|null} the JSON to print, or null for no output (the tool runs)
  */
-function rulesBefore(input, { host = "claude", env = process.env, root, platform = process.platform, onWarning = null, now = Date.now(), realpath = realOf, log = null, homes = null, gitRead = null } = {}) {
+function rulesBefore(input, { host = "claude", env = process.env, root, platform = process.platform, onWarning = null, onCheckFail = null, now = Date.now(), realpath = realOf, log = null, homes = null, gitRead = null } = {}) {
   const opts = root ? { root } : undefined;
   const { snapshot, warning, source } = loadGuards(opts);
   if (warning) onWarning?.(warning);
   if (!snapshot) {
     // Rules exist (the sentinel says so) but neither file can be read: can't check.
-    if (readActive(opts)) return failDecision(input, { host, rulesExist: true, now, why: "can't read your rules right now" });
+    if (readActive(opts)) return failOpen(input, { host, rulesExist: true, now, why: "can't read your rules right now", onFail: onCheckFail });
     return warning ? noticeOnly(host, warning) : null;
   }
   // The snapshot in use (current or last-good) must hold every rule the sentinel knows of
   // and come from its store: a truncated, stale or other-store guards.json can't read as
   // "fewer rules" (D5). A check against accidents and naive rewrites: a write past the
   // self-protection filter can forge both files (the filter's limit, stated).
-  // rebuildGuards writes the sentinel first, so at worst a call asks while a rule is being
-  // added. An unreadable sentinel ({}) can vouch only for the current file.
+  // rebuildGuards writes the sentinel first, so at worst a call runs unchecked (with a
+  // notice) while a rule is being added. An unreadable sentinel ({}) can vouch only for the current file.
   const active = readActive(opts);
   if (active) {
     const unknown = !Number.isInteger(active.ruleCount);
@@ -185,7 +183,7 @@ function rulesBefore(input, { host = "claude", env = process.env, root, platform
     // L7 writers always record the store: a snapshot without one while the sentinel names one is not ours.
     const otherStore = Boolean(active.store_id && snapshot.store_id !== active.store_id);
     if (behind || otherStore || (unknown && source === "last-good")) {
-      return failDecision(input, { host, rulesExist: true, now, why: source === "last-good" ? "can't read your newest rules right now" : "can't trust the rules file right now" });
+      return failOpen(input, { host, rulesExist: true, now, why: source === "last-good" ? "can't read your newest rules right now" : "can't trust the rules file right now", onFail: onCheckFail });
     }
   }
   // Nothing in force: no folder lookups, no matching (the common case stays near node's start-up).

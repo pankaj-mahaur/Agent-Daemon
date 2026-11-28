@@ -10,7 +10,7 @@
 //            mcp {key, scope?} · hook {event, step, script} · env {path: [...keys]} · skill-dir {name}
 //   source:  "v1" while the item mirrors a v1 record; a direct write clears it.
 //
-// ad's own later edits (the review service's onFailure switch, a setup re-run) go
+// ad's own later edits (the rule switch, a setup re-run) go
 // through updateItem, which re-hashes, so they never read as the user's edits.
 // v1 (install-ledger.json, one record per host) stays as it is for 3.1.0 binaries.
 // This version mirrors it into v2 on every v1 write, and merges it in memory where

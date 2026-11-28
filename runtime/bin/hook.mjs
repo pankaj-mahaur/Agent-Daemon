@@ -71,14 +71,14 @@ async function pluginSkips(step, host) {
 /** The project folder: Claude Code's CLAUDE_PROJECT_DIR (only there: elsewhere it is an outer session's), else the payload's cwd. */
 const projectDir = (input, host) => (host === "claude" ? process.env.CLAUDE_PROJECT_DIR : null) || input?.cwd || null;
 
-// tool.before (L7 D5, D10): the whole payload, and never "let it run" because the check
-// itself broke while rules are active — an unreadable payload, a snapshot that can't be
-// read while guards.active exists, or an internal error all give the failure decision.
+// tool.before (L7 D5, D10; fail-open since 28 Nov 2026): the whole payload. When the check
+// itself breaks — an unreadable payload, rules that can't be read or trusted while
+// guards.active exists, an internal error — the call runs: the failure goes to the hook
+// log (doctor counts it) and, while rules are active, the user gets a notice that the call
+// ran unchecked. Only a check that ran and matched (a rule, self-protection) asks or stops.
 async function toolBeforeMain() {
   const { readStdinWhole } = await io();
-  stdinTaken = true;
   const { input, raw, why } = await readStdinWhole();
-  lastRaw = raw || (input ? JSON.stringify({ permission_mode: input.permission_mode, ...("turn_id" in input ? { turn_id: 1 } : {}) }) : "");
   const { hostOf } = await import("../src/hooks/host-capabilities.mjs");
   const host = input ? hostOf(input, { flag: hostFlag }) : hostOf(/"turn_id"\s*:/.test(raw) ? { turn_id: "?" } : {}, { flag: hostFlag });
   const tb = await import("../src/hooks/tool-before.mjs");
@@ -88,26 +88,20 @@ async function toolBeforeMain() {
     const active = readActive();
     // Only a current snapshot the sentinel vouches for decides "no active rules" (fewer rules
     // or another store defers to the sentinel, as toolBefore's backstop does).
-    const out = tb.failDecision(payload, { host, snapshot: tb.failSnapshot(g, active), rulesExist: Boolean(active), why: reason });
-    // No active rules, but the text names ad's own commands or state: self-protection
-    // couldn't look, so the call is stopped (D10).
-    if (!out && tb.strongTrigger(input ? tb.callText(input) : String(raw).replace(/\\[nrt]/g, " "))) return tb.selfProtectDecision({ decision: "deny", class: "a", why: "a call that touches ad itself, which couldn't be checked" }, payload, host);
-    // A weaker sign that self-protection had something to look at: ask (deny where an ask can't show).
-    if (!out && input && tb.selfProtectTriggered(input)) return tb.selfProtectDecision({ decision: "ask", class: "a", why: "a call that self-protection couldn't check" }, payload, host);
-    return out;
+    return tb.failOpen(payload, { host, snapshot: tb.failSnapshot(g, active), rulesExist: Boolean(active), why: reason });
   };
   let out = null;
   let warning = null;
+  let checkFail = null;
   if (!input) {
-    await log(`couldn't read a call: ${why}`);
-    // The mode decides ask vs deny; read it from the raw text (a bypass mode may skip an ask).
-    out = await failed(why, { permission_mode: /"permission_mode"\s*:\s*"([A-Za-z]+)"/.exec(raw)?.[1] });
+    await log(`couldn't read a call: ${why}; it ran unchecked`);
+    out = await failed("couldn't read this call");
   } else {
     let selfProtect = null;
     try {
       // Self-protection first, loaded only when the text needs it (D12 fast path).
       selfProtect = tb.selfProtectTriggered(input) ? (await import("../src/hooks/self-protect.mjs")).selfProtect(input, { host }) : null;
-      out = tb.toolBefore(input, { host, onWarning: (w) => (warning = w), selfProtect });
+      out = tb.toolBefore(input, { host, onWarning: (w) => (warning = w), onCheckFail: (w) => (checkFail = w), selfProtect });
       // A `tmux new -s <name>` that runs without an ask: recorded before it runs, so keys sent
       // to that session later aren't asked about (D12b). Not recorded → they ask.
       if (!out && /\btmux\b/.test(tb.callText(input))) {
@@ -118,97 +112,32 @@ async function toolBeforeMain() {
         }
       }
     } catch (err) {
-      await log(`couldn't check a call against the rules: ${err?.message ?? err}`);
-      out = await failed("couldn't check this call against your rules", input); // a throw here reaches the last resort
-      // Self-protection had decided before the rules failed: its decision stands unless the failure denies.
-      if (selfProtect && out?.hookSpecificOutput?.permissionDecision !== "deny") out = tb.selfProtectDecision(selfProtect, input, host);
+      await log(`couldn't check a call against the rules: ${err?.message ?? err}; it ran unchecked`);
+      out = await failed("couldn't check this call against your rules", input);
+      // Self-protection ran and decided before the rules failed: its decision stands.
+      if (selfProtect) out = tb.selfProtectDecision(selfProtect, input, host);
     }
   }
+  if (checkFail) await log(`couldn't check a call: ${checkFail}; it ran unchecked`);
   if (warning) await log(warning);
   if (out) print(out);
   return 0;
 }
 
-// The raw payload tool.before read (the last resort reads its mode), and whether stdin was taken.
-let lastRaw = "";
-let stdinTaken = false;
-
-// The whole payload, node: only, for a last resort that runs before tool.before read it
-// (its stdin module failed to load): up to 64 MB, 5 s.
-function rawStdin(max = 64 * 1024 * 1024, ms = 5000) {
-  if (process.stdin.isTTY) return Promise.resolve("");
-  return new Promise((resolve) => {
-    const chunks = [];
-    let size = 0;
-    let settled = false;
-    const finish = () => {
-      if (settled) return;
-      settled = true;
-      process.stdin.removeAllListeners("data");
-      process.stdin.destroy();
-      resolve(Buffer.concat(chunks).toString("utf8"));
-    };
-    setTimeout(finish, ms).unref();
-    process.stdin.on("data", (d) => {
-      chunks.push(Buffer.from(d));
-      size += d.length;
-      if (size > max) finish();
-    });
-    process.stdin.on("end", finish);
-    process.stdin.on("error", finish);
-  });
-}
-
-// The last resort when tool.before's own failure path fails: node:fs only. While the
-// sentinel says rules exist, a fixed decision — ask only on Claude Code in a mode known to
-// show an ask, deny otherwise; else nothing. Exit 1 when even that fails (the host's
-// onFailure decides: "block" with rules).
-async function toolBeforeLastResort(err) {
-  try {
-    const fs = await import("node:fs");
-    const path = await import("node:path");
-    const os = await import("node:os");
-    const root = process.env.AD_ROOT && path.isAbsolute(process.env.AD_ROOT) ? process.env.AD_ROOT : path.join(os.homedir(), ".agent-daemon");
-    if (!fs.existsSync(path.join(root, "guards.active"))) return print({});
-    // Every rule paused in a current snapshot the sentinel vouches for (`rules pause --all`,
-    // the user's): nothing to enforce, as the launcher reads it (D10).
-    let cmd = "ad";
-    try {
-      const active = JSON.parse(fs.readFileSync(path.join(root, "guards.active"), "utf8"));
-      const s = JSON.parse(fs.readFileSync(path.join(root, "guards.json"), "utf8"));
-      if (typeof s?.cmd === "string" && s.cmd) cmd = s.cmd;
-      const p = s?.pausedAll;
-      const paused = p === true || (Boolean(p) && typeof p === "object" && typeof p.at === "string" && (p.until == null || Date.parse(p.until) > Date.now()));
-      if (paused && typeof s.store_id === "string" && s.store_id === active?.store_id && Number.isInteger(active?.ruleCount) && Number(s.ruleCount) === active.ruleCount) return print({});
-    } catch {
-      // unreadable: the sentinel decides
-    }
-    if (!stdinTaken) lastRaw = await rawStdin();
-    let obj = null;
-    try {
-      const v = JSON.parse(lastRaw);
-      obj = v && typeof v === "object" ? v : null;
-    } catch {
-      // unparseable or cut: the raw text, where every spelling of the mode must agree
-    }
-    const modes = obj ? [obj.permission_mode] : [...new Set([...lastRaw.matchAll(/"permission_mode"\s*:\s*"([A-Za-z]+)"/g)].map((m) => m[1]))];
-    const mode = modes.length === 1 ? modes[0] : undefined;
-    const codex = hostFlag === "codex" || hostFlag === "ad" || (obj ? "turn_id" in obj : /"turn_id"\s*:/.test(lastRaw));
-    const ask = !codex && ["default", "acceptEdits", "plan", "auto"].includes(mode);
-    // The recoveries go to the user only (S4); the snapshot's own command names them.
-    process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: ask ? "ask" : "deny", permissionDecisionReason: "The rules check failed. Tell the user." }, systemMessage: `the rules check failed (${String(err?.message ?? err).slice(0, 120)}) · pause rules: \`${cmd} rules pause --all\` · repair: \`${cmd} repair\`` }));
-  } catch {
-    process.exitCode = 1;
-  }
-}
+// ad's tool.before entry has a 5 s limit and fails open: a check still running near it is
+// about to be stopped by the host and the call to run unchecked. Logged first (unref'd: it
+// never keeps a finished hook alive), so doctor can count it.
+const CHECK_SLOW_MS = 4500;
 
 async function main() {
   if (event === "tool.before") {
+    setTimeout(() => void log(`timed out: the rules check was still running after ${CHECK_SLOW_MS / 1000} s; at its time limit the call runs unchecked`), CHECK_SLOW_MS).unref();
     try {
       return await toolBeforeMain();
     } catch (err) {
-      await log(`tool.before failed: ${err?.message ?? err}`);
-      await toolBeforeLastResort(err);
+      // Even the failure path broke: the call runs (fail-open), logged for doctor.
+      await log(`tool.before failed: ${err?.message ?? err}; it ran unchecked`);
+      print({});
       return 0;
     }
   }
@@ -443,9 +372,8 @@ async function main() {
 
 // Exit 0 once stdout has drained (a pipe can lose a write cut off by exit).
 // Never another code — a decision travels as JSON, and Codex reads exit 2 as a block while
-// both hosts report other codes as a failed hook — except tool.before's last resort, which
-// sets 1 when it couldn't even print (the host's onFailure decides: "block" while rules exist).
-const done = () => process.stdout.write("", () => process.exit(process.exitCode === 1 && event === "tool.before" ? 1 : 0));
+// both hosts report other codes as a failed hook.
+const done = () => process.stdout.write("", () => process.exit(0));
 main().then(done, async (err) => {
   await log(`failed: ${err?.message ?? err}`);
   process.stdout.write("{}");

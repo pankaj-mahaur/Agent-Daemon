@@ -41,3 +41,26 @@ export function hookLogTail(n = 5, { root = adRoot() } = {}) {
     return [];
   }
 }
+
+// The tool.before lines that mean the rules check didn't decide a call: it crashed, couldn't
+// read the call, or ran into its time limit. The check fails open, so each of these let a
+// call run unchecked (unless the hook's own fallback answered).
+const CHECK_FAILED = /^(failed:|tool\.before failed:|couldn't check a call|couldn't read a call|timed out)/;
+
+/** How many times the rules check failed in the last `windowMs` (default 24 h). */
+export function recentCheckFailures({ root = adRoot(), now = Date.now(), windowMs = 24 * 3_600_000 } = {}) {
+  let text;
+  try {
+    text = fs.readFileSync(hookLogPath(root), "utf8");
+  } catch {
+    return 0;
+  }
+  let n = 0;
+  for (const line of text.split("\n")) {
+    const m = /^(\S+) tool\.before (.*)$/.exec(line);
+    if (!m || !CHECK_FAILED.test(m[2])) continue;
+    const at = Date.parse(m[1]);
+    if (Number.isFinite(at) && at <= now && now - at <= windowMs) n++;
+  }
+  return n;
+}

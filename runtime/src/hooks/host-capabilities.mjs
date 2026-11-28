@@ -1,9 +1,10 @@
 // What each host can do with a hook's answer (plan 02 §3, from the L0 S-HOOKS
 // captures: Claude Code 2.1.314, Codex 0.164.0).
 //
-//                      ask            deny          fail-closed on error   shows systemMessage
-//   Claude Code        yes*           yes           onFailure:"block"      yes
-//   Codex              no (fails open) yes (JSON)    no                     yes (a warning entry; never the model)
+//                      ask            deny          shows systemMessage
+//   Claude Code        yes*           yes           yes
+//   Codex              no (fails open) yes (JSON)    yes (a warning entry; never the model)
+//   A hook that crashes or times out lets the tool run on both (ad's rules check fails open).
 //   * in bypassPermissions and dontAsk a hook "ask" may be skipped, so it is sent as deny.
 //
 // The provisional allow-list (02 §2.1, L5 decision 4) is empty at launch: no host gives a
@@ -16,8 +17,6 @@ export const HOSTS = Object.freeze({
     // The modes where a hook's ask reaches the user (S-HOOKS; auto reports default).
     askModes: new Set(["default", "acceptEdits", "plan", "auto"]),
     denyModes: new Set(["bypassPermissions", "dontAsk"]),
-    failClosed: "onFailure",
-    minFailClosedVersion: "2.1.295",
     systemMessage: true,
   },
   codex: {
@@ -25,8 +24,6 @@ export const HOSTS = Object.freeze({
     ask: false,
     askModes: new Set(),
     denyModes: new Set(),
-    failClosed: null,
-    minFailClosedVersion: null,
     // L7 P0: Codex shows a hook's systemMessage to the user (a warning entry) and doesn't send it to the model.
     systemMessage: true,
   },
