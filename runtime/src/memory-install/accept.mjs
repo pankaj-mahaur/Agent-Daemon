@@ -85,8 +85,22 @@ function installCommandFor(ctx, host, route, plugin) {
 const textOf = (r) => (r?.result?.content ?? []).map((c) => c.text ?? "").join("\n");
 
 /** Run the installed entry against a throw-away store and project; the folder is removed after. */
-export async function probe(entry, { host, env, capture, timeoutMs = 20000 }) {
+/**
+ * Remove the probe folder; → null, or the path left behind. Never throws: a folder Windows still
+ * holds (antivirus, an indexer, a child slow to exit) is reported, never a failed accept.
+ */
+export function removeProbe(dir, rm = fs.rmSync) {
+  try {
+    rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+    return null;
+  } catch {
+    return dir;
+  }
+}
+
+export async function probe(entry, { host, env, capture, timeoutMs = 20000, rm }) {
   const tmp = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), "ad-accept-")));
+  let result = null;
   try {
     const project = path.join(tmp, "probe-project");
     const root = path.join(tmp, "root");
@@ -107,12 +121,14 @@ export async function probe(entry, { host, env, capture, timeoutMs = 20000 }) {
     // smoke() lays the entry's env over the shell's, and an installer entry may carry the user's
     // AD_ROOT: the throw-away root goes into the entry's env, so it wins over both.
     const probeEnv = { ...(entry.env ?? {}), AD_ROOT: root, ...(host === "claude-code" ? { CLAUDE_PROJECT_DIR: project } : {}) };
-    const r = await smoke({ ...entry, args, env: probeEnv }, reqs, { cwd: project, env, timeoutMs });
+    // Codex binds from the working folder, so its probe starts there; the others bind from
+    // --project or CLAUDE_PROJECT_DIR and start in a neutral folder that holds no lock on the probe.
+    const r = await smoke({ ...entry, args, env: probeEnv }, reqs, { cwd: host === "codex" ? project : os.tmpdir(), env, timeoutMs });
     const tools = (r.got?.[2]?.result?.tools ?? []).map((t) => t.name).sort();
     const stats = textOf(r.got?.[3]);
     const search = r.got?.[4];
     const record = r.got?.[5];
-    return {
+    result = {
       error: r.error ?? null,
       tools,
       bound: /^scope: project\b/.test(stats),
@@ -120,8 +136,11 @@ export async function probe(entry, { host, env, capture, timeoutMs = 20000 }) {
       searchOk: Boolean(search?.result) && !search.result.isError,
       recordOk: recordTool ? Boolean(record?.result) && !record.result.isError : null,
     };
+    return result;
   } finally {
-    fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+    // smoke() resolved only after the server exited; whatever still holds the folder is reported.
+    const left = removeProbe(tmp, rm);
+    if (left && result) result.leftover = left;
   }
 }
 
@@ -147,7 +166,7 @@ export async function buildRecord(opts = {}) {
 
   const version = host === "claude-code" ? await Promise.resolve(ctx.claudeVersion?.()).catch(() => null) : codexVersionOf(ctx);
   const { route, entry, capture, plugin } = routeOf(ctx, host);
-  const p = entry ? await probe(entry, { host, env: ctx.env, capture, timeoutMs: opts.probeTimeoutMs }) : null;
+  const p = entry ? await probe(entry, { host, env: ctx.env, capture, timeoutMs: opts.probeTimeoutMs, rm: opts.rmProbe }) : null;
   const manual = [];
 
   const hostField = { id: host, name: hostDef?.name ?? host, version: version ?? null };
@@ -195,6 +214,8 @@ export async function buildRecord(opts = {}) {
     recallCheck,
     ...(host === "codex" ? { hooksTrust: { ok: Boolean(hooksRow?.ok), note: row(rows, "hooks.trust", "codex")?.note ?? hooksRow?.note ?? "none of ad's hooks found" } } : {}),
     doctor: { failed: doctorFailed },
+    // The throw-away probe folder (no memory of yours in it) when it couldn't be removed.
+    ...(p?.leftover ? { probeLeftover: ctx.display(p.leftover) } : {}),
     manualSteps: manual,
   };
   if (host === "codex" && !record.hooksTrust.ok) manual.push("Open Codex, run /hooks and trust ad's hooks, then rerun accept.");
@@ -225,6 +246,7 @@ export async function accept(argv, opts = {}) {
   fs.writeFileSync(file, JSON.stringify(record, null, 2) + "\n");
   out(`${record.result === "pass" ? "✓" : "✗"} ${record.host.name} acceptance: ${record.result}${failed.length ? ` (${failed.join(", ")})` : ""}`);
   for (const s of record.manualSteps) out(`· manual: ${s}`);
+  if (record.probeLeftover) out(`· couldn't remove the throw-away probe folder ${record.probeLeftover} (no memory of yours in it): delete it when nothing holds it`);
   out(`Wrote ${ctx.display(file)}`);
   out(NEXT_STEP);
   return failed.length ? 1 : 0;

@@ -45,7 +45,7 @@ const newer = (a, b) => {
 };
 
 /** Start the entry the host would start, send `requests`, collect answers by id. */
-export function smoke(entry, requests, { cwd, env = process.env, timeoutMs = 15000 } = {}) {
+export function smoke(entry, requests, { cwd, env = process.env, timeoutMs = 15000, exitWaitMs = 5000 } = {}) {
   return new Promise((resolve) => {
     let child;
     try {
@@ -58,14 +58,25 @@ export function smoke(entry, requests, { cwd, env = process.env, timeoutMs = 150
     const got = {};
     let buf = "";
     let err = "";
+    let finished = false;
     const done = (extra) => {
+      if (finished) return;
+      finished = true;
       clearTimeout(timer);
+      const result = { got, stderr: err.slice(-400), ...extra };
+      // Resolve once the child has exited (at most exitWaitMs): on Windows a live child keeps its
+      // working folder locked, so a caller that removes that folder must not race it (accept's probe).
+      if (child.exitCode !== null || child.signalCode !== null) return resolve(result);
+      const cap = setTimeout(() => resolve(result), exitWaitMs);
+      child.once("close", () => {
+        clearTimeout(cap);
+        resolve(result);
+      });
       try {
         child.kill();
       } catch {
         // gone
       }
-      resolve({ got, stderr: err.slice(-400), ...extra });
     };
     const timer = setTimeout(() => done({ error: "no answer in time" }), timeoutMs);
     child.on("error", (e) => done({ error: e.message }));
