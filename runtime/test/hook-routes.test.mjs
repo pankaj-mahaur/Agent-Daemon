@@ -18,17 +18,24 @@ import { resolveProfile } from "../src/profiles.mjs";
 // Every temp folder this file makes goes when its tests are done (FINAL-PLAN W7).
 const madeTemp = [];
 const track = (dir) => (madeTemp.push(dir), dir);
-// A hook's detached background work (a store upgrade) may still write for a moment: retry until gone.
+// The hooks here start detached jobs (a store upgrade, a digest) that may write under
+// a folder after its test ends, and recreate it: remove until it stays gone for 2 s.
 after(async () => {
-  for (const dir of madeTemp) {
-    for (let i = 0; i < 50 && existsTemp(dir); i++) {
+  const end = Date.now() + 20_000;
+  let goneSince = 0;
+  while (Date.now() < end) {
+    const left = madeTemp.filter((dir) => existsTemp(dir));
+    for (const dir of left) {
       try {
         rmTemp(dir, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
       } catch {
         // still being written: try again
       }
-      if (existsTemp(dir)) await new Promise((r) => setTimeout(r, 200));
     }
+    if (left.length) goneSince = 0;
+    else if (!goneSince) goneSince = Date.now();
+    else if (Date.now() - goneSince >= 2000) return;
+    await new Promise((r) => setTimeout(r, 200));
   }
 });
 

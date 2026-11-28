@@ -11,7 +11,7 @@
 // These tests pin the new dedup behavior.
 
 import { after, test } from "node:test";
-import { existsSync as existsTemp, rmSync as rmTemp } from "node:fs";
+import { rmSync as rmTemp } from "node:fs";
 import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import path from "node:path";
@@ -22,18 +22,8 @@ import { appendToMemory } from "../src/digest/proposals.mjs";
 // Every temp folder this file makes goes when its tests are done (FINAL-PLAN W7).
 const madeTemp = [];
 const track = (dir) => (madeTemp.push(dir), dir);
-// A hook's detached background work (a store upgrade) may still write for a moment: retry until gone.
-after(async () => {
-  for (const dir of madeTemp) {
-    for (let i = 0; i < 50 && existsTemp(dir); i++) {
-      try {
-        rmTemp(dir, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
-      } catch {
-        // still being written: try again
-      }
-      if (existsTemp(dir)) await new Promise((r) => setTimeout(r, 200));
-    }
-  }
+after(() => {
+  for (const dir of madeTemp) rmTemp(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 });
 
 // Isolation: the drain and apply write the episodic DB (and user.md) under
