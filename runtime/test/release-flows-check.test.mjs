@@ -9,6 +9,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { crc32, deflateRawSync, gzipSync } from "node:zlib";
 import { checkRelease, flowsHits, inLaunchLine, LAUNCH_VERSION, readTgz, readZip } from "../scripts/release-flows-check.mjs";
+import { build as buildHosts } from "../scripts/build-host-packages.mjs";
 
 const WORKFLOWS = new URL("../../.github/workflows/", import.meta.url);
 
@@ -167,6 +168,42 @@ test("a flows CLI verb or flows' self-protection entries fail, inside a bundled 
         rmSync(out, { recursive: true, force: true });
       }
     }
+  }
+});
+
+test("F1b's plugin paths and its guard hook fail a launch-line build", () => {
+  const cases = [
+    [{ files: { "hosts/flows/plugins/flow/server/flows.mjs": "export {}\n" } }, "the flows server entry"],
+    [{ files: { "hosts/x/bin/flows-pointer-check": "#!/bin/sh\n" } }, "a flows bin command"],
+    [{ zip: [{ name: "x/workflows/iterate-run.js", data: "x" }] }, "a flows workflow script"],
+    [{ tgz: [{ name: "package/plugins/flow/README.md", data: "hi" }] }, "the flows plugin"],
+    [{ files: { "hosts/claude-code/plugins/agent-daemon-memory/hooks/hooks.json": JSON.stringify({ hooks: { PreToolUse: [{ hooks: [{ command: "node", args: ["${CLAUDE_PLUGIN_ROOT}/server/flows.mjs", "guard"] }] }] } }) } }, "the flows run guard hook"],
+  ];
+  for (const [extra, why] of cases) {
+    const out = fixture(extra);
+    try {
+      const r = run(out);
+      assert.equal(r.ok, false, why);
+      assert.ok(r.hits.some((h) => h.why === why), `${why}: ${JSON.stringify(r.hits)}`);
+    } finally {
+      rmSync(out, { recursive: true, force: true });
+    }
+  }
+});
+
+test("a real `--target flows` build fails the check; the memory targets' build passes it", () => {
+  const out = mkdtempSync(join(tmpdir(), "flows-build-f1r-"));
+  try {
+    buildHosts({ out: join(out, "hosts"), targets: ["flows"] });
+    const r = run(out, { version: "3.2.1" });
+    assert.equal(r.ok, false);
+    for (const why of ["the flows server entry", "a flows bin command", "a flows workflow script", "the flows plugin", "the flows run guard hook", "the flows source folder"]) assert.ok(r.hits.some((h) => h.why === why), why);
+    rmSync(join(out, "hosts"), { recursive: true, force: true });
+    buildHosts({ out: join(out, "hosts") });
+    const clean = run(out, { version: "3.2.1" });
+    assert.equal(clean.ok, true, JSON.stringify(clean.hits.slice(0, 5)));
+  } finally {
+    rmSync(out, { recursive: true, force: true });
   }
 });
 

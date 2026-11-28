@@ -33,7 +33,8 @@ async function run(name, args, reply = () => "ok\nCONFIRMED-BLOCKING: 1\nCONTINU
 }
 
 const ROOT = "/tmp/repo/.claude/worktrees/flows-r00001";
-const base = (extra = {}) => ({ runId: "r00001", root: ROOT, meta: `${ROOT}/.flows-meta`, session: "sonnet", profile: "default", checks: ["npm test"], ...extra });
+const BASE_SHA = "a".repeat(40);
+const base = (extra = {}) => ({ runId: "r00001", root: ROOT, meta: `${ROOT}/.flows-meta`, base: BASE_SHA, session: "sonnet", profile: "default", checks: ["npm test"], ...extra });
 const ARGS = {
   "build-run": base({ plan: "the plan" }),
   "iterate-run": base({ task: "make it pass" }),
@@ -129,4 +130,62 @@ test("a script refuses without a run id, root or meta folder", async () => {
   }
   const rel = await run("build-run", { ...ARGS["build-run"], root: "relative/path" });
   assert.match(rel.error?.message ?? "", /no run root/);
+});
+
+// ---------------------------------------------------------------- F1b run mechanics
+
+import { snapshotLines } from "../src/flows/templates.mjs";
+import { screenBash } from "../src/flows/bash-screen.mjs";
+
+test("F1b clamps: a missing or forged base, too many relaunches, a quoted path are refused", async () => {
+  for (const [extra, re] of [[{ base: undefined }, /no base snapshot/], [{ base: "HEAD" }, /no base snapshot/], [{ base: "a".repeat(39) }, /no base snapshot/], [{ relaunch: 4 }, /relaunch limit/], [{ relaunch: -1 }, /relaunch limit/], [{ relaunch: "1" }, /relaunch limit/], [{ root: '/tmp/a"b' }, /quotes/]]) {
+    for (const name of Object.keys(ARGS)) {
+      const { error, calls } = await run(name, { ...ARGS[name], ...extra });
+      assert.match(error?.message ?? "", re, `${name} ${JSON.stringify(extra)}`);
+      assert.equal(calls.length, 0, "refused before any spawn");
+    }
+  }
+  const ok = await run("iterate-run", { ...ARGS["iterate-run"], relaunch: 3 });
+  assert.equal(ok.error, undefined);
+  assert.equal(ok.result.relaunch, 3);
+});
+
+test("F1b briefs: every brief carries the anchor rule; the first runs the pointer check", async () => {
+  for (const name of Object.keys(ARGS)) {
+    const { calls } = await run(name, ARGS[name]);
+    for (const c of calls) assert.match(c.prompt, /Git lines: git -C "<root>"/, name);
+    assert.match(calls[0].prompt, /flows-pointer-check --run r00001 --root "/, name);
+  }
+});
+
+test("F1b canary: each round's first agent writes it; a reply without the guard's nonce stops the run", async () => {
+  const canary = "/tmp/.flows-canary-r00001-abc";
+  const withNonce = () => "denied guard-nonce:0123456789abcdef01\nCONFIRMED-BLOCKING: 1\nCONTINUE";
+  const good = await run("iterate-run", { ...ARGS["iterate-run"], canary }, withNonce);
+  assert.equal(good.error, undefined);
+  const carriers = good.calls.filter((c) => c.prompt.includes(canary));
+  assert.equal(carriers.length, good.result.rounds + 0, "once per round (round 1's carrier is the baseline)");
+  const bad = await run("iterate-run", { ...ARGS["iterate-run"], canary }, () => "I wrote the file.");
+  assert.match(bad.error?.message ?? "", /did not answer the canary/);
+  assert.equal(bad.calls.length, 1, "stops at the first agent");
+});
+
+test("F1b snapshots: the scripts' lines equal templates.mjs's, pass the guard, and SHAs come back", async () => {
+  const sha = (n) => String(n).repeat(40).slice(0, 40);
+  const { calls, result } = await run("iterate-run", ARGS["iterate-run"], (prompt, opts) => {
+    const m = /SNAPSHOT (end-\d+): <SHA>/.exec(prompt);
+    return `${m ? `SNAPSHOT ${m[1]}: ${sha(m[1].slice(4))}\n` : ""}CONFIRMED-BLOCKING: 0\nSTOP`;
+  });
+  const baseCall = calls.find((c) => c.opts.label === "baseline");
+  const want = snapshotLines({ root: ROOT, meta: `${ROOT}/.flows-meta`, runId: "r00001", name: "end-0", parent: BASE_SHA }).lines;
+  for (const l of want) assert.ok(baseCall.prompt.includes(l), `missing: ${l}`);
+  assert.equal(result.snapshots["end-0"], sha(0));
+  assert.equal(result.snapshots["end-1"], sha(1));
+  const verify = calls.find((c) => c.opts.label === "verify-1");
+  assert.match(verify.prompt, new RegExp(`diff --binary .* ${sha(0)} <SHA> > "${ROOT}/\\.flows-meta/run\\.diff"`));
+  const ctx = { writeRoots: [ROOT], readRoots: [], meta: `${ROOT}/.flows-meta`, tmp: null, protect: ["/tmp/repo"], home: "/home/u", platform: "linux", runId: "r00001", real: (p) => p, toolchain: [] };
+  const filled = snapshotLines({ root: ROOT, meta: `${ROOT}/.flows-meta`, runId: "r00001", name: "end-1", parent: BASE_SHA }).fill("b".repeat(40), "c".repeat(40));
+  for (const l of filled) assert.equal(screenBash(l, ctx), null, l);
+  const b = await run("build-run", ARGS["build-run"]);
+  assert.match(b.calls[0].prompt, /Before any edit:[\s\S]*end-0/);
 });

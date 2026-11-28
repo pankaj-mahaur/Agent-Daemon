@@ -10,6 +10,7 @@ untracked: 3 bytes=145 large=0
 worktrees-ignored: yes
 checkout: files=2 bytes=25
 git-version: <v> min=ok
+host-version: unknown
 memory: installed 2026-11-20
 rules-snapshot: ok 2026-11-20
 allow-rules: partial

@@ -10,6 +10,7 @@ untracked: 0 bytes=0 large=0
 worktrees-ignored: no
 checkout: files=1 bytes=6
 git-version: <v> min=ok
+host-version: unknown
 memory: none
 rules-snapshot: none
 allow-rules: none

@@ -1,0 +1,124 @@
+# The flows preview release (plugin-skills-workflows 05 §F1b; FD1, FD46). Dispatch only.
+# Builds the <flows> plugin ("agent-daemon-memory flows", prefix `flow`) into its own preview
+# marketplace tree, checks it (tests, `claude plugin validate`), and uploads the tree with
+# SHA256SUMS and an SBOM. Publishing is a separate, owner-approved job: it pushes the tree to
+# the preview marketplace repository with its own deploy key and makes a GitHub pre-release.
+# It never touches the memory release (release-memory.yml), npm, or the launch marketplace;
+# release-flows-build.mjs refuses to build before the launch is tagged.
+#
+# Owner setup (not done by the workflow):
+#   - vars.FLOWS_PREVIEW_REPO: owner/name of the preview marketplace repository
+#   - secrets.FLOWS_PREVIEW_DEPLOY_KEY: a write deploy key for that repository only
+#   - environment `release-flows-preview` with required reviewers
+#   - LAUNCH_VERSION set in runtime/scripts/release-flows-check.mjs (after the launch tag)
+
+name: release flows preview
+
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Build and check only; publish nothing"
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: build and check
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.build.outputs.version }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: runtime/package-lock.json
+
+      - name: Install runtime deps
+        working-directory: runtime
+        run: npm ci
+
+      - name: Flows tests
+        working-directory: runtime
+        env:
+          AD_SQLITE_DRIVER: node:sqlite
+        run: node --test --test-force-exit test/flows-*.test.mjs test/release-flows-check.test.mjs test/release-flows-preview-workflow.test.mjs
+
+      - name: Build the preview tree, its SBOM and SHA256SUMS
+        id: build
+        run: node runtime/scripts/release-flows-build.mjs --out "$RUNNER_TEMP/out"
+
+      # Pinned: the version the flows spikes ran (plan 08 §10 needs >= 2.1.332).
+      - name: claude plugin validate
+        run: |
+          npm install -g @anthropic-ai/claude-code@2.1.332
+          claude plugin validate "$RUNNER_TEMP/out/hosts/flows"
+          claude plugin validate "$RUNNER_TEMP/out/hosts/flows/plugins/flow"
+
+      - name: Upload the artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: flows-preview-${{ steps.build.outputs.version }}
+          path: |
+            ${{ runner.temp }}/out/dist
+            ${{ runner.temp }}/out/hosts/flows
+          if-no-files-found: error
+
+  publish:
+    name: publish (owner-approved)
+    needs: build
+    if: ${{ !inputs.dry_run }}
+    runs-on: ubuntu-latest
+    environment: release-flows-preview
+    permissions:
+      contents: write
+    env:
+      V: ${{ needs.build.outputs.version }}
+    steps:
+      - name: Download the artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: flows-preview-${{ needs.build.outputs.version }}
+          path: out
+
+      - name: Check the downloads against SHA256SUMS
+        working-directory: out/dist
+        run: sha256sum --check --strict SHA256SUMS
+
+      - name: Push the preview marketplace tree
+        shell: bash
+        env:
+          KEY: ${{ secrets.FLOWS_PREVIEW_DEPLOY_KEY }}
+          REPO: ${{ vars.FLOWS_PREVIEW_REPO }}
+        run: |
+          set -euo pipefail
+          if [ -z "${KEY:-}" ] || [ -z "${REPO:-}" ]; then echo "::error::FLOWS_PREVIEW_DEPLOY_KEY or FLOWS_PREVIEW_REPO is not set"; exit 1; fi
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$KEY" > ~/.ssh/deploy_key && chmod 600 ~/.ssh/deploy_key
+          export GIT_SSH_COMMAND="ssh -i ~/.ssh/deploy_key -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new"
+          WORK="$(mktemp -d)"
+          git clone --depth 1 "git@github.com:${REPO}.git" "$WORK"
+          find "$WORK" -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
+          cp -R out/hosts/flows/. "$WORK"/
+          cd "$WORK"
+          git add -A
+          if git diff --cached --quiet; then echo "no change in $REPO"; rm -f ~/.ssh/deploy_key; exit 0; fi
+          git -c user.name="agent-daemon release" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -q -m "agent-daemon-memory flows ${V} (preview)"
+          git push origin HEAD
+          rm -f ~/.ssh/deploy_key
+
+      # A pre-release that never takes the "Latest" badge.
+      - name: GitHub pre-release with the tree, its SBOM and SHA256SUMS
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "flows-preview-v$V" out/dist/* --repo "$GITHUB_REPOSITORY" --title "agent-daemon-memory flows $V (preview)" --prerelease --latest=false \
+            --notes "agent-daemon-memory flows $V, preview: the marketplace tree, its SBOM (CycloneDX) and SHA256SUMS. Not part of the memory release."

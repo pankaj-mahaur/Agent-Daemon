@@ -4,9 +4,17 @@
 # any host with bash and git (Git Bash on Windows): `bash s-run.sh [scratch-dir]`.
 # It never touches the repo it lives in; everything happens under the scratch dir,
 # with HOME and the global git config pointed there too.
+#
+# Phases (flows F1b, flows-run CI findings): `--prepare` makes the fixture repos (git init,
+# git config: the user's own setup), `--run` runs only the flows mechanics, which never
+# write .git/config or .git/hooks (Claude Code's macOS sandbox denies both), so the
+# sandboxed CI leg prepares outside the sandbox and runs inside it. No flag: both.
+#   bash s-run.sh [--prepare|--run] [scratch-dir]
 set -u
+PHASE=all
+case "${1:-}" in --prepare) PHASE=prepare; shift ;; --run) PHASE=run; shift ;; esac
 ROOT="${1:-${SPIKE_ROOT:-/var/tmp/ad-flows-spikes}/s-run}"
-rm -rf "$ROOT"; mkdir -p "$ROOT/home"
+if [ "$PHASE" != run ]; then rm -rf "$ROOT"; mkdir -p "$ROOT/home"; fi
 export HOME="$ROOT/home" GIT_CONFIG_GLOBAL="$ROOT/home/.gitconfig" GIT_CONFIG_NOSYSTEM=1
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE
 # New repos start from an empty template, as flows will create them: copying the host's
@@ -22,23 +30,38 @@ FLAGS=(--binary --no-color --no-ext-diff --no-textconv --src-prefix=a/ --dst-pre
 echo "git $(git --version | awk '{print $3}') on $(uname -s)"
 ok "git >= 2.31" '[ "$(printf "%s\n2.31\n" "$(git --version | awk "{print \$3}")" | sort -V | head -1)" = 2.31 ]'
 
-# ---------- fixture: a dirty repo with the awkward cases ----------
-T="$ROOT/work/proj"; mkdir -p "$T"; cd "$T" || exit 1
+# ---------- fixture: a dirty repo with the awkward cases (the user's setup: may write config) ----------
+T="$ROOT/work/proj"; A="$ROOT/work/crlf"; S="$ROOT/work/split"
+if [ "$PHASE" != run ]; then
+mkdir -p "$T"; cd "$T" || exit 1
 git init -q -b main
 printf 'alpha\n' > a.txt; printf 'keep\n' > keep.txt; seq 1 20 > lines.txt; printf 'skip\n' > skipme.txt
 printf 'line1\r\nline2\r\n' > crlf.txt; head -c 2048 /dev/urandom > bin.dat
-ln -s a.txt link.txt 2>/dev/null || printf 'a.txt' > link.txt
 printf 'node_modules/\n.env\n' > .gitignore
-git add -A; git "${ID[@]}" commit -q -m init
+git add -A
+# A real link entry on every host (Git Bash's `ln -s` makes a copy): the blob holds the
+# target, the mode is 120000; checkout writes a link, or with core.symlinks=false (Git for
+# Windows) a plain file holding the target, and `git add` keeps the recorded 120000 there.
+git update-index --add --cacheinfo "120000,$(printf a.txt | git hash-object -w --stdin),link.txt"
+git "${ID[@]}" commit -q -m init; git checkout -- link.txt
 mkdir -p .husky; printf '#!/bin/sh\ntouch "%s/HUSKY-RAN"\n' "$ROOT" > .husky/post-checkout; chmod +x .husky/post-checkout
 git config core.hooksPath .husky
 git update-index --skip-worktree skipme.txt
-printf 'user stash\n' >> keep.txt; git stash -q; STASH0=$(git rev-parse refs/stash)
+printf 'user stash\n' >> keep.txt; git stash -q
 printf 'staged\n' >> a.txt; git add a.txt; printf 'unstaged\n' >> a.txt
 printf 'untracked\n' > new-untracked.txt
 mkdir -p node_modules/pkg; printf 'dep\n' > node_modules/pkg/index.js; printf 'SECRET=1\n' > .env
 head -c 6000000 /dev/zero > big-untracked.bin
 printf 'skip changed locally\n' > skipme.txt
+mkdir -p "$A"; ( cd "$A" && git init -q && git config core.autocrlf true && printf 'x\r\ny\r\n' > w.txt && git add w.txt && git "${ID[@]}" commit -q -m c )
+mkdir -p "$S"; ( cd "$S" && git init -q && printf a > f && git add f && git "${ID[@]}" commit -q -m s && git update-index --split-index && printf b > g )
+echo "prepared $ROOT"
+fi
+[ "$PHASE" = prepare ] && exit 0
+
+# ---------- the flows mechanics: from here on no line writes .git/config or .git/hooks ----------
+cd "$T" || exit 1
+STASH0=$(git rev-parse refs/stash)
 IDX=$(git rev-parse --git-path index)
 IDX_SHA=$(sha "$IDX"); STASH_LIST=$(git stash list | sha)
 OBJ0=$(git count-objects -v | awk '/^count|^in-pack/{s+=$2} END{print s}')
@@ -82,7 +105,7 @@ verify() { # $1 = commit, run in the current worktree
     set -- $meta; mode=$1; oid=$3
     if git ls-files -v -- ":(literal)$path" | grep -q '^S'; then continue; fi
     case $mode in
-      120000) cur=$(printf %s "$(readlink "$path")" | git hash-object --stdin) ;;
+      120000) if [ -L "$path" ]; then cur=$(printf %s "$(readlink "$path")" | git hash-object --stdin); else cur=$(git hash-object --no-filters -- "$path"); fi ;;
       160000) continue ;;
       *) cur=$(printf '%s\n' "$path" | git hash-object --stdin-paths) ;;
     esac
@@ -119,7 +142,13 @@ E1=$(snap "$W" end-1)
 git diff "${FLAGS[@]}" "$E0" "$E1" > "$M/run.diff"
 ok "round: end-0 and end-1 refs exist" '[ -n "$E0" ] && [ -n "$E1" ]'
 ok "round: run.diff applies cleanly to end-0 (check)" 'g=$(mktemp -d); git worktree add -q --detach "$g" "$E0" && git -C "$g" apply --check --whitespace=nowarn "$M/run.diff"; r=$?; git worktree remove --force "$g"; exit $r'
-ok "round: mode change in run.diff" 'grep -q "^new mode 100755" "$M/run.diff"'
+# core.filemode=false (Git for Windows): a chmod isn't seen, so run diffs carry no mode
+# changes there (flows states it; Apply keeps the user's mode).
+if [ "$(git config --bool core.filemode)" = false ]; then
+  ok "round: no mode change in run.diff (core.filemode=false, stated)" '! grep -q "^new mode" "$M/run.diff"'
+else
+  ok "round: mode change in run.diff" 'grep -q "^new mode 100755" "$M/run.diff"'
+fi
 ok "round: binary in run.diff" 'grep -q "GIT binary patch" "$M/run.diff"'
 
 # ---------- the user keeps working during the run ----------
@@ -128,11 +157,12 @@ printf 'user created clash\n' > clash.txt            # created by both → skipp
 ok "leak: user edits are seen as changed files" '[ "$(fingerprint)" != "$FP0" ]'
 
 # A stray agent in W drops the user's stash and sets a config value (shared git state).
-( cd "$W" && git stash drop -q && git config flows.stray yes )
+# (the config write is denied in a sandbox, which is the point; the stash drop isn't)
+( cd "$W" && git stash drop -q; git config flows.stray yes 2>/dev/null || true )
 ok "leak: stash drop from the workspace reaches the user's stash" '! git rev-parse -q --verify refs/stash'
 ok "leak: fingerprint catches it" '[ "$(fingerprint)" != "$FP0" ]'
 # Revert of shared state: re-add the stash entry, restore config.
-git stash store -q -m "On main: user stash" "$STASH0"; git config --unset flows.stray
+git stash store -q -m "On main: user stash" "$STASH0"; git config --unset flows.stray 2>/dev/null || true
 ok "revert: stash store brings the entry back" '[ "$(git rev-parse refs/stash)" = "$STASH0" ]'
 
 # ---------- Apply, per file ----------
@@ -181,7 +211,6 @@ ok "undo: deleted file restored" '[ -f crlf.txt ] && [ "$(sha crlf.txt)" = "$(wf
 ok "undo: file changed after Apply left alone" 'grep -q "user edit after apply" created.txt'
 
 # ---------- autocrlf: working-tree form round-trips ----------
-A="$ROOT/work/crlf"; mkdir -p "$A"; ( cd "$A" && git init -q && git config core.autocrlf true && printf 'x\r\ny\r\n' > w.txt && git add w.txt && git "${ID[@]}" commit -q -m c )
 ok "autocrlf: cat-file --filters equals the checked-out bytes" '( cd "$A" && [ "$(git cat-file --filters HEAD:w.txt | sha)" = "$(sha w.txt)" ] )'
 ok "autocrlf: hash-object --stdin-paths equals the blob" '( cd "$A" && [ "$(echo w.txt | git hash-object --stdin-paths)" = "$(git rev-parse HEAD:w.txt)" ] )'
 
@@ -200,7 +229,6 @@ ok "parts: 3-way apply works after refreshing W's index for the owned path" 'git
 ok "no identity: commit-tree with the -c pair works" '( cd "$W" && env -u GIT_AUTHOR_NAME -u GIT_COMMITTER_NAME EMAIL= git "${ID[@]}" commit-tree -m x "$(git write-tree)" )'
 
 # ---------- split index ----------
-S="$ROOT/work/split"; mkdir -p "$S"; ( cd "$S" && git init -q && printf a > f && git add f && git "${ID[@]}" commit -q -m s && git update-index --split-index && printf b > g )
 ok "split index: a copied index works as GIT_INDEX_FILE" '( cd "$S" && cp "$(git rev-parse --git-path index)" "$ROOT/split.index" && env GIT_INDEX_FILE="$ROOT/split.index" git add -A && env GIT_INDEX_FILE="$ROOT/split.index" git write-tree )'
 ok "split index: real index untouched by the temp-index work" '( cd "$S" && git ls-files | grep -qx f && ! git ls-files | grep -qx g )'
 
