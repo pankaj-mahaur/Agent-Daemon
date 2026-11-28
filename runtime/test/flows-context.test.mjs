@@ -180,7 +180,7 @@ test("golden: readiness from saved settings, with hostile saved text that never 
   assert.ok(lines.some((l) => l.startsWith("tier budget sonnet:")), "the saved profile's rows are printed");
   assert.ok(lines.includes("cost build: agents<=12 wave=2 rounds<=2"), "a saved wave lowers the cost line");
   const prove = ctx(dir, { ...h, section: "prove" }).lines;
-  assert.deepEqual(prove, ["flows-context: 1", "prove: auto"]);
+  assert.deepEqual(prove, ["flows-context: 1", "prove: auto saved=2026-11-18"]);
 });
 
 test("unreadable or forged saved settings fall back to the shipped defaults", () => {

@@ -430,7 +430,7 @@ Version ${version}. Preview: not part of the ${PRODUCT.package} launch release.
 
 While a run is live in your session, a PreToolUse hook screens every subagent call: edits outside the run's workspace are denied; shell lines must be anchored to the run's root (\`git -C "<root>" …\` for git, \`cd "<root>" && …\` for the rest); git is limited to read-only subcommands and the run's own snapshot lines. Outside a run it does nothing.
 
-It is screening, not a sandbox: reads (Read, Grep, Glob) are not screened, a program a check runs can still write anywhere you can, and the \`flows context\` injection at a preset's start runs without PreToolUse (no hook sees it). The leak check at the end of every run compares your repository with its state at the start and lists anything that changed, by you or the run, with a revert.
+It is screening, not a sandbox: reads (Read, Grep, Glob) are not screened, a program a check runs can still write anywhere you can, and the \`flows context\` injection at a preset's start runs without PreToolUse (no hook sees it). The leak check at the end of every run compares your repository with its state at the start and lists anything that changed, by you or the run.
 
 ## Allow rules
 

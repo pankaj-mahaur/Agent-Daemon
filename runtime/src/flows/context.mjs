@@ -17,6 +17,7 @@ import TIERS from "./tiers-data.mjs";
 export const SAFE_BRANCH = /^[\w./-]{1,80}$/;
 const SAFE_NAME = /^[a-z0-9][a-z0-9-]{0,63}$/;
 const PROFILES = ["default", "quality", "budget", "inherit"];
+const PROVE_VALUES = ["typed", "auto"];
 const PRESETS = ["build", "iterate", "critique", "parallel"];
 const WORKFLOW_RULES = PRESETS.map((p) => `Workflow(flow:${p}-run)`);
 export const MIN_GIT = [2, 31, 0];
@@ -286,6 +287,7 @@ export function readinessFacts({ project, top, env = process.env, home = os.home
     wave,
     capsSaved,
     prove: c.prove?.value === "auto" ? "auto" : "typed",
+    proveSaved: c.prove === undefined ? "none" : PROVE_VALUES.includes(c.prove?.value) ? savedDay(c.prove.saved) ?? "invalid" : "invalid",
     checks: list(c.checks?.items, c.checks?.saved),
     bindings: list(c.bindings?.items, c.bindings?.saved),
     skills: [...skills].sort().slice(0, 20),
@@ -302,7 +304,7 @@ const LITE = (table) => table.roles.filter((r) => r !== "implementer-skills");
 export function formatContext({ host, g, r, table = TIERS, section = null }) {
   const lines = ["flows-context: 1"];
   if (section === "prove") {
-    lines.push(`prove: ${r.prove}`);
+    lines.push(`prove: ${r.prove} saved=${r.proveSaved}`);
     return lines;
   }
   lines.push(`host: ${host}`);
@@ -327,7 +329,7 @@ export function formatContext({ host, g, r, table = TIERS, section = null }) {
   lines.push(`subagent-model-force: ${r.subagentForce ? "set" : "unset"}`);
   lines.push(`profile: ${r.profile.name} saved=${r.profile.saved}`);
   lines.push(`caps: wave=${r.wave} saved=${r.capsSaved}`);
-  lines.push(`prove: ${r.prove}`);
+  lines.push(`prove: ${r.prove} saved=${r.proveSaved}`);
   for (const k of ["checks", "bindings"]) {
     const v = r[k];
     lines.push(v.count ? `${k}: count=${v.count} sha=${v.sha} saved=${v.saved}` : `${k}: count=0`);
@@ -371,7 +373,7 @@ export const LINE_PATTERNS = Object.freeze([
   /^subagent-model-(?:env|force): (?:set|unset)$/,
   new RegExp(`^profile: (?:default|quality|budget|inherit) saved=(?:none|invalid|${DATE})$`),
   new RegExp(`^caps: wave=[1-3] saved=(?:none|invalid|${DATE})$`),
-  /^prove: (?:typed|auto)$/,
+  new RegExp(`^prove: (?:typed|auto) saved=(?:none|invalid|${DATE})$`),
   new RegExp(`^(?:checks|bindings): (?:count=0|count=\\d+ sha=[0-9a-f]{12} saved=(?:invalid|${DATE}))$`),
   new RegExp(`^repo-skills: count=\\d+(?: names=${TOKEN}(?:,${TOKEN}){0,19})? unsafe=\\d+$`),
   /^versions: (?:match|differ|unknown)$/,

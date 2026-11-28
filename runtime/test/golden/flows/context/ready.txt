@@ -19,7 +19,7 @@ subagent-model-env: set
 subagent-model-force: unset
 profile: budget saved=2026-11-19
 caps: wave=2 saved=2026-11-18
-prove: auto
+prove: auto saved=2026-11-18
 checks: count=2 sha=f243eb84d0f9 saved=2026-11-17
 bindings: count=1 sha=d88f7e083196 saved=invalid
 repo-skills: count=1 names=review-fast unsafe=1

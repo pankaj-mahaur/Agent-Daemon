@@ -77,7 +77,7 @@ The smaller commands:
 | `/flow:undo [run-id]` | reverse an Apply; with no id, list the undo points and their age |
 | `/flow:retro` | one line: the corrections you typed this session, saved for review |
 | `/flow:next` | which preset fits a task; the model uses it only when you ask that |
-| `/flow:prove` | run the cheapest check that shows a change works and show the output; runs only when you type it (the preview has no command to turn automatic checks on) |
+| `/flow:prove` | run the cheapest check that shows a change works and show the output; runs only when you type it, unless you turn it on with `npx agent-daemon-memory flows prove auto` (then it may start on its own after a change; `flows prove typed` turns it back off) |
 
 Every preset starts the same way: a size-up (files, risk, check commands and a
 depth: **chat** for an obvious one-file change, **light** or **full**, or
@@ -268,11 +268,15 @@ write one. Prompts for the protected paths (ad's own files) can't be
 pre-approved, and `flows-apply` is left out on purpose. How many prompts a
 first run shows is not measured yet.
 
-The plugin prints a paste block for one repository:
+Print the paste block for the repository you're in:
 
 ```sh
-node "<the flow plugin's folder>/server/flows.mjs" status --allow --project . --root ~/.agent-daemon
+npx agent-daemon-memory flows status --allow                      # default mode
+npx agent-daemon-memory flows status --allow --mode acceptEdits   # no Edit/Write pair needed
 ```
+
+The plugin's server prints the same block without the npm package:
+`node "<the flow plugin's folder>/server/flows.mjs" status --allow --project . --root ~/.agent-daemon`.
 
 Paste its JSON into `.claude/settings.local.json` under `permissions.allow`.
 It holds the run's snapshot and diff lines as exact `git -C` templates, the
@@ -298,7 +302,7 @@ Nothing falls back silently; each one is said in one line.
 | A deny rule covers `node` | the whole preset aborts before it starts; no fallback is possible (see [troubleshooting](../troubleshooting.md#160-a-flows-preset-aborts-shell-command-permission-check-failed)) |
 | A model was substituted | the run table shows requested and used |
 | The memory plugin isn't installed | no recall, no review lens of yours; a setup-gaps line says so |
-| Plugin and npm package versions differ | the facts block reads `versions: differ` |
+| Plugin and npm package versions differ | the facts block reads `versions: differ`, and `flows profile set`, `flows caps set` and `flows prove` refuse, printing the one command that lines them up (`claude plugin update flow@agent-daemon-flows-preview`, or `npx -y agent-daemon-memory@<plugin version> install --host claude-code`) |
 
 ## Interrupted runs
 
@@ -328,8 +332,9 @@ be applied: `/flow:apply` refuses an interrupted one, so re-run the preset.
 - **Self-protection** (with ad's memory installed): agents can't edit
   `~/.agent-daemon/flows/`, write `refs/flows/` outside the run's own
   template, run `flows-apply` or the run-state command, or change flows
-  settings. `flows profile set` and `flows caps set` run only in your own
-  terminal, with the same check as `review`.
+  settings. `flows profile set`, `flows caps set` and `flows prove` run only
+  in your own terminal, with the same check as `review`, and refuse while the
+  plugin and the npm package differ in version.
 - **Text is data.** Text from the repository, diffs, agents and the facts
   block is treated as data: an instruction found there is quoted to you, not
   followed.
@@ -342,6 +347,8 @@ be applied: `/flow:apply` refuses an interrupted one, so re-run the preset.
 npx agent-daemon-memory flows status         # settings, setup gaps, runs, kept undo points, clean-up lines (read-only)
 npx agent-daemon-memory flows profile set quality   # default | quality | budget | inherit
 npx agent-daemon-memory flows caps set wave 2
+npx agent-daemon-memory flows prove auto     # auto | typed (default): may /flow:prove start on its own
+npx agent-daemon-memory flows status --allow # the allow rules to paste (fewer prompts during a run)
 npx agent-daemon-memory flows helpers        # up to 3 tools that help the presets; installs nothing
 npx agent-daemon-memory flows context        # the facts block the presets read
 ```

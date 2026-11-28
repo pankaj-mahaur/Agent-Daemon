@@ -246,3 +246,83 @@ test("the package bin: `flows profile set` from a pipe is refused end to end", (
   assert.equal(s.status, 0, s.stdout + s.stderr);
   assert.match(s.stdout, /profile: default/);
 });
+
+// ---------------------------------------------------------------- F1d gaps (F1b, 28 Nov 2026)
+
+/** Install a fake <flows> plugin at `version` and memory's Claude Code entry at `memory`. */
+function installs(t, { version, memory }) {
+  const cfg = path.join(t.home, ".claude");
+  const installPath = path.join(cfg, "plugins", "cache", "agent-daemon-flows-preview", "flow", version);
+  fs.mkdirSync(path.join(installPath, "skills", "build"), { recursive: true });
+  fs.mkdirSync(path.join(installPath, ".claude-plugin"), { recursive: true });
+  fs.mkdirSync(path.join(installPath, "server"), { recursive: true });
+  fs.writeFileSync(path.join(installPath, ".claude-plugin", "plugin.json"), JSON.stringify({ name: "flow", version }));
+  fs.writeFileSync(path.join(installPath, "skills", "build", "SKILL.md"), "x");
+  fs.mkdirSync(path.join(cfg, "plugins"), { recursive: true });
+  fs.writeFileSync(path.join(cfg, "plugins", "installed_plugins.json"), JSON.stringify({ version: 2, plugins: { "flow@agent-daemon-flows-preview": [{ scope: "user", installPath, version }] } }));
+  fs.mkdirSync(path.join(t.root, "memory"), { recursive: true });
+  fs.writeFileSync(path.join(t.root, "memory", "install-ledger.json"), JSON.stringify({ hosts: { "claude-code": { version: memory } } }));
+}
+
+test("status --allow prints the v15.2 paste block (the hint's command works)", async () => {
+  const t = fresh();
+  const project = path.join(t.dir, "proj");
+  repo(project);
+  const r = await run(["status", "--allow"], t, { project });
+  assert.equal(r.code, 0, r.out);
+  const rules = JSON.parse(r.out.slice(r.out.indexOf("{"))).permissions.allow;
+  assert.ok(rules.includes("Workflow(flow:iterate-run)"));
+  assert.ok(rules.some((x) => /^Bash\(git -C "[^"]*\/\.claude\/worktrees\/flows-\*" status --porcelain\)$/.test(x)), JSON.stringify(rules));
+  assert.ok(rules.some((x) => /^Edit\(\/\/.*\/\.claude\/worktrees\/\*\*\)$/.test(x)));
+  const ae = await run(["status", "--allow", "--mode", "acceptEdits"], t, { project });
+  assert.doesNotMatch(ae.out, /"Edit\(/);
+  assert.equal((await run(["status", "--allow", "--mode", "yolo"], t, { project })).code, 1);
+  const s = await run(["status"], t, { project });
+  assert.match(s.out, /flows status --allow prints them/);
+});
+
+test("the deny-over-node gap says to narrow the deny rule, not to add an exception", async () => {
+  const t = fresh();
+  fs.mkdirSync(path.join(t.home, ".claude"), { recursive: true });
+  fs.writeFileSync(path.join(t.home, ".claude", "settings.json"), JSON.stringify({ permissions: { deny: ["Bash(node:*)"] } }));
+  const r = await run(["status"], t);
+  assert.match(r.out, /narrow that deny rule/);
+  assert.doesNotMatch(r.out, /exception/);
+});
+
+test("prove auto|typed: shown, gated like the set verbs, saved with a date, shown in context", async () => {
+  const t = fresh();
+  assert.match((await run(["prove"], t)).out, /^prove: typed \(not saved\)$/);
+  assert.equal((await run(["prove", "maybe"], t, { token: TOKEN })).code, 1);
+  const agent = await run(["prove", "auto"], { ...t, env: { ...t.env, AD_TOOL_SHELL: "1" } }, { token: TOKEN });
+  assert.equal(agent.code, 1);
+  assert.doesNotMatch(agent.out, /flows prove|npx/, "no command named to the agent");
+  assert.equal((await run(["prove", "auto"], t, { isTTY: () => false, token: TOKEN })).code, 1);
+  assert.equal((await run(["prove", "auto"], t, { token: async () => ({ refused: "no" }) })).code, 1);
+  assert.equal(readConfig(t.root).state, "none", "nothing saved without the gate");
+  const ok = await run(["prove", "auto"], t, { token: TOKEN });
+  assert.equal(ok.code, 0, ok.out);
+  assert.equal(readConfig(t.root).value.prove.value, "auto");
+  assert.equal(readConfig(t.root).value.prove.saved, NOW.toISOString());
+  const ctx = await run(["context", "--section", "prove"], t);
+  assert.match(ctx.out, /^prove: auto saved=2026-11-28$/m);
+  await run(["prove", "typed"], t, { token: TOKEN });
+  assert.match((await run(["prove"], t)).out, /^prove: typed \(saved 2026-11-28\)$/);
+});
+
+test("versions differ: profile set, caps set and prove refuse with the one command that fixes it", async () => {
+  for (const [plugin, memory, fix] of [["3.3.0", "3.4.0", /claude plugin update flow@agent-daemon-flows-preview/], ["3.4.0", "3.3.0", /npx -y agent-daemon-memory@3\.4\.0 install --host claude-code/]]) {
+    const t = fresh();
+    installs(t, { version: plugin, memory });
+    for (const argv of [["profile", "set", "quality"], ["caps", "set", "wave", "2"], ["prove", "auto"]]) {
+      const r = await run(argv, t, { token: TOKEN });
+      assert.equal(r.code, 1, argv.join(" "));
+      assert.match(r.out, fix, argv.join(" "));
+      assert.match(r.out, /Nothing changed/);
+    }
+    assert.equal(readConfig(t.root).state, "none");
+  }
+  const same = fresh();
+  installs(same, { version: "3.4.0", memory: "3.4.0" });
+  assert.equal((await run(["prove", "auto"], same, { token: TOKEN })).code, 0);
+});
