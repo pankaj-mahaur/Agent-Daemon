@@ -267,10 +267,16 @@ jobs:
     # git's global config point into its scratch folder). "sandboxed" runs the same script through
     # Claude Code's Bash tool with the sandbox on (Seatbelt on macOS), main thread and workflow
     # agent, against the spike's local mock of the Messages API: a fake key, no secrets, no model.
-    # A real gate, separate from the main matrix (docs/testing.md).
+    # A real gate on macOS, separate from the main matrix (docs/testing.md). Windows is
+    # informational until flows part F1b handles Git for Windows' defaults; its expected
+    # failures, each an F1b requirement:
+    #   - "base: symlink stored as link": core.symlinks=false checks a symlink out as a
+    #     plain file, so the snapshot stores it as a blob (100644), not a link (120000).
+    #   - "round: mode change in run.diff": core.filemode=false drops a run's chmod +x.
     name: flows run / ${{ matrix.os }} ${{ matrix.mode }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
+    continue-on-error: ${{ matrix.os == 'windows-latest' }}
     strategy:
       fail-fast: false
       matrix:

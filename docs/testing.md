@@ -174,7 +174,7 @@ Installer tests run in fake homes only (HOME, USERPROFILE, APPDATA, XDG_CONFIG_H
 
 The real-engine job is non-blocking (`continue-on-error`): **read its result**, don't rely on the run's overall status.
 
-The flows-run job is a real gate, separate from the unit matrix so it never slows it. A macOS job cancelled at its timeout with no steps run means no runner was free, not a failure: re-run it.
+The flows-run job is separate from the unit matrix so it never slows it. On macOS it is a real gate; on Windows it is informational (`continue-on-error`) until the flows plan's part F1b handles Git for Windows' defaults, so **read its result**. Two checks fail there by design today, and each is an F1b requirement: "base: symlink stored as link" (`core.symlinks=false` checks a symlink out as a plain file, so the snapshot stores a blob) and "round: mode change in run.diff" (`core.filemode=false` drops a run's `chmod +x`). `s-run.sh` creates its repos with an empty template (`GIT_TEMPLATE_DIR`), because macOS's sandbox blocks git from copying Homebrew's hook templates into a new repo. A macOS job cancelled at its timeout with no steps run means no runner was free, not a failure: re-run it.
 
 The unit job stops after 30 minutes (the suite takes about 10 on Windows). `npm test` runs without `--test-force-exit`, so a test file that leaves a handle open never ends: the timeout turns that into a failure instead of a six-hour wait. The last `ok` line in the job's log names the test before the file that hung.
 
