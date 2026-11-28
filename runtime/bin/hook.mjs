@@ -94,7 +94,7 @@ async function toolBeforeMain() {
   let warning = null;
   let checkFail = null;
   if (!input) {
-    await log(`couldn't read a call: ${why}; it ran unchecked`);
+    await log(`couldn't read a call (it ran unchecked): ${why}`);
     out = await failed("couldn't read this call");
   } else {
     let selfProtect = null;
@@ -112,13 +112,13 @@ async function toolBeforeMain() {
         }
       }
     } catch (err) {
-      await log(`couldn't check a call against the rules: ${err?.message ?? err}; it ran unchecked`);
+      await log(`couldn't check a call against the rules (it ran unchecked): ${err?.message ?? err}`);
       out = await failed("couldn't check this call against your rules", input);
       // Self-protection ran and decided before the rules failed: its decision stands.
       if (selfProtect) out = tb.selfProtectDecision(selfProtect, input, host);
     }
   }
-  if (checkFail) await log(`couldn't check a call: ${checkFail}; it ran unchecked`);
+  if (checkFail) await log(`couldn't check a call (it ran unchecked): ${checkFail}`);
   if (warning) await log(warning);
   if (out) print(out);
   return 0;
@@ -136,7 +136,7 @@ async function main() {
       return await toolBeforeMain();
     } catch (err) {
       // Even the failure path broke: the call runs (fail-open), logged for doctor.
-      await log(`tool.before failed: ${err?.message ?? err}; it ran unchecked`);
+      await log(`tool.before failed (it ran unchecked): ${err?.message ?? err}`);
       print({});
       return 0;
     }

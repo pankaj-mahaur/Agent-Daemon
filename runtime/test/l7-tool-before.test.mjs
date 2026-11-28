@@ -226,8 +226,8 @@ test("spawned: a payload over 1 MB is still checked; unreadable stdin and a miss
   assert.equal(JSON.parse(gone.stdout).hookSpecificOutput, undefined);
   assert.match(JSON.parse(gone.stdout).systemMessage, /can't read your rules right now.*ran unchecked/);
   const logged = fs.readFileSync(path.join(root, "hooks", "hook.log"), "utf8");
-  assert.match(logged, /tool\.before couldn't read a call: .*ran unchecked/);
-  assert.match(logged, /tool\.before couldn't check a call: can't read your rules right now; it ran unchecked/);
+  assert.match(logged, /tool\.before couldn't read a call \(it ran unchecked\)/);
+  assert.match(logged, /tool\.before couldn't check a call \(it ran unchecked\): can't read your rules right now/);
   // With no rules at all, an unreadable payload lets the tool run (L2's rule: memory never blocks).
   const empty = path.join(base, "ad-empty");
   const free = runHook("tool.before", "{ torn", { root: empty, home: base });
@@ -359,7 +359,7 @@ test("spawned last resort: tool.before failing to load lets the call run while r
     assert.equal(r.status, 0, r.stderr);
     assert.deepEqual(JSON.parse(r.stdout), {}, r.stdout);
   }
-  assert.match(fs.readFileSync(path.join(root, "hooks", "hook.log"), "utf8"), /tool\.before tool\.before failed: .*broken install.*ran unchecked/);
+  assert.match(fs.readFileSync(path.join(root, "hooks", "hook.log"), "utf8"), /tool\.before tool\.before failed \(it ran unchecked\): .*broken install/);
   // No rules (no sentinel): nothing to protect, the tool runs.
   assert.deepEqual(JSON.parse(run(bash("ls", project), path.join(base, "none")).stdout), {});
 });

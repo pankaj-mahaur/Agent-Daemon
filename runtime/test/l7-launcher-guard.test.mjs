@@ -737,7 +737,7 @@ test("an unreadable call with a snapshot behind the sentinel runs, with a notice
   assert.equal(r.code, 0, r.err);
   assert.equal(parse(r.out)?.hookSpecificOutput, undefined, r.out);
   assert.match(parse(r.out)?.systemMessage ?? "", /ran unchecked/, r.out);
-  assert.match(fs.readFileSync(path.join(t.root, "hooks", "hook.log"), "utf8"), /couldn't read a call: .*ran unchecked/);
+  assert.match(fs.readFileSync(path.join(t.root, "hooks", "hook.log"), "utf8"), /couldn't read a call \(it ran unchecked\)/);
 });
 
 test("ad's own engine workers run tool.before through the launcher's guard copy when one exists", async () => {

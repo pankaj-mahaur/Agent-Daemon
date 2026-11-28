@@ -180,7 +180,7 @@ test("a self-protection check that breaks lets the call run (fail-open) and logs
     assert.equal(run(command)?.permissionDecision, undefined, command);
   }
   const log = path.join(home, ".agent-daemon", "hooks", "hook.log");
-  assert.match(fs.readFileSync(log, "utf8"), /tool\.before couldn't check a call against the rules: planted; it ran unchecked/);
+  assert.match(fs.readFileSync(log, "utf8"), /tool\.before couldn't check a call against the rules \(it ran unchecked\): planted/);
 });
 
 test("every reviewToken( call site maps to verbs self-protection keeps from the agent's shell", () => {

@@ -137,7 +137,11 @@ test("rules check mode: installed and fail-open with or without rules; recent fa
     hookLog("tool.before", "couldn't record a tmux session: x", at(1));
     hookLog("prompt.submit", "failed: other event", at(1));
     hookLog("tool.before", "failed: too old", at(30));
-    assert.equal(recentCheckFailures({ root, now }), 3);
+    // A long error (a module path on macOS or Windows) is cut at 300 characters: the kind and
+    // "ran unchecked" come first, so they survive the cut.
+    hookLog("tool.before", `tool.before failed (it ran unchecked): Cannot find module '${"/very/long/temp/folder".repeat(20)}/tool-before.mjs'`, at(1));
+    assert.match(fs.readFileSync(path.join(root, "hooks", "hook.log"), "utf8"), /tool\.before tool\.before failed \(it ran unchecked\): Cannot find/);
+    assert.equal(recentCheckFailures({ root, now }), 4);
     assert.equal(recentCheckFailures({ root: path.join(root, "none"), now }), 0, "no log: none");
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
