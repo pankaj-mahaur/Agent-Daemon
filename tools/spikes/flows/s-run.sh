@@ -9,6 +9,10 @@ ROOT="${1:-${SPIKE_ROOT:-/var/tmp/ad-flows-spikes}/s-run}"
 rm -rf "$ROOT"; mkdir -p "$ROOT/home"
 export HOME="$ROOT/home" GIT_CONFIG_GLOBAL="$ROOT/home/.gitconfig" GIT_CONFIG_NOSYSTEM=1
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE
+# New repos start from an empty template, as flows will create them: copying the host's
+# hook templates is host-dependent, and macOS's sandbox (Seatbelt) blocks git from copying
+# /opt/homebrew/.../templates into the new repo ("fatal: cannot copy ...commit-msg.sample").
+mkdir -p "$ROOT/empty-template"; export GIT_TEMPLATE_DIR="$ROOT/empty-template"
 PASS=0; FAIL=0
 ok() { if ( eval "$2" ) >/dev/null 2>&1; then echo "PASS $1"; PASS=$((PASS+1)); else echo "FAIL $1"; FAIL=$((FAIL+1)); fi; }
 sha() { if command -v sha256sum >/dev/null; then sha256sum "$@" | cut -c1-64; else shasum -a 256 "$@" | cut -c1-64; fi; }
@@ -109,7 +113,7 @@ snap() { # $1 worktree, $2 ref name; prints sha
 }
 E0=$(snap "$W" end-0)
 ( cd "$W" && printf 'run edit\n' >> keep.txt && printf 'created\n' > created.txt && rm -f crlf.txt && head -c 512 /dev/urandom >> bin.dat \
-  && chmod +x a.txt && printf 'conflict-run\n' > clash.txt && printf 'merge base\nmid\nrun-line\n' > merge.txt )
+  && printf 'run a\n' >> a.txt && chmod +x a.txt && printf 'conflict-run\n' > clash.txt && printf 'merge base\nmid\nrun-line\n' > merge.txt )
 # merge.txt and clash.txt exist in end-0? add them first to base flow: they are new → treat as created
 E1=$(snap "$W" end-1)
 git diff "${FLAGS[@]}" "$E0" "$E1" > "$M/run.diff"
@@ -119,7 +123,7 @@ ok "round: mode change in run.diff" 'grep -q "^new mode 100755" "$M/run.diff"'
 ok "round: binary in run.diff" 'grep -q "GIT binary patch" "$M/run.diff"'
 
 # ---------- the user keeps working during the run ----------
-printf 'user edit during run\n' >> a.txt            # a.txt: user-changed AND run-changed (mode) → skipped
+printf 'user edit during run\n' >> a.txt            # a.txt: user-changed AND run-changed (content + mode; content so it is in the diff where core.filemode=false) → skipped
 printf 'user created clash\n' > clash.txt            # created by both → skipped
 ok "leak: user edits are seen as changed files" '[ "$(fingerprint)" != "$FP0" ]'
 
