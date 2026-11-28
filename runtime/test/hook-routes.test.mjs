@@ -4,7 +4,8 @@
 // the dispatcher events that took over the older `ad hook …` entries.
 // Temp homes and AD_ROOT only; no host runs.
 
-import { test } from "node:test";
+import { after, test } from "node:test";
+import { existsSync as existsTemp, rmSync as rmTemp } from "node:fs";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
@@ -14,8 +15,25 @@ import { fileURLToPath } from "node:url";
 import { EVENTS, HOOK_PATH, ROUTES, claudeGroup, classifyHandler, duplicateSteps, entryAlive, installedSteps, planClaudeHooks, routesFor } from "../src/hooks/routes.mjs";
 import { resolveProfile } from "../src/profiles.mjs";
 
+// Every temp folder this file makes goes when its tests are done (FINAL-PLAN W7).
+const madeTemp = [];
+const track = (dir) => (madeTemp.push(dir), dir);
+// A hook's detached background work (a store upgrade) may still write for a moment: retry until gone.
+after(async () => {
+  for (const dir of madeTemp) {
+    for (let i = 0; i < 50 && existsTemp(dir); i++) {
+      try {
+        rmTemp(dir, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
+      } catch {
+        // still being written: try again
+      }
+      if (existsTemp(dir)) await new Promise((r) => setTimeout(r, 200));
+    }
+  }
+});
+
 const CLI = fileURLToPath(new URL("../src/cli.mjs", import.meta.url));
-const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), "ad-routes-"));
+const tmp = () => track(fs.mkdtempSync(path.join(os.tmpdir(), "ad-routes-")));
 const stepsOf = async (profile) => (await resolveProfile(profile)).hooks.map((h) => h.id);
 const key = (r) => `${r.hostEvent}:${r.event}`;
 

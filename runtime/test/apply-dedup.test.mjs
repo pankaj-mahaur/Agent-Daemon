@@ -10,7 +10,8 @@
 // uniqueness in the episodic store, but appendToMemory just appended blindly.
 // These tests pin the new dedup behavior.
 
-import { test } from "node:test";
+import { after, test } from "node:test";
+import { existsSync as existsTemp, rmSync as rmTemp } from "node:fs";
 import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import path from "node:path";
@@ -18,15 +19,32 @@ import os from "node:os";
 import { applyLearnings as applyToStore } from "../src/digest/apply.mjs";
 import { appendToMemory } from "../src/digest/proposals.mjs";
 
+// Every temp folder this file makes goes when its tests are done (FINAL-PLAN W7).
+const madeTemp = [];
+const track = (dir) => (madeTemp.push(dir), dir);
+// A hook's detached background work (a store upgrade) may still write for a moment: retry until gone.
+after(async () => {
+  for (const dir of madeTemp) {
+    for (let i = 0; i < 50 && existsTemp(dir); i++) {
+      try {
+        rmTemp(dir, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
+      } catch {
+        // still being written: try again
+      }
+      if (existsTemp(dir)) await new Promise((r) => setTimeout(r, 200));
+    }
+  }
+});
+
 // Isolation: the drain and apply write the episodic DB (and user.md) under
 // HOME; point it at a temp folder so the real ~/.agent-daemon is never touched.
-const FAKE_HOME = await fs.mkdtemp(path.join(os.tmpdir(), "ad-test-home-"));
+const FAKE_HOME = track(await fs.mkdtemp(path.join(os.tmpdir(), "ad-test-home-")));
 process.env.HOME = FAKE_HOME;
 process.env.USERPROFILE = FAKE_HOME;
 delete process.env.AD_ROOT;
 
 async function makeTmp() {
-  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "ad-apply-dedup-"));
+  const dir = track(await fs.mkdtemp(path.join(os.tmpdir(), "ad-apply-dedup-")));
   await fs.mkdir(path.join(dir, ".agent-daemon", "memory"), { recursive: true });
   await fs.writeFile(path.join(dir, ".agent-daemon", "memory", "activeContext.md"), "# Active context\n\n", "utf8");
   return dir;

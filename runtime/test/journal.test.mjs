@@ -1,6 +1,7 @@
 // Tests for runtime/src/hooks/journal.mjs
 
-import { test } from "node:test";
+import { after, test } from "node:test";
+import { existsSync as existsTemp, rmSync as rmTemp } from "node:fs";
 import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import path from "node:path";
@@ -8,8 +9,25 @@ import os from "node:os";
 import { appendLearnings, readJournal, archiveJournal, journalPath, archivePath } from "../src/hooks/journal.mjs";
 import { markOwnFolder } from "../src/memory/projects.mjs";
 
+// Every temp folder this file makes goes when its tests are done (FINAL-PLAN W7).
+const madeTemp = [];
+const track = (dir) => (madeTemp.push(dir), dir);
+// A hook's detached background work (a store upgrade) may still write for a moment: retry until gone.
+after(async () => {
+  for (const dir of madeTemp) {
+    for (let i = 0; i < 50 && existsTemp(dir); i++) {
+      try {
+        rmTemp(dir, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
+      } catch {
+        // still being written: try again
+      }
+      if (existsTemp(dir)) await new Promise((r) => setTimeout(r, 200));
+    }
+  }
+});
+
 async function makeTmp() {
-  return await fs.mkdtemp(path.join(os.tmpdir(), "ad-journal-"));
+  return track(await fs.mkdtemp(path.join(os.tmpdir(), "ad-journal-")));
 }
 
 test("appendLearnings + readJournal round-trip", async () => {

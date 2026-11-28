@@ -5,6 +5,7 @@
 
 import { EventEmitter } from "node:events";
 import { readFile } from "node:fs/promises";
+import { rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve, sep } from "node:path";
 import { CodexAppServer, installedCodexVersion, pinnedCodexVersion } from "./codex/app-server.mjs";
@@ -588,10 +589,12 @@ export class Engine extends EventEmitter {
     this.#server.on("exit", () => this.#cancelRequests(() => true, "engine exited"));
     // The lease ends when the engine process has closed, not when close() resolves.
     this.#server.on("exit", () => this.#releaseLease());
+    this.#server.on("exit", () => this.#removeTempLaunch());
     try {
       this.initInfo = await this.#server.start();
     } catch (err) {
       this.#releaseLease();
+      this.#removeTempLaunch();
       throw err;
     }
     // Record the engine child: Date.now() after spawn is an upper bound on its
@@ -1144,6 +1147,17 @@ export class Engine extends EventEmitter {
       return t.output;
     } finally {
       this.#request("thread/unsubscribe", { threadId }).catch((err) => this.emit("warning", `could not unsubscribe a temporary thread: ${err.message}`));
+    }
+  }
+
+  // A temp launch folder (launchDir's "temp" mode: a fresh mkdtemp folder made for this
+  // engine) goes with the engine process; one passed in opts.launch is the caller's.
+  #removeTempLaunch() {
+    if (this.opts.launch || this.launch?.mode !== "temp" || !this.launch.dir) return;
+    try {
+      rmSync(this.launch.dir, { recursive: true, force: true });
+    } catch {
+      // best effort: an empty folder in the temp root
     }
   }
 
