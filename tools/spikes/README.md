@@ -8,6 +8,7 @@ Scripts behind the L0 spikes of the MCP + plugin platform plan (spike table in t
 | `s-hooks/run-claude.mjs` | S-HOOKS | The real `claude` binary against a local mock Messages API, with a logging hook on every event: payloads, prompt sources, permission modes, `onFailure`, `systemMessage`, `CLAUDE_ENV_FILE`, exec form, children of a killed hook |
 | `s-hooks/run-codex.mjs` | S-HOOKS, S-BIND | The real `codex` CLI against the repo's mock Responses server: payloads, `/hooks` trust, deny/ask/exit codes, timeouts, the `[mcp_servers]` working folder |
 | `s-history.mjs` | S-HISTORY | `bench`: reading 2,000 synthetic Claude Code transcripts and Codex rollouts; `sample`: a shape-preserving, scrubbed copy of a captured transcript |
+| `flows/` | flows F0 (S-MOCK, S-CAPTURE, S-SUBHOOK, S-TIER, S-PLUGIN, S-INJECT, S-WF, S-RUN) | The flows layer's spikes: the real `claude` against a step-scripted mock, plus the run-mechanics git sequences; see [flows/README.md](flows/README.md) |
 | `s-review-tty.mjs` | S-REVIEW-TTY | The cost of one process snapshot and the ancestry shapes of every running shell (process names only) |
 
 ## Running them
