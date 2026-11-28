@@ -19,9 +19,9 @@
 // tool.before (L7, design S2–S3): it runs the guard copy that setup, install or repair
 // recorded in guard.json, never the plugin or another dist. While rules are active
 // (guards.active), a layer that can't run that copy — no record, a changed manifest, a
-// copy gone or failing to load — prints a decision instead of letting the call through:
-// ask on Claude Code in a mode known to show one, deny otherwise. Exit 1 only when even
-// that fails (the call then runs: ad's rules check fails open).
+// copy gone or failing to load — lets the call run (fail-open, 28 Nov 2026): it writes
+// the failure to the hook log (doctor counts it) and prints a notice that the call ran
+// unchecked.
 
 import fs from "node:fs";
 import path from "node:path";
@@ -41,8 +41,8 @@ if (verb === "hook" || verb === "job") process.env.AD_ROOT = root;
 const isToolBefore = verb === "hook" && rest[0] === "tool.before";
 // Rules are active while guards.active exists — unless the current snapshot, matching it
 // (the same rule count and store), pauses every rule: `rules pause --all` (the user's,
-// with the token) then makes a guard that can't run L3's case, so the recovery the
-// decision names works (D10, D15). A sentinel that can't be read counts as active.
+// with the token) then makes a guard that can't run L3's case, with no notice (D10,
+// D15). A sentinel that can't be read counts as active.
 function rulesActive() {
   let active;
   try {
@@ -170,33 +170,21 @@ function readPayload(max = 64 * 1024 * 1024, ms = 5000) {
   });
 }
 
-// The decision a layer prints when it can't run the check while rules are active (D10):
-// ask only on Claude Code in a mode known to show an ask; deny in any other mode, when
-// the mode can't be read, and on Codex. The model is told to tell the user; the commands
-// that pause or repair go to the user only (S4).
-async function decide(why) {
-  const raw = await readPayload();
-  let input = null;
+// When a layer can't run the check while rules are active (D10): the call runs. The stdin
+// payload is read first (a host writing it never meets a closed pipe), the failure goes to
+// the hook log in hook-log.mjs's line format (node: only here; doctor counts it), and the
+// user gets a notice naming the repair. Never an ask or a deny.
+async function failOpen(why) {
+  await readPayload();
   try {
-    input = JSON.parse(raw);
+    const file = path.join(root, "hooks", "hook.log");
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.appendFileSync(file, `${new Date().toISOString()} tool.before couldn't check a call: ${why}; it ran unchecked\n`);
   } catch {
-    // unparseable or cut: the raw text, read with care below
+    // the log is best-effort
   }
-  const host = flag("--host");
-  let mode;
-  if (input && typeof input === "object") mode = typeof input.permission_mode === "string" ? input.permission_mode : undefined;
-  else {
-    // Every spelling must agree: a field inside the tool's input can't stand in for the mode.
-    const modes = new Set([...raw.matchAll(/"permission_mode"\s*:\s*"([A-Za-z]+)"/g)].map((m) => m[1]));
-    mode = modes.size === 1 ? [...modes][0] : undefined;
-  }
-  const codex = host === "codex" || host === "ad" || (input && typeof input === "object" ? "turn_id" in input : /"turn_id"\s*:/.test(raw));
-  const ask = !codex && ["default", "acceptEdits", "plan", "auto"].includes(mode);
   const { shown, pinned } = product();
-  print({
-    hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: ask ? "ask" : "deny", permissionDecisionReason: `${shown} can't check this call against your rules (${why}). Tell the user.` },
-    systemMessage: `${shown}: ${why} · pause rules: \`${pinned("rules pause --all")}\` · repair: \`${pinned("repair")}\``,
-  });
+  print({ systemMessage: `${shown}: ${why}, so this call ran unchecked · repair: \`${pinned("repair")}\`` });
 }
 
 // A record being written right now (a Windows read lock) is tried again briefly.
@@ -229,13 +217,13 @@ async function runToolBefore(lib) {
     }
     return runHook(lib);
   }
-  if (!g.path) return decide(g.missing ? "no guard copy is set up" : "the guard copy's record can't be read");
-  if (!usable) return decide("the guard copy was changed or removed");
+  if (!g.path) return failOpen(g.missing ? "no guard copy is set up" : "the guard copy's record can't be read");
+  if (!usable) return failOpen("the guard copy was changed or removed");
   try {
     await runGuard(g);
   } catch (e) {
     process.stderr.write(`${product().shown}: ${e?.message ?? e}\n`);
-    await decide("the rules check couldn't load");
+    await failOpen("the rules check couldn't load");
   }
 }
 
@@ -304,18 +292,16 @@ try {
   else if (verb === "job") await runJob(lib);
   else await runCli(lib);
 } catch (e) {
-  // A hook never fails or blocks — except tool.before while rules are active, which
-  // decides; a job's failure is its own (logged, exit 0).
+  // A hook never fails or blocks (tool.before while rules are active logs it and says the
+  // call ran unchecked); a job's failure is its own (logged, exit 0).
   if (verb !== "hook" && verb !== "job") throw e;
   process.stderr.write(`${product().shown}: ${e?.message ?? e}\n`);
   if (isToolBefore && rulesActive()) {
     try {
-      await decide("the rules check couldn't start");
+      await failOpen("the rules check couldn't start");
     } catch {
-      process.exitCode = 1;
+      print({});
     }
-  } else {
-    if (verb === "hook") print({});
-    process.exitCode = 0;
-  }
+  } else if (verb === "hook") print({});
+  process.exitCode = 0;
 }

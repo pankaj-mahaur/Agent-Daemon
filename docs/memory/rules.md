@@ -127,10 +127,13 @@ runs can still change files.
 
 ## If the check fails
 
-ad's rules check fails open: when it crashes or runs out of time (5 seconds),
-Claude Code runs the tool call as if the check weren't there. ad writes the
-failure to its hook log, and `doctor` counts the failures of the last 24 hours
-(`Rules check mode`), so you can see that calls ran unchecked.
+ad's rules check fails open. When it crashes, runs out of time (5 seconds),
+can't read the call, or can't read or trust your rules file, the tool call runs
+as if the check weren't there. ad writes the failure to its hook log, and
+`doctor` counts the failures of the last 24 hours (`Rules check mode`). While
+you have rules, you also get a notice that the call ran unchecked (where the
+check could still print one). The check asks or stops a call only when it ran
+and a rule or self-protection matched.
 
 - With the starter policy's `.env` rule on, ad's `tool.before` entry in your user
   settings also covers the Read tool. When that rule goes, Read comes out again,
@@ -199,11 +202,11 @@ tools and nested agents with their own settings aren't checked.
   failed. Where Claude Code's settings put ad's check in a group shared with other
   handlers, the group keeps its own matcher, and doctor's "Read included" shows
   what ad asked for, not what the group kept.
-- The check fails open: a call it can't check because it crashed or timed out
-  runs unchecked, so neither your rules nor self-protection apply to that one
-  call. The hook log and `doctor` show it afterwards. (When the check runs but
-  can't read the call or your rules, it still asks, or stops the call where an
-  ask can't show.)
+- The check fails open: a call it can't check (it crashed, timed out, couldn't
+  read the call, or couldn't read or trust your rules file) runs unchecked, so
+  neither your rules nor self-protection apply to that one call. The hook log
+  and `doctor` show it afterwards. Someone who can break the check or damage
+  ad's rules file can therefore get calls through unchecked.
 - Not yet verified: the typed code on a real Windows console.
 
 See also: [the starter safety policy](security.md#starter-safety-policy-off-by-default),
