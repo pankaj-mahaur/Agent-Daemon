@@ -11,7 +11,7 @@
 // These tests pin the new dedup behavior.
 
 import { after, test } from "node:test";
-import { rmSync as rmTemp } from "node:fs";
+import { removeTempDirs } from "../testkit/temp-cleanup.mjs";
 import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import path from "node:path";
@@ -22,8 +22,9 @@ import { appendToMemory } from "../src/digest/proposals.mjs";
 // Every temp folder this file makes goes when its tests are done (FINAL-PLAN W7).
 const madeTemp = [];
 const track = (dir) => (madeTemp.push(dir), dir);
-after(() => {
-  for (const dir of madeTemp) rmTemp(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+after(async () => {
+  (await import("../src/memory/episodic.mjs")).closeDb(); // Windows can't delete an open database
+  await removeTempDirs(madeTemp);
 });
 
 // Isolation: the drain and apply write the episodic DB (and user.md) under
