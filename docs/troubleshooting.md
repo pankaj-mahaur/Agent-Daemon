@@ -1337,6 +1337,128 @@ For harness problems, the [`harness-troubleshoot`](../skills/daemon/harness-trou
 
 **Fix:** for a tracked file, remove the line yourself and commit. For a journal in use, run `forget` again later; the journal is cleaned then.
 
+## 160. A flows preset aborts: "Shell command permission check failed"
+
+flows is a preview that isn't in the current release (it ships after the launch); rows 160 to 175 are for its preview plugin. Details: [flows](memory/flows.md).
+
+**Symptom:** `/flow:build` (or any preset) stops before the model answers, with "Shell command permission check failed". `flows status` lists "a deny rule covers node" under setup gaps, and the facts block reads `deny-covers-node: yes`.
+
+**Cause:** each preset starts by running `node "<plugin>/server/flows.mjs" context …` to read the repository facts. A deny rule that covers it (`Bash`, `Bash(*)`, `Bash(node:*)`, `Bash(node *)`) makes Claude Code abort the whole skill; there is no fallback for this one.
+
+**Fix:** deny rules win over allow rules, so narrow the deny rule itself (for example, deny the specific `node` scripts you meant) rather than adding an allow rule next to it. Then type the preset again.
+
+## 161. A flows preset says it runs on the fallback table
+
+**Symptom:** the preset says in one line that it runs on the `default` profile from its own table, with no `quality` option and no saved settings.
+
+**Cause:** the repository facts couldn't be read: shell commands in skills are disabled by policy (the block reads `[shell command execution disabled by policy]`), or the facts command printed `flows-context: error <code>` (for example `bad-args`).
+
+**Fix:** nothing breaks; the run uses the shipped defaults. To get your saved profile and caps back, allow skill shell commands, or ask whoever manages the policy. Run `npx agent-daemon-memory flows context` in the repository to see the block and any error.
+
+## 162. A flows preset runs its steps in the main thread
+
+**Symptom:** the preset says workflows are off and runs the steps itself, at most 3 rounds.
+
+**Cause:** Claude Code's workflows are turned off, or you declined the workflow prompt.
+
+**Fix:** none needed. For the scripted run (per-role models and caps computed in the script), turn workflows on and add the four `Workflow(flow:<preset>-run)` rules from the paste block ([flows: allow rules](memory/flows.md#host-prompts-and-allow-rules)).
+
+## 163. `/build` runs another plugin's skill
+
+**Symptom:** a bare `/build`, `/plan` or `/critique` does something other than flows.
+
+**Cause:** when two plugins ship the same bare name, the bare name goes to whichever loaded first, silently.
+
+**Fix:** type the full name: `/flow:build`, `/flow:plan`, `/flow:critique`.
+
+## 164. A flows preset asks to add `.claude/worktrees/` to `.git/info/exclude`
+
+**Symptom:** the preset asks before the run, and stops when you say no.
+
+**Cause:** the run's workspace lives in `.claude/worktrees/flows-<run-id>`, and that folder must be git-ignored so it doesn't show up as untracked files in your tree. An in-place mode for this case comes with the full release, not the preview.
+
+**Fix:** say yes (it adds one line to `.git/info/exclude`, which isn't committed), or add `.claude/worktrees/` to `.gitignore` yourself.
+
+## 165. A flows preset refuses: "unborn HEAD: make a first commit", "a merge", "a sparse checkout"
+
+**Symptom:** the preset refuses in one line, or the run state reports `flows-state: error refused: …`, `not a git repository`, or `git … is older than 2.31`.
+
+**Cause:** a run snapshots from `HEAD`, so it needs a first commit, no merge, rebase, cherry-pick or revert in progress, no unmerged entries, no sparse checkout, and git 2.31 or later.
+
+**Fix:** make a first commit, or finish or abort the merge or rebase, then type the preset again. A dirty tree is fine.
+
+## 166. flows: "run … is already running in this repository" or "this session already has a live run"
+
+**Cause:** one run per repository and one per session at a time.
+
+**Fix:** finish or drop the other run. `npx agent-daemon-memory flows status` lists runs and their state.
+
+## 167. flows stops: a check couldn't run, or "the run guard did not answer the canary"
+
+**Symptom:** the run stops and asks; or it stops with "the run guard did not answer the canary: stop, and offer to revert to before the run"; or with "the relaunch limit (3) is reached: finish or drop the run".
+
+**Cause:** a check command couldn't start in the workspace (missing dependencies, a tool not on PATH); or the run guard didn't see a test write it must deny (the plugin's hooks didn't load, or an update replaced them mid-run); or the workflow was restarted on the same run 3 times.
+
+**Fix:** for a check, fix the command or the workspace setup and answer the question. For the canary, restart Claude Code so the plugin's hooks load (exec-form hooks need 2.1.314 or later) and run the preset again; nothing was applied to your tree. For the relaunch limit, re-run the preset as a new run.
+
+## 168. flows setup gaps: "memory isn't set up for Claude Code here"
+
+**Symptom:** the approval or `flows status` shows this setup gap, and the run says "No reviewed learnings apply here yet" or recalls nothing.
+
+**Cause:** ad's memory isn't installed for Claude Code, so ad's check before each tool call (self-protection) isn't live and there is nothing to recall.
+
+**Fix:** `npx agent-daemon-memory install`, then restart Claude Code. flows runs without it, but without recall, your review lens or self-protection.
+
+## 169. flows setup gaps: "CLAUDE_CODE_SUBAGENT_MODEL is set"
+
+**Cause:** that variable overrides the model each subagent runs on, so the presets' tiers don't apply.
+
+**Fix:** unset it if you want the tiers; it is yours to set, and flows never changes it.
+
+## 170. A flows run changed my `node_modules` (or another shared folder)
+
+**Cause:** you picked **link** for the workspace setup, which shares the folder with your copy; anything the run's checks write there lands in your copy.
+
+**Fix:** reinstall in your tree if needed. Next time pick **install fresh** or **copy** on the approval.
+
+## 171. flows Apply: "N of M changes skipped; the result may not build"
+
+**Symptom:** Apply lists skipped files: "changed by you", "changed by you; the merge conflicts or is binary", "touched by setup; the merge conflicts", "ignored", "a folder in your tree", "a link in your tree" or "changed while applying".
+
+**Cause:** Apply writes a file only when it still holds what the run expects. A file you changed since the snapshot is skipped unless you chose merge, and a merge that conflicts (or a binary file) is skipped too. Ignored paths are never written.
+
+**Fix:** look at the run's diff file (the end dialog names it) and bring those changes over by hand, or undo with `/flow:undo <run-id>` and run again on your current state.
+
+## 172. flows Apply or undo refuses
+
+**Symptom:** `flows-apply` prints `{"ok":false,"error":…}` with "the run is interrupted" (or `running`, `paused`), "no recorded Apply answer for this run", "the run has no end snapshots", "the workspace no longer matches end-last", or "nothing applied to undo".
+
+**Cause:** Apply runs only on a finished run whose end-dialog answer was recorded and whose workspace still matches its last snapshot; the workspace changed after the run, or the run never finished. Undo needs an applied run.
+
+**Fix:** an interrupted run can't be applied: re-run the preset. If the workspace changed, re-run too; the old run's refs stay as undo points until you remove them.
+
+## 173. flows undo left some files
+
+**Symptom:** `/flow:undo` lists files it left.
+
+**Cause:** undo restores a file only when it still holds exactly what Apply wrote. You (or something else) changed those files after Apply.
+
+**Fix:** the version before Apply is in the undo point: `git show refs/flows/<run-id>/pre-apply-<k>:<path>` prints it, so you can restore it by hand.
+
+## 174. flows: "flows guard (run …): …" denies an agent's call
+
+**Cause:** while a run is live, the run guard screens each subagent's edits and shell lines: an edit outside the run's workspace, a shell line not anchored to the run's root (`git -C "<root>" …` for git, `cd "<root>" && …` for the rest), a git subcommand outside the run's templates, or a construct that hides a command. "this session's run pointer can't be read" means the run's state file is damaged, so every run call is denied.
+
+**Fix:** usually none: the agent retries in the allowed form. If the pointer can't be read, stop the run and start again; the run's refs stay. The guard is screening, not a sandbox: see [flows: safety](memory/flows.md#safety).
+
+## 175. `flows` settings: "changed by the user, in their own terminal", "not in this preview", "the flows config can't be read"
+
+**Symptom:** `flows profile set` or `flows caps set` prints "flows settings are changed by the user, in their own terminal. Nothing changed." or "nothing changed: this needs your own terminal"; `flows setup`, `uninstall`, `checks` or `bind` prints "not in this preview"; a set refuses because "the flows config can't be read"; or `flows status --allow` prints the usage.
+
+**Cause:** the set verbs run only in a terminal you typed into, never in an agent's shell (the same check as `review`). `setup`, `uninstall`, `checks` and `bind` come with the full release. A damaged `~/.agent-daemon/flows/config.json` is never overwritten. In this preview the allow-rule paste block is printed by the plugin, not by the npm CLI.
+
+**Fix:** run the set yourself in a terminal. Fix or remove the config file. For the paste block: `node "<the flow plugin's folder>/server/flows.mjs" status --allow --project .` ([flows: allow rules](memory/flows.md#host-prompts-and-allow-rules)).
+
 ## Still stuck?
 
 Open an issue at the repo with:

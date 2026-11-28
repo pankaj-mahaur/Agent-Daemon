@@ -27,6 +27,15 @@ check, the date) and link it in the Evidence column.
 | Gemini CLI | installer | built | `runtime/test/memory-install.test.mjs`, install matrix; owner acceptance pending |
 | Gemini CLI | extension | built | `runtime/test/host-packages.test.mjs`; owner acceptance pending |
 
+## flows (preview)
+
+The flows plugin (`flow`, "agent-daemon-memory flows") is a preview for Claude
+Code only, on its own preview marketplace; it isn't in the current release
+and ships after the launch. Its status is **built**: the plugin build, the run
+guard and Apply are tested against a mock model (once with a real Claude
+Code binary), and runs with a real model are measured during the preview. See
+[flows](memory/flows.md).
+
 ## Operating systems and Node
 
 The memory server needs Node 22.16 or newer (built-in SQLite with full-text
