@@ -260,3 +260,62 @@ jobs:
           others=$(ls bundles/*.adstate | grep -v "/${{ runner.os }}.adstate$")
           test -n "$others"
           node runtime/scripts/portability-fixture.mjs import $others
+
+  flows-run:
+    # Flows run mechanics (flows plan O21: required before part F1b). tools/spikes/flows/s-run.sh
+    # runs the snapshot / verify / apply / undo git sequences on throwaway fixture repos (HOME and
+    # git's global config point into its scratch folder). "sandboxed" runs the same script through
+    # Claude Code's Bash tool with the sandbox on (Seatbelt on macOS), main thread and workflow
+    # agent, against the spike's local mock of the Messages API: a fake key, no secrets, no model.
+    # A real gate, separate from the main matrix (docs/testing.md).
+    name: flows run / ${{ matrix.os }} ${{ matrix.mode }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: macos-latest, mode: plain }
+          - { os: macos-latest, mode: sandboxed }
+          - { os: windows-latest, mode: plain }
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      # Git Bash on Windows (shell: bash); the scratch root goes under RUNNER_TEMP, outside the checkout.
+      - name: s-run.sh (plain)
+        if: matrix.mode == 'plain'
+        shell: bash
+        run: |
+          root="$RUNNER_TEMP/s-run"
+          if command -v cygpath >/dev/null; then root="$(cygpath -u "$root")"; fi
+          bash tools/spikes/flows/s-run.sh "$root"
+
+      - name: Setup Node.js 22
+        if: matrix.mode == 'sandboxed'
+        uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+
+      # Pinned: the version the F0 spike ran (flows plan 08 §10 needs >= 2.1.332).
+      - name: Install Claude Code
+        if: matrix.mode == 'sandboxed'
+        run: npm install -g @anthropic-ai/claude-code@2.1.332
+
+      # Passes only if both scenarios exit 0 with the sandbox on, the probe write outside the
+      # project is blocked (so the sandbox was live), and s-run.sh passed every check in both.
+      - name: s-run.sh through the sandboxed Bash tool
+        if: matrix.mode == 'sandboxed'
+        shell: bash
+        env:
+          SPIKE_ROOT: ${{ runner.temp }}/flows-spikes
+        run: |
+          out="$(node tools/spikes/flows/run.mjs tools/spikes/flows/s-run-sandbox.mjs all)"
+          printf '%s\n' "$out"
+          fail() { echo "::error::$1"; exit 1; }
+          [ "$(grep -cE '^== run-sandboxed-(main|workflow): exit 0,' <<<"$out")" = 2 ] || fail "a scenario didn't exit 0"
+          grep -q 'sandbox_enabled=true' <<<"$out" || fail "the sandbox was not enabled"
+          grep -q 'PROBE-BLOCKED' <<<"$out" && ! grep -q 'PROBE-WROTE' <<<"$out" || fail "the probe write outside the project wasn't blocked"
+          [ "$(grep -oE 'S-RUN: [0-9]+ passed, 0 failed' <<<"$out" | wc -l | tr -d ' ')" = 2 ] || fail "s-run.sh didn't pass every check in both scenarios"
+          ! grep -qE '(^|[^-])FAIL ' <<<"$out" || fail "a check failed"
