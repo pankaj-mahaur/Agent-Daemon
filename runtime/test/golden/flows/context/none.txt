@@ -2,6 +2,7 @@ flows-context: 1
 host: claude-code
 git: none
 git-version: <v> min=ok
+host-version: unknown
 memory: none
 rules-snapshot: none
 allow-rules: none

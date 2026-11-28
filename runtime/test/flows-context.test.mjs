@@ -238,18 +238,18 @@ test("deny rules that would abort the preset", () => {
   for (const r of ["Bash(npm:*)", "Bash(node)", "Read", "Bash(git -C:*)", 42]) assert.equal(denyCoversNode(r), false, String(r));
 });
 
-test("server: arguments are strict; errors are one grammar line; always exit 0", () => {
+test("server: arguments are strict; errors are one grammar line; always exit 0", async () => {
   assert.deepEqual(parseArgs(["context", "--host", "claude-code", "--project", "/p"]), { verb: "context", host: "claude-code", project: "/p", section: null });
   for (const bad of [[], ["status"], ["context"], ["context", "--host", "other"], ["context", "--host", "claude-code", "--project"], ["context", "--host", "claude-code", "--x", "1"], ["context", "--host", "claude-code", "--section", "all"]]) {
     assert.equal(parseArgs(bad), null, bad.join(" "));
   }
   let out = "";
-  assert.equal(main(["nope"], { write: (s) => (out += s) }), 0);
+  assert.equal(await main(["nope"], { write: (s) => (out += s) }), 0);
   assert.equal(out, "flows-context: error bad-args\n");
   assert.deepEqual(offGrammar(out.trim().split("\n")), []);
   out = "";
   const h = homes("srv");
-  assert.equal(main(["context", "--host", "claude-code", "--project", repo("srv")], { write: (s) => (out += s), env: { ...ENV, AD_ROOT: h.root, HOME: h.home, USERPROFILE: h.home } }), 0);
+  assert.equal(await main(["context", "--host", "claude-code", "--project", repo("srv")], { write: (s) => (out += s), env: { ...ENV, AD_ROOT: h.root, HOME: h.home, USERPROFILE: h.home } }), 0);
   assert.deepEqual(offGrammar(out.trim().split("\n")), []);
   assert.match(out, /^flows-context: 1\nhost: claude-code\ngit: ok\n/);
 });

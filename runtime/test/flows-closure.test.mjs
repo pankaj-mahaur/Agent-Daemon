@@ -1,7 +1,9 @@
-// F1a closure (plugin-skills-workflows 05 §F1a, 03 §10): server/flows.mjs and everything it
-// imports open no network, carry no brand-zone code, run no git write and never spawn git
-// bare; git goes through safe-spawn with a read-only allow-list. Also: the tier table the
-// server carries matches flows/tiers.json.
+// F1a/F1b closure (plugin-skills-workflows 05 §F1a, §F1b, 03 §2.1, §10): server/flows.mjs and
+// everything it imports open no network, carry no brand-zone code and never spawn git bare; git
+// goes through git.mjs (safe-spawn, hardened flags) with a read-only allow-list, except
+// apply.mjs (bin/flows-apply, O18), the one module whose git calls may write. Files are written
+// only by guard.mjs (its logs), state.mjs (run state) and apply.mjs (the user's files on Apply).
+// Also: the tier table the server carries matches flows/tiers.json.
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -10,6 +12,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import TIERS from "../src/flows/tiers-data.mjs";
 import { READ_ONLY_GIT } from "../src/flows/context.mjs";
+import { GIT_READ_ONLY, GIT_APPLY_WRITES } from "../src/flows/git.mjs";
 import { BRAND } from "../scripts/check-brand.mjs";
 
 const SRC = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "src");
@@ -37,7 +40,7 @@ function closure(entry) {
 const CLOSURE = closure(ENTRY);
 
 test("the server's closure is exactly these files", () => {
-  assert.deepEqual(CLOSURE, ["ad-root.mjs", "flows/context.mjs", "flows/server.mjs", "flows/tiers-data.mjs", "flows/tiers.mjs", "safe-spawn.mjs"]);
+  assert.deepEqual(CLOSURE, ["ad-root.mjs", "flows/apply.mjs", "flows/bash-screen.mjs", "flows/context.mjs", "flows/git.mjs", "flows/guard.mjs", "flows/paste-block.mjs", "flows/server.mjs", "flows/state.mjs", "flows/templates.mjs", "flows/tiers-data.mjs", "flows/tiers.mjs", "flows/transcripts.mjs", "flows/verify.mjs", "safe-spawn.mjs"]);
 });
 
 test("closure: no network, no brand-zone code", () => {
@@ -61,17 +64,32 @@ test("closure: git only through safe-spawn, read-only subcommands only, never a 
   }
   const ctx = stripComments(fs.readFileSync(path.join(FLOWS, "context.mjs"), "utf8"));
   const subs = [...ctx.matchAll(/\bgit\(\s*\[\s*"([\w-]+)"/g)].map((m) => m[1]);
-  assert.ok(subs.length >= 5, "found the git calls");
+  assert.ok(subs.length >= 4, "found the git calls");
   for (const s of subs) assert.ok(READ_ONLY_GIT.includes(s), `git ${s} isn't read-only`);
-  assert.match(ctx, /"--no-optional-locks", "-c", "core\.fsmonitor=false"/);
+  const g = stripComments(fs.readFileSync(path.join(FLOWS, "git.mjs"), "utf8"));
+  assert.match(g, /"--no-optional-locks", "-c", "core\.fsmonitor=false"/);
+  assert.match(ctx, /gitRunner as sharedRunner/, "context runs git through git.mjs");
 });
+
+test("closure: git writes only in apply.mjs; every other module's git calls are read-only", () => {
+  for (const rel of CLOSURE.filter((r) => r.startsWith("flows/"))) {
+    const code = stripComments(fs.readFileSync(path.join(SRC, rel), "utf8"));
+    const subs = [...code.matchAll(/\b(?:git|must\(\s*git\s*,)\s*\(?\s*\[\s*"([\w-]+)"/g)].map((m) => m[1]);
+    const ok = rel === "flows/apply.mjs" ? [...GIT_READ_ONLY, ...GIT_APPLY_WRITES] : GIT_READ_ONLY;
+    for (const sub of subs) assert.ok(ok.includes(sub), `${rel}: git ${sub}`);
+    if (rel !== "flows/apply.mjs") assert.doesNotMatch(code, /GIT_APPLY_WRITES\s*\]/, `${rel}: asks for git writes`);
+  }
+});
+
+/** The modules that may write files, and why (03 §2.1): logs, run state, Apply. */
+const WRITERS = ["guard.mjs", "state.mjs", "apply.mjs"];
 
 test("no flows module spawns git bare, opens the network or writes files from the server path", () => {
   for (const f of fs.readdirSync(FLOWS).filter((f) => f.endsWith(".mjs"))) {
     const code = stripComments(fs.readFileSync(path.join(FLOWS, f), "utf8"));
     assert.doesNotMatch(code, /\b(?:spawn|spawnSync|exec|execSync|execFile|execFileSync)\s*\(\s*["'`]git\b/, `${f}: bare spawn of git`);
     assert.doesNotMatch(code, /["']node:(?:http|https|http2|net|tls|dgram|dns)["']|\bfetch\s*\(/, `${f}: network`);
-    if (CLOSURE.includes(`flows/${f}`)) assert.doesNotMatch(code, /\b(?:writeFile|writeFileSync|appendFile|appendFileSync|mkdir|mkdirSync|rename|renameSync|unlink|unlinkSync|rmSync|rm|copyFile|copyFileSync|symlink|symlinkSync|truncate|createWriteStream)\s*\(/, `${f}: writes files`);
+    if (CLOSURE.includes(`flows/${f}`) && !WRITERS.includes(f)) assert.doesNotMatch(code, /\b(?:writeFile|writeFileSync|appendFile|appendFileSync|mkdir|mkdirSync|rename|renameSync|unlink|unlinkSync|rmSync|rm|copyFile|copyFileSync|symlink|symlinkSync|truncate|createWriteStream)\s*\(/, `${f}: writes files`);
   }
 });
 

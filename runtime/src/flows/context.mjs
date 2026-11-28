@@ -10,7 +10,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { adRoot } from "../ad-root.mjs";
-import { execFileSyncNoShell, resolveGit, resolvedArgv } from "../safe-spawn.mjs";
+import { gitRunner as sharedRunner, STATUS_ARGS } from "./git.mjs";
 import { EXTRA_FAMILIES, tierTable } from "./tiers.mjs";
 import TIERS from "./tiers-data.mjs";
 
@@ -20,33 +20,28 @@ const PROFILES = ["default", "quality", "budget", "inherit"];
 const PRESETS = ["build", "iterate", "critique", "parallel"];
 const WORKFLOW_RULES = PRESETS.map((p) => `Workflow(flow:${p}-run)`);
 export const MIN_GIT = [2, 31, 0];
+/** Exec-form plugin hooks need Claude Code 2.1.314 (03 §2.1); the guard records the host's version. */
+export const MIN_HOST = [2, 1, 314];
+
+/** <ad root>/flows/host.json, written by the run guard from the session transcript (guard.mjs). */
+function hostRecord(root) {
+  try {
+    const h = JSON.parse(fs.readFileSync(path.join(root, "flows", "host.json"), "utf8"));
+    const v = /^(\d+)\.(\d+)\.(\d+)$/.exec(h.version ?? "");
+    if (!v || !/^\d{4}-\d{2}-\d{2}$/.test(h.seen ?? "")) return null;
+    return { version: h.version, v: v.slice(1).map(Number), seen: h.seen };
+  } catch {
+    return null;
+  }
+}
 const LARGE_UNTRACKED = 5 * 1024 * 1024;
 const STAT_BUDGET_MS = 400;
 
 /** Read-only git subcommands `flows context` may run; anything else throws before spawning. */
 export const READ_ONLY_GIT = Object.freeze(["status", "rev-parse", "check-ignore", "ls-tree", "version"]);
-/** Variables that would point git somewhere else than the project. */
-const GIT_ENV_DROP = ["GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR", "GIT_OBJECT_DIRECTORY", "GIT_NAMESPACE", "GIT_CEILING_DIRECTORIES", "GIT_CONFIG_PARAMETERS", "GIT_CONFIG_COUNT", "GIT_EXTERNAL_DIFF"];
 
-/** A git runner for one project: read-only subcommands only, no shell, no optional locks. */
-export function gitRunner(project, { env = process.env, resolve = resolveGit } = {}) {
-  let resolved;
-  const cleanEnv = Object.fromEntries(Object.entries(env).filter(([k]) => !GIT_ENV_DROP.includes(k) && !/^GIT_CONFIG_(KEY|VALUE)_\d+$/.test(k)));
-  cleanEnv.GIT_OPTIONAL_LOCKS = "0";
-  cleanEnv.GIT_TERMINAL_PROMPT = "0";
-  return (args) => {
-    if (!READ_ONLY_GIT.includes(args[0])) throw new Error(`flows context runs no git ${args[0]}`);
-    resolved ??= resolve({ env });
-    const full = ["--no-optional-locks", "-c", "core.fsmonitor=false", "-C", project, ...args];
-    const [cmd, argv] = resolvedArgv(resolved, full);
-    try {
-      return { status: 0, out: execFileSyncNoShell(cmd, argv, { env: cleanEnv, encoding: "buffer", stdio: ["ignore", "pipe", "ignore"], timeout: 5000, maxBuffer: 64 * 1024 * 1024 }) };
-    } catch (e) {
-      if (typeof e.status === "number") return { status: e.status, out: e.stdout ?? Buffer.alloc(0) };
-      throw e;
-    }
-  };
-}
+/** A git runner for one project: read-only subcommands only, no shell, no optional locks (git.mjs). */
+export const gitRunner = (project, opts = {}) => sharedRunner(project, { ...opts, allow: READ_ONLY_GIT, timeout: 5000 });
 
 const parseVersion = (s) => {
   const m = /(\d+)\.(\d+)\.(\d+)/.exec(String(s));
@@ -107,7 +102,7 @@ export function gitFacts(project, { git = gitRunner(project), now = () => Date.n
   const [top, gitDir, commonDir] = rp.out.toString("utf8").split("\n").map((s) => s.trim());
   if (!top || !gitDir || !commonDir) return { git: "none", version };
 
-  const st = git(["status", "--porcelain=v2", "--branch", "-z", "--untracked-files=all", "--ignore-submodules=all"]);
+  const st = git([...STATUS_ARGS]);
   if (st.status !== 0) return { git: "none", version };
   const s = parseStatus(st.out);
   const unborn = s.oid === "(initial)";
@@ -269,8 +264,10 @@ export function readinessFacts({ project, top, env = process.env, home = os.home
 
   let versions = "unknown";
   if (serverDir) {
+    // the build stamps plugin.json's version with the npm package version (an extra npmVersion key
+    // would be an unknown field to `claude plugin validate`)
     const plugin = readJson(path.join(serverDir, "..", ".claude-plugin", "plugin.json"));
-    const stamped = plugin.state === "ok" ? plugin.value?.npmVersion : null;
+    const stamped = plugin.state === "ok" ? plugin.value?.version : null;
     const installed = claudeEntry?.version;
     if (typeof stamped === "string" && typeof installed === "string") versions = stamped === installed ? "match" : "differ";
   }
@@ -283,6 +280,7 @@ export function readinessFacts({ project, top, env = process.env, home = os.home
     allowRules: have === 0 ? "none" : have === want.length ? "ok" : "partial",
     denyCoversNode: deny.some(denyCoversNode),
     subagentEnv: envSet,
+    host: hostRecord(root),
     subagentForce: forceSet,
     profile,
     wave,
@@ -320,6 +318,7 @@ export function formatContext({ host, g, r, table = TIERS, section = null }) {
     lines.push(`checkout: files=${g.checkout.files} bytes=${g.checkout.bytes}`);
   }
   lines.push(g.version ? `git-version: ${g.version.join(".")} min=${atLeast(g.version, MIN_GIT) ? "ok" : "old"}` : "git-version: none");
+  lines.push(r.host ? `host-version: ${r.host.version} min=${atLeast(r.host.v, MIN_HOST) ? "ok" : "old"} seen=${r.host.seen}` : "host-version: unknown");
   lines.push(`memory: ${r.memory}${r.memoryDate ? ` ${r.memoryDate}` : ""}`);
   lines.push(`rules-snapshot: ${r.rules}${r.rulesDate ? ` ${r.rulesDate}` : ""}`);
   lines.push(`allow-rules: ${r.allowRules}`);
@@ -364,6 +363,7 @@ export const LINE_PATTERNS = Object.freeze([
   /^worktrees-ignored: (?:yes|no|unknown)$/,
   /^checkout: files=\d+ bytes=\d+$/,
   /^git-version: (?:none|\d+\.\d+\.\d+ min=(?:ok|old))$/,
+  /^host-version: (?:unknown|\d+\.\d+\.\d+ min=(?:ok|old) seen=\d{4}-\d{2}-\d{2})$/,
   new RegExp(`^memory: (?:installed|other-hosts) ${DATE}$|^memory: (?:none|unreadable)$`),
   new RegExp(`^rules-snapshot: ok ${DATE}$|^rules-snapshot: (?:none|unreadable)$`),
   /^allow-rules: (?:none|partial|ok)$/,

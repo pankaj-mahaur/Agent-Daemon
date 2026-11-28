@@ -1,0 +1,19 @@
+{
+ "session_id": "63f785f1-23dd-492f-bc65-5746f4b3c3b9",
+ "transcript_path": "/tmp/spike/sub-deny-kinds/home/.claude/projects/-tmp-spike/63f785f1-23dd-492f-bc65-5746f4b3c3b9.jsonl",
+ "cwd": "/tmp/spike/sub-deny-kinds/work/proj",
+ "prompt_id": "09b7211f-862f-4270-9bec-fa73e26c9def",
+ "permission_mode": "default",
+ "effort": {
+  "level": "medium"
+ },
+ "hook_event_name": "PreToolUse",
+ "tool_name": "Agent",
+ "tool_input": {
+  "description": "fg",
+  "prompt": "SUB-FG work",
+  "subagent_type": "flowspike:probe",
+  "run_in_background": false
+ },
+ "tool_use_id": "toolu_spike1"
+}

@@ -6,6 +6,9 @@
 //   - the flows source folder: a path with src/flows/ in it
 //   - a flows CLI verb: `command === "flows"`, `case "flows":`, or a flows-* command
 //   - flows' self-protection entries: refs/flows/, flows/runs/, .flows-meta
+//   - the <flows> plugin's own artifact paths (F1b): server/flows.mjs, bin/flows-apply and
+//     bin/flows-pointer-check, workflows/<preset>-run.js, a plugins/flow/ folder, and its run
+//     guard hook (flows.mjs guard|post) in any hooks file
 // It covers the launch line only: versions up to LAUNCH_VERSION. Until the launch is
 // tagged (LAUNCH_VERSION null) every version is the launch line; set it to the launch
 // version right after the launch tag, so the first minor after it may carry flows.
@@ -21,12 +24,19 @@ export const LAUNCH_VERSION = null;
 
 const MAX_TEXT = 64 * 1024 * 1024;
 
-const PATH_RULES = [[/(?:^|\/)src\/flows(?:\/|$)/, "the flows source folder"]];
+const PATH_RULES = [
+  [/(?:^|\/)src\/flows(?:\/|$)/, "the flows source folder"],
+  [/(?:^|\/)server\/flows\.mjs$/, "the flows server entry"],
+  [/(?:^|\/)bin\/flows-(?:apply|pointer-check)$/, "a flows bin command"],
+  [/(?:^|\/)workflows\/(?:build|iterate|critique|parallel|fix|project)-run\.js$/, "a flows workflow script"],
+  [/(?:^|\/)plugins\/flow(?:\/|$)/, "the flows plugin"],
+];
 const TEXT_RULES = [
   [/\bcommand\s*===\s*["'`]flows["'`]/, "a flows CLI verb"],
   [/\bcase\s+["'`]flows["'`]\s*:/, "a flows CLI verb"],
   [/(?<![\w./-])flows-(?:apply|pointer-check|state)\b/, "a flows command"],
   [/(?<![\w-])refs\/flows\/|(?<![\w-])flows\/runs\b|\.flows-meta\b/, "a flows self-protection entry"],
+  [/flows\.mjs["']?\s*,\s*["'](?:guard|post)["']|flows\.mjs"?\s+(?:guard|post)\b/, "the flows run guard hook"],
 ];
 
 /** → [{where, why}] for one artifact entry (its path, and its text when it has one). */
