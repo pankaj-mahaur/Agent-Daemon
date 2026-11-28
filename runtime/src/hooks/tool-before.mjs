@@ -321,7 +321,7 @@ const STATE_TRIGGER = new RegExp(
     String.raw`\b(?:rm|rmdir|mv|remove-item|ri|move-item|mi|del|rd|erase)\b[^;&|\n]{0,256}\s(?:${HOME_W}|\/|[A-Za-z]:\\?)[\\/]?(?:\s|$|[;&|)])`,
     String.raw`${HOME_W}[\\/][^\s;&|]*[*?[$]`,
     String.raw`(?<![\w-])\.git(?![\w-])`,
-    String.raw`installed_plugins|known_marketplaces|plugins[\\/](?:cache|marketplaces)`,
+    String.raw`installed_plugins|known_marketplaces|plugins[\\/](?:cache|marketplaces|data)`,
     String.raw`(?<![\w-])(?:ln|mklink|new-item|ni|mount|subst)(?![\w-])`,
     // Backslash spellings (\ is dropped before the main trigger), find that deletes or runs,
     // and a home spelling as a tree command's destination or a last word.

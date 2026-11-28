@@ -1,0 +1,419 @@
+// F1c, the flows CLI in the npm package (plugin-skills-workflows 05 §F1c, 03 §9, 02 §CLI):
+//   flows status                      settings with dates, setup gaps, runs, kept undo points,
+//                                     leftover run worktrees, and the commands to remove them
+//                                     (printed only: status runs read-only git and changes nothing)
+//   flows profile [set <name>]        default | quality | budget | inherit
+//   flows caps [set [wave|--wave] <n>]  the wave cap, 1–3
+//   flows helpers                     at most 3 suggestions (gh, Playwright CLI, Context7,
+//                                     Serena, Chrome DevTools); installs nothing
+//   flows context [--project <dir>] [--section prove]   the injected block (F1a's grammar)
+// The set verbs are the user's (F1s): refused from the agent's shell (the marker, or no
+// terminal), then the review token from their own terminal, like `rules`. The user config
+// is <ad root>/flows/config.json in F1a's format: { profile: {value, saved}, caps: {wave,
+// saved}, prove, checks, bindings }; saved is an ISO date-time, context shows its day.
+// F1b's `--run`, `--verify` and `--allow` live in the plugin's server.
+
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { adRoot } from "../ad-root.mjs";
+import { computeContext, gitRunner, readinessFacts } from "./context.mjs";
+
+export const PROFILES = Object.freeze(["default", "quality", "budget", "inherit"]);
+const WAVES = [1, 2, 3];
+const DAY = 86400e3;
+// After a successful Apply, refs other than pre-apply-* and applied-* may go after 14 days (03 §2.1).
+const KEEP_DAYS = 14;
+const FULL_VERBS = new Set(["setup", "uninstall", "checks", "bind"]);
+
+const USAGE = (name) => `${name} flows: the flows preview's settings (presets run in Claude Code).
+  flows status                      settings, setup gaps, runs, kept undo points, clean-up commands
+  flows profile [set <${PROFILES.join("|")}>]
+  flows caps [set wave <1-3>]
+  flows helpers                     tools that help the presets (installs nothing)
+  flows context [--project <dir>]   the block the presets read
+Changes (set) are yours, made in your own terminal.`;
+
+export const configPath = (root) => path.join(root, "flows", "config.json");
+
+/** → { state: "none" | "ok" | "unreadable", value? } */
+export function readConfig(root) {
+  let text;
+  try {
+    text = fs.readFileSync(configPath(root), "utf8");
+  } catch {
+    return { state: "none" };
+  }
+  try {
+    const value = JSON.parse(text);
+    return value && typeof value === "object" && !Array.isArray(value) ? { state: "ok", value } : { state: "unreadable" };
+  } catch {
+    return { state: "unreadable" };
+  }
+}
+
+/** Write the config whole: a temp file, then a rename (no half-written file). */
+function writeConfig(root, value) {
+  const file = configPath(root);
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  const tmp = `${file}.${process.pid}.${Date.now()}.tmp`;
+  fs.writeFileSync(tmp, JSON.stringify(value, null, 2) + "\n", { mode: 0o600 });
+  fs.renameSync(tmp, file);
+}
+
+const day = (v) => (typeof v === "string" && /^\d{4}-\d{2}-\d{2}(T|$)/.test(v) && !Number.isNaN(Date.parse(v)) ? v.slice(0, 10) : null);
+const savedText = (v, present = true) => (!present ? "not saved" : day(v) ? `saved ${day(v)}` : "saved, date unreadable");
+
+/** Shell-safe enough to print inside double quotes: no quotes, $, backticks, backslashes at the end, control characters. */
+const SAFE_PATH = /^[^"$`\n\r\t\0]*$/;
+const SAFE_REF = /^refs\/flows\/[\w.-]{1,80}\/[\w.-]{1,80}$/;
+
+function parseSet(rest, verb) {
+  const words = rest.slice(1);
+  if (verb === "profile") return words.length === 1 && PROFILES.includes(words[0]) ? { value: words[0] } : { error: `flows profile set takes one of ${PROFILES.join(", ")}` };
+  const n = words.length === 1 ? words[0] : words.length === 2 && ["wave", "--wave"].includes(words[0]) ? words[1] : null;
+  const wave = /^[1-3]$/.test(String(n)) ? Number(n) : null;
+  return WAVES.includes(wave) ? { wave } : { error: "flows caps set takes wave 1, 2 or 3" };
+}
+
+/**
+ * @param {string[]} argv the words after `flows`
+ * @param {{out?:Function, env?:object, isTTY?:Function, root?:string, home?:string, cwd?:string, now?:Date,
+ *   token?:Function, isToken?:Function, ask?:Function, ancestry?:Function, dialog?:Function, git?:Function,
+ *   which?:Function, mcpNames?:Function, name?:string}} [o]
+ * @returns {Promise<number>}
+ */
+export async function flowsMain(argv = [], o = {}) {
+  const out = o.out ?? ((l) => console.log(l));
+  const env = o.env ?? process.env;
+  const isTTY = o.isTTY ?? (() => Boolean(process.stdin.isTTY && process.stdout.isTTY));
+  const home = o.home ?? os.homedir();
+  const root = o.root ?? adRoot({ env });
+  const cwd = o.cwd ?? process.cwd();
+  const now = o.now ?? new Date();
+  const name = o.name ?? "memory";
+  const [verb = "status", ...rest] = argv;
+
+  if (["--help", "-h", "help"].includes(verb)) {
+    out(USAGE(name));
+    return 0;
+  }
+  if (FULL_VERBS.has(verb)) {
+    out(`flows ${verb} is not in this preview (it comes with the full release). Nothing changed.`);
+    return 1;
+  }
+  if (verb === "context") return contextVerb(rest, { out, env, home, root, cwd, git: o.git });
+  if (verb === "helpers") return helpersVerb(rest, { out, env, home, cwd, which: o.which, mcpNames: o.mcpNames });
+  if (verb === "status") return statusVerb(rest, { out, env, home, root, cwd, now, git: o.git });
+  if (verb !== "profile" && verb !== "caps") {
+    out(USAGE(name));
+    return 1;
+  }
+
+  const cfg = readConfig(root);
+  const c = cfg.state === "ok" ? cfg.value : {};
+  if (rest.length === 0) {
+    if (verb === "profile") out(`profile: ${PROFILES.includes(c.profile?.value) ? c.profile.value : "default"} (${savedText(c.profile?.saved, c.profile !== undefined)})`);
+    else out(`caps: wave=${WAVES.includes(c.caps?.wave) ? c.caps.wave : 3} (${savedText(c.caps?.saved, c.caps !== undefined)})`);
+    if (cfg.state === "unreadable") out(`(the flows config can't be read: ${configPath(root)})`);
+    return 0;
+  }
+  if (rest[0] !== "set") {
+    out(USAGE(name));
+    return 1;
+  }
+  const want = parseSet(rest, verb);
+  if (want.error) {
+    out(want.error);
+    return 1;
+  }
+  // F1s: the agent's shell never changes these (no command named to it).
+  if (env.AD_TOOL_SHELL === "1" || !isTTY()) {
+    out("flows settings are changed by the user, in their own terminal. Nothing changed.");
+    return 1;
+  }
+  const rs = await import("../memory/review-service.mjs");
+  const isToken = o.isToken ?? rs.isReviewToken;
+  const t = await (o.token ?? (() => rs.reviewToken({ ask: o.ask ?? askLine, out, env, isTTY, ...(o.ancestry ? { ancestry: o.ancestry } : {}), ...(o.dialog ? { dialog: o.dialog } : {}) })))();
+  if (!t?.token || !isToken(t.token)) {
+    out(`nothing changed: this needs your own terminal (${t?.refused ?? "not your own terminal"}).`);
+    return 1;
+  }
+  if (cfg.state === "unreadable") {
+    out(`the flows config can't be read (${configPath(root)}): fix or remove it first. Nothing changed.`);
+    return 1;
+  }
+  const saved = now.toISOString();
+  const next = { ...c, ...(verb === "profile" ? { profile: { value: want.value, saved } } : { caps: { wave: want.wave, saved } }) };
+  writeConfig(root, next);
+  out(verb === "profile" ? `profile: ${want.value} (saved ${saved.slice(0, 10)})` : `caps: wave=${want.wave} (saved ${saved.slice(0, 10)})`);
+  return 0;
+}
+
+function contextVerb(rest, { out, env, home, root, cwd, git }) {
+  let project = cwd;
+  let section = null;
+  for (let i = 0; i < rest.length; i += 2) {
+    const [k, v] = [rest[i], rest[i + 1]];
+    if (typeof v !== "string") return usageErr(out);
+    if (k === "--project") project = path.resolve(cwd, v);
+    else if (k === "--section" && v === "prove") section = v;
+    else return usageErr(out);
+  }
+  const { lines } = computeContext({ project, host: "claude-code", section, env, home, root, ...(git ? { git } : {}) });
+  out(lines.join("\n"));
+  return 0;
+}
+
+const usageErr = (out) => {
+  out(USAGE("memory"));
+  return 1;
+};
+
+// ---- helpers ------------------------------------------------------------------------------
+
+const HELPERS = [
+  { id: "gh", label: "gh (GitHub CLI)", why: "lets reviews read pull requests and CI", kind: "bin", names: ["gh"] },
+  { id: "playwright", label: "Playwright CLI", why: "lets prove check a web page in a browser", kind: "bin", names: ["playwright"] },
+  { id: "context7", label: "Context7 (MCP server)", why: "current library docs for implement steps", kind: "mcp", names: ["context7"] },
+  { id: "serena", label: "Serena (MCP server)", why: "symbol-level code search for large repos", kind: "mcp", names: ["serena"] },
+  { id: "chrome-devtools", label: "Chrome DevTools (MCP server)", why: "lets prove read a page's console and network", kind: "mcp", names: ["chrome-devtools", "chrome-devtools-mcp"] },
+];
+
+/** Is a program on PATH (or in the project's node_modules/.bin)? File checks only, no spawn. */
+function onPath(bin, { env, cwd }) {
+  const exts = process.platform === "win32" ? (env.PATHEXT ?? ".EXE;.CMD;.BAT").split(";") : [""];
+  const dirs = [...String(env.PATH ?? env.Path ?? "").split(path.delimiter), path.join(cwd, "node_modules", ".bin")].filter(Boolean);
+  for (const d of dirs) for (const e of exts) {
+    try {
+      if (fs.statSync(path.join(d, bin + e)).isFile()) return true;
+    } catch {
+      /* not here */
+    }
+  }
+  return false;
+}
+
+/** MCP server names the user's Claude Code config and the project's .mcp.json declare. */
+function mcpServerNames({ env, home, cwd }) {
+  const names = new Set();
+  const read = (f) => {
+    try {
+      return JSON.parse(fs.readFileSync(f, "utf8"));
+    } catch {
+      return null;
+    }
+  };
+  const configHome = env.CLAUDE_CONFIG_DIR && path.isAbsolute(env.CLAUDE_CONFIG_DIR) ? env.CLAUDE_CONFIG_DIR : home;
+  const user = read(path.join(configHome, ".claude.json"));
+  for (const k of Object.keys(user?.mcpServers ?? {})) names.add(k.toLowerCase());
+  for (const p of Object.values(user?.projects ?? {})) for (const k of Object.keys(p?.mcpServers ?? {})) names.add(k.toLowerCase());
+  for (const k of Object.keys(read(path.join(cwd, ".mcp.json"))?.mcpServers ?? {})) names.add(k.toLowerCase());
+  return [...names];
+}
+
+function helpersVerb(rest, { out, env, home, cwd, which, mcpNames }) {
+  if (rest.length) return usageErr(out);
+  const has = which ?? ((bin) => onPath(bin, { env, cwd }));
+  const servers = new Set((mcpNames ?? (() => mcpServerNames({ env, home, cwd })))().map((s) => String(s).toLowerCase()));
+  const missing = HELPERS.filter((h) => (h.kind === "bin" ? !h.names.some((b) => has(b)) : !h.names.some((n) => servers.has(n) || [...servers].some((s) => s.includes(n)))));
+  out("flows helpers (suggestions only: this installs nothing)");
+  if (!missing.length) {
+    out("  nothing to suggest: every helper flows knows about is here.");
+    return 0;
+  }
+  for (const h of missing.slice(0, 3)) out(`  - ${h.label}: ${h.why}`);
+  if (missing.length > 3) out(`  (${missing.length - 3} more; add one and run this again)`);
+  return 0;
+}
+
+// ---- status -------------------------------------------------------------------------------
+
+/** git's folders for the project by read-only rev-parse. → { top, commonDir } | null */
+function gitDirs(git) {
+  try {
+    const r = git(["rev-parse", "--path-format=absolute", "--show-toplevel", "--git-common-dir"]);
+    if (r.status !== 0) return null;
+    const [top, commonDir] = r.out.toString("utf8").split("\n").map((s) => s.trim());
+    return top && commonDir ? { top, commonDir } : null;
+  } catch {
+    return null;
+  }
+}
+
+/** refs/flows/* by file reads: loose refs (their reflog's newest time, else mtime) and packed-refs. */
+function flowsRefs(commonDir) {
+  const refs = new Map();
+  const base = path.join(commonDir, "refs", "flows");
+  const logTime = (ref) => {
+    try {
+      const last = fs.readFileSync(path.join(commonDir, "logs", ...ref.split("/")), "utf8").trim().split("\n").at(-1);
+      const m = /> (\d{9,11}) [+-]\d{4}\t?/.exec(last ?? "");
+      return m ? Number(m[1]) * 1000 : null;
+    } catch {
+      return null;
+    }
+  };
+  const walk = (dir, rel) => {
+    let entries = [];
+    try {
+      entries = fs.readdirSync(dir, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const e of entries) {
+      const p = path.join(dir, e.name);
+      const ref = `${rel}/${e.name}`;
+      if (e.isDirectory()) walk(p, ref);
+      else if (e.isFile()) {
+        let t = logTime(ref);
+        if (t === null) try {
+          t = fs.statSync(p).mtimeMs;
+        } catch {
+          t = null;
+        }
+        refs.set(ref, t);
+      }
+    }
+  };
+  walk(base, "refs/flows");
+  try {
+    for (const line of fs.readFileSync(path.join(commonDir, "packed-refs"), "utf8").split("\n")) {
+      const m = /^[0-9a-f]{40,64} (refs\/flows\/\S+)$/.exec(line.trim());
+      if (m && !refs.has(m[1])) refs.set(m[1], logTime(m[1]));
+    }
+  } catch {
+    /* none */
+  }
+  return refs;
+}
+
+/** Linked worktrees git records whose folder is a flows run's (…/.claude/worktrees/flows-*). */
+function flowsWorktrees(commonDir) {
+  const out = [];
+  let names = [];
+  try {
+    names = fs.readdirSync(path.join(commonDir, "worktrees"));
+  } catch {
+    return out;
+  }
+  for (const n of names) {
+    try {
+      const gitdir = fs.readFileSync(path.join(commonDir, "worktrees", n, "gitdir"), "utf8").trim();
+      const wt = path.dirname(gitdir);
+      if (/[\\/]\.claude[\\/]worktrees[\\/]flows-[^\\/]+$/.test(wt)) out.push({ path: wt, present: fs.existsSync(wt) });
+    } catch {
+      /* not a readable record */
+    }
+  }
+  return out;
+}
+
+/** Runs under <ad root>/flows/runs/<repo-id>/<run-id>.json (F1b writes them; read defensively). */
+function runStates(root) {
+  const runs = [];
+  const dir = path.join(root, "flows", "runs");
+  let repos = [];
+  try {
+    repos = fs.readdirSync(dir, { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => e.name);
+  } catch {
+    return runs;
+  }
+  for (const repo of repos) {
+    let files = [];
+    try {
+      files = fs.readdirSync(path.join(dir, repo)).filter((f) => /^[\w.-]+\.json$/.test(f) && !/^session-/.test(f));
+    } catch {
+      continue;
+    }
+    for (const f of files) {
+      let j = null;
+      try {
+        j = JSON.parse(fs.readFileSync(path.join(dir, repo, f), "utf8"));
+      } catch {
+        /* unreadable */
+      }
+      const id = /^[\w.-]{1,80}$/.test(String(j?.runId ?? "")) ? j.runId : f.replace(/\.json$/, "");
+      const state = ["running", "paused", "interrupted", "done", "unapplied", "applied"].includes(j?.state) ? j.state : "unreadable";
+      runs.push({ id, state, updated: day(j?.updated) });
+    }
+  }
+  return runs.sort((a, b) => a.id.localeCompare(b.id));
+}
+
+function statusVerb(rest, { out, env, home, root, cwd, now, git: gitOpt }) {
+  if (rest.length) return usageErr(out);
+  const git = gitOpt ?? gitRunner(cwd, { env });
+  const dirs = gitDirs(git);
+  const r = readinessFacts({ project: cwd, top: dirs?.top ?? null, env, home, root });
+  const cfg = readConfig(root);
+  const c = cfg.state === "ok" ? cfg.value : {};
+  out("flows status (read-only: it changes nothing)");
+  out(`  profile: ${r.profile.name} (${savedText(c.profile?.saved, c.profile !== undefined)})`);
+  out(`  caps: wave=${r.wave} (${savedText(c.caps?.saved, c.caps !== undefined)})`);
+  for (const k of ["checks", "bindings"]) out(`  ${k}: ${r[k].count ? `${r[k].count} saved (${day(c[k]?.saved) ?? "date unreadable"})` : "none"}`);
+  if (cfg.state === "unreadable") out(`  the flows config can't be read: ${configPath(root)}`);
+
+  const gaps = [];
+  if (r.memory !== "installed") gaps.push("memory isn't set up for Claude Code here (self-protection and recall need it)");
+  if (r.allowRules !== "ok") gaps.push(`allow rules: ${r.allowRules} (flows status --allow prints them, from the plugin)`);
+  if (r.denyCoversNode) gaps.push("a deny rule covers node: the presets abort before they start; add a narrow exception for the plugin's server");
+  if (r.subagentEnv || r.subagentForce) gaps.push("CLAUDE_CODE_SUBAGENT_MODEL is set: it overrides the presets' model tiers");
+  out(gaps.length ? "  setup gaps:" : "  setup gaps: none");
+  for (const g of gaps) out(`    - ${g}`);
+
+  const runs = runStates(root);
+  out(runs.length ? "  runs:" : "  runs: none");
+  for (const run of runs) out(`    ${run.id} ${run.state}${run.updated ? ` (updated ${run.updated})` : ""}`);
+
+  if (!dirs) {
+    out("  this folder is not a git repository (or no git): no undo points or run worktrees to show.");
+    return 0;
+  }
+  const cmds = [];
+  let unsafe = 0;
+  const T = dirs.top;
+  const tOk = SAFE_PATH.test(T);
+  const wts = flowsWorktrees(dirs.commonDir);
+  if (wts.length) out("  leftover run worktrees:");
+  for (const w of wts) {
+    out(`    ${SAFE_PATH.test(w.path) ? w.path : "(a path with shell characters)"}${w.present ? "" : " (folder gone; git still lists it)"}`);
+    if (tOk && SAFE_PATH.test(w.path)) cmds.push(w.present ? `git -C "${T}" worktree remove --force "${w.path}"` : `git -C "${T}" worktree prune`);
+    else unsafe++;
+  }
+  const refs = flowsRefs(dirs.commonDir);
+  const byRun = new Map();
+  for (const [ref, t] of refs) {
+    const id = ref.split("/")[2];
+    if (!byRun.has(id)) byRun.set(id, []);
+    byRun.get(id).push({ ref, t });
+  }
+  if (byRun.size) out("  kept undo points (refs/flows/<run>/…; they show in git log --all):");
+  for (const [id, list] of [...byRun].sort()) {
+    const newest = Math.max(...list.map((x) => x.t ?? 0));
+    const age = newest ? Math.floor((now.getTime() - newest) / DAY) : null;
+    out(`    ${/^[\w.-]{1,80}$/.test(id) ? id : "(an unusual run id)"}: ${list.length} ref${list.length === 1 ? "" : "s"}${age === null ? "" : `, ${age} day${age === 1 ? "" : "s"} old`}`);
+    if (age === null || age < KEEP_DAYS) continue;
+    for (const { ref } of list.sort((a, b) => a.ref.localeCompare(b.ref))) {
+      if (/\/(?:pre-apply|applied)-[^/]*$/.test(ref)) continue;
+      if (tOk && SAFE_REF.test(ref)) cmds.push(`git -C "${T}" update-ref -d ${ref}`);
+      else unsafe++;
+    }
+  }
+  if (cmds.length || unsafe) {
+    out(`  clean-up: run these yourself if you want them (refs older than ${KEEP_DAYS} days except pre-apply and applied, which are your undo points):`);
+    for (const l of cmds) out(`    ${l}`);
+    if (unsafe) out(`    (${unsafe} item${unsafe === 1 ? "" : "s"} with shell characters in the path or name: remove by hand)`);
+  } else out("  clean-up: nothing to remove");
+  return 0;
+}
+
+async function askLine(q) {
+  const readline = await import("node:readline/promises");
+  const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
+  try {
+    return await rl.question(q);
+  } finally {
+    rl.close();
+  }
+}

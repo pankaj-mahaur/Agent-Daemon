@@ -198,6 +198,8 @@ test("every reviewToken( call site maps to verbs self-protection keeps from the 
     "src/memory/rules-cli.mjs": { token: ["ad rules rm 1", "ad rules pause --all", "ad rules allow-once 1 abc123", "ad rules resume", "ad rules add 3", "teachonce rules pause"] },
     "src/portability/import.mjs": { token: ["ad review --import x.json"] },
     "src/tui/ad-layer.mjs": { variant: ["ad tui"] },
+    // F1s: the flows preview's set verbs (held flows/preview branch).
+    "src/flows/cli.mjs": { token: ["agent-daemon-memory flows profile set quality", "agent-daemon-memory flows caps set wave 2", "npx -y agent-daemon-memory flows caps set 1"] },
   };
   const DEFINITION = "src/memory/review-service.mjs";
   const files = [];

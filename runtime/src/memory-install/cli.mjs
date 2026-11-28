@@ -28,6 +28,7 @@ const USAGE = `${PRODUCT.package}: ad's memory server for Claude Code, Codex, Cu
   report [--days 30] [--weeks 4] [--all-projects] [--json] [--share] [--share-link] [--purge]   is memory working here
   mistakes [--all-projects] [--share | --json] [--yes]   the corrections you keep typing (read-only, offline)
   mistakes --save                                        save them and your instruction files' rules for review (asks first)
+  flows status|profile [set]|caps [set]|helpers|context   the flows preview's settings (set: in your own terminal)
 Hosts: claude-code, codex, cursor, vscode, gemini. Memory stays on this computer.`;
 
 /** --flag values: repeated --host collects; booleans are present or not. */
@@ -156,6 +157,9 @@ export async function main(argv = process.argv.slice(2), { log = (l) => console.
     const base = await verbBase();
     return (await import("../memory/rules-cli.mjs")).rulesMain(rest, { out: log, env, isTTY, cmdName: base, command: (v) => `${base} ${v}` });
   }
+  // F1c (the held flows/preview branch only; F1r's release check flags this verb): the flows
+  // preview's settings. Its set verbs need the review token, in your own terminal (F1s).
+  if (cmd === "flows") return (await import("../flows/cli.mjs")).flowsMain(rest, { out: log, env, isTTY, name: PRODUCT.package });
   // L8: your learnings (memory/learnings-cli.mjs): list, show, edit, forget, export, import.
   if (cmd === "learnings") return (await import("../memory/learnings-cli.mjs")).learningsMain(rest[0], rest.slice(1), { out: log });
   const flags = parseFlags(rest);
