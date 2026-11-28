@@ -449,6 +449,24 @@ async function cmdInit({ cwd = process.cwd(), dryRun = false, verbose = false, y
     }
   }
 
+  // F1i: with <flows> installed, leave out a recipe only when the installed flows version
+  // ships a replacement of the same scope and invocation mode (none at F1-lite; never
+  // session-close or orchestrate-team). Without flows, or without its folder, nothing changes.
+  try {
+    const { installedFlows, withoutReplaced } = await import("./flows/replacements.mjs");
+    const flows = installedFlows({ home, env: process.env });
+    if (flows) {
+      const g = withoutReplaced(globalSkillsToInstall, flows);
+      const p = withoutReplaced(projectSkillsToInstall, flows);
+      globalSkillsToInstall = g.names;
+      projectSkillsToInstall = p.names;
+      const skipped = [...new Set([...g.skipped, ...p.skipped])];
+      if (skipped.length > 0) console.log(`  · Skipped ${skipped.join(", ")}: the installed flows plugin replaces them (ad doctor lists the overlaps)`);
+    }
+  } catch {
+    // no flows layer in this build: install as before
+  }
+
   // Count missing for the plan output (global + project lanes separately)
   let missingGlobal = 0, missingProject = 0;
   for (const skill of globalSkillsToInstall) {
@@ -1239,6 +1257,16 @@ async function cmdDoctor({ cwd = process.cwd(), tokens, limit, model } = {}) {
     for (const r of await recallDoctorRows({ cwd, home, command: (v) => `ad ${v}` })) checks.push({ name: r.code, ok: r.ok, note: r.note });
   } catch (e) {
     checks.push({ name: "recall.tokens", ok: true, note: `not checked (${e.message})` });
+  }
+
+  // Check 4c (F1i): where the installed flows plugin overlaps ad's own recipes, and any
+  // leftover copy of a recipe it replaces. No rows without flows.
+  try {
+    const { flowsDoctorRows } = await import("./flows/replacements.mjs");
+    const skillsDirs = [path.join(home, ".claude", "skills"), path.join(cwd, ".claude", "skills")];
+    for (const r of flowsDoctorRows({ home, env: process.env, skillsDirs })) checks.push({ name: r.code, ok: r.ok, note: r.note });
+  } catch {
+    // no flows layer in this build
   }
 
   // Check project-managed Claude instructions and memory quality.
