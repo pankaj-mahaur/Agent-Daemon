@@ -1,6 +1,6 @@
 // `ad doctor`'s checks of ad's hooks (plan L2): a step run from two entries
 // (Claude Code's settings files, the memory plugin), the rules check's
-// fail-closed mode and the Claude Code version it needs, Codex hook trust,
+// mode (fail-open) and its recent failures, Codex hook trust,
 // and the hook log's tail. Pure functions: cli-full.mjs reads the files and
 // the engine, these turn what was read into doctor rows.
 
@@ -8,7 +8,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { EXEC_FORM_MIN_VERSION, OLD_PLUGIN_TAGS, duplicateSteps, entryAlive, ourHandlers } from "./routes.mjs";
-import { HOSTS, cmpVersion } from "./host-capabilities.mjs";
+import { cmpVersion } from "./host-capabilities.mjs";
 import { PRODUCT } from "../product.mjs";
 
 const PLUGIN_NAME = PRODUCT.plugin;
@@ -148,37 +148,32 @@ export function pluginRow({ plugin, sources }) {
   return { name: "Memory plugin hooks", ok: true, note: all.length ? `${name} is on; its hooks pass through where ad init's run, so nothing is captured twice` : `${name} is on and runs the memory hooks` };
 }
 
-/**
- * The rules in the snapshot, paused ones and global ones included: ad's rules check stays
- * fail-closed while any rule exists (L7 D13), so this is the count its mode is judged by.
- */
+/** The rules in the snapshot, paused ones and global ones included. */
 export function ruleCount(snapshot) {
   const list = (l) => (Array.isArray(l) ? l.length : 0);
   return list(snapshot?.global?.rules) + Object.values(snapshot?.projects ?? {}).reduce((n, p) => n + list(p?.rules), 0);
 }
 
 /**
- * The rules check's mode per host, and the Claude Code version fail-closed needs.
- * @param {{sources: {name:string, hooks:object}[], rules: number, claudeVersion?: string|null}} o
+ * The rules check per host: installed, fail-open, and how often it failed lately (the hook
+ * log's tool.before failures; each let a call run unchecked).
+ * @param {{sources: {name:string, hooks:object}[], rules: number, failures?: number}} o
  */
-export function failClosedRows({ sources, rules, claudeVersion = null }) {
+export function ruleCheckRows({ sources, rules, failures = 0 }) {
   const before = sources.flatMap((s) => ourHandlers(s.hooks).filter((o) => o.info.event === "tool.before" && !o.info.plugin));
   if (!before.length) return [];
+  const failed = failures > 0 ? `; it failed ${failures} time(s) in the last 24 h, and those calls ran unchecked (see the hook log)` : "";
   const block = before.some((o) => o.handler.onFailure === "block");
-  const rows = [
+  return [
     {
       name: "Rules check mode (Claude Code)",
-      ok: block || rules === 0,
-      note: block ? "fail-closed: a crashed or timed-out check blocks the tool" : rules ? `advisory although ${rules} rule(s) are set: a crashed or timed-out check lets the tool run` : "advisory: no rules yet, so a crashed check lets the tool run (your first rule makes it fail-closed)",
+      ok: failures === 0 && !block,
+      note: block
+        ? "fails closed as 3.2.0 left it: a crashed or timed-out check blocks the tool; run repair to put its values back"
+        : `installed, fails open: a crashed or timed-out check lets the tool run${rules ? "" : " (no rules yet)"}${failed}`,
     },
-    { name: "Rules check mode (Codex)", ok: true, note: "advisory: Codex runs the tool when a hook fails or times out, and doesn't support ask, so rules answer deny there" },
+    { name: "Rules check mode (Codex)", ok: true, note: "fails open: Codex runs the tool when a hook fails or times out, and doesn't support ask, so rules answer deny there" },
   ];
-  if (block) {
-    const min = HOSTS.claude.minFailClosedVersion;
-    const ok = Boolean(claudeVersion) && cmpVersion(claudeVersion, min) >= 0;
-    rows.push({ name: "Claude Code version (fail-closed)", ok, note: claudeVersion ? `${claudeVersion}${ok ? "" : `: onFailure needs ${min} or newer, so a crashed check lets the tool run; update Claude Code`}` : `couldn't read Claude Code's version; onFailure needs ${min} or newer` });
-  }
-  return rows;
 }
 
 const EVENT_OF_KEY = /:([a-z_]+):\d+:\d+$/i;
@@ -241,7 +236,8 @@ export async function hookRouteChecks({ home = os.homedir(), cwd = process.cwd()
     if (execRow) rows.push(execRow);
     const row = pluginRow({ plugin: memoryPluginState({ home, cwd }), sources: srcs });
     if (row) rows.push(row);
-    rows.push(...failClosedRows({ sources: srcs, rules: ruleCount(guards.snapshot), claudeVersion: version }));
+    const { recentCheckFailures } = await import("./hook-log.mjs");
+    rows.push(...ruleCheckRows({ sources: srcs, rules: ruleCount(guards.snapshot), failures: recentCheckFailures({ root }) }));
     rows.push(logRow(hookLogTail(5, { root })));
   } catch (e) {
     rows.push({ name: "Hook routes", ok: true, note: `not checked (${e.message})` });

@@ -806,9 +806,9 @@ async function openInEditor(filePath) {
 }
 
 /**
- * A lowering of ad's rules check that is still owed (L7 D13: no rule left, but a run without
- * the token, or a failed write, left it fail-closed): this review, in your own terminal, puts
- * it back. Only asks for the token when something is owed.
+ * A lowering of ad's rules check that is still owed (L7 D13: no .env rule left, but a run
+ * without the token, or a failed write, left Read in its matcher): this review, in your own
+ * terminal, takes it out. Only asks for the token when something is owed.
  */
 async function owedSwitch({ env, isTTY, question, out, opts, token = null }) {
   try {
@@ -820,12 +820,12 @@ async function owedSwitch({ env, isTTY, question, out, opts, token = null }) {
     let t = token;
     if (!t) {
       const g = await gate({ env, isTTY, ask: question, out, ...standIns(opts) });
-      if (g.refused) return void out(`ad's rules check stays fail-closed for now: ${g.refused}`);
+      if (g.refused) return void out(`ad's rules check keeps covering Read for now: ${g.refused}`);
       t = g.token;
     }
     const r = await W.switchAfterRules({ root, token: t });
     if (r.why) out(r.why);
-    else if (r.changed) out("ad's rules check has its resting values again (no rule is left).");
+    else if (r.changed) out("ad's rules check has its resting values again (no .env rule is left).");
   } catch (e) {
     out(`ad's rules check couldn't be switched: ${e?.message ?? e}`);
   }

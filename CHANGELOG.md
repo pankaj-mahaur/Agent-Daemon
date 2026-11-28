@@ -4,6 +4,9 @@ All notable changes to agent-daemon. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+### Changed
+- **The rules check fails open.** If ad's check before a tool call crashes or times out, Claude Code now runs the call instead of blocking it, whether or not you have rules. That one call goes unchecked: your rules and self-protection don't apply to it. ad writes the failure to its hook log, and `doctor`'s `Rules check mode` row counts the failures of the last 24 hours. Coming from 3.2.0, which made the check block while rules existed (`onFailure: "block"`, `timeout: 10`): the next setup, `repair` or `ad init` puts back the values the entry had before (usually `"continue"` and 5 seconds) with no review needed, and keeps any value you changed yourself. Until then `doctor`'s `rules.switch` row says to run `repair`. `uninstall` still restores your settings file exactly. The `.env` rule still adds Read to the check, and taking it out still needs your review.
+
 ## [3.2.0] — 2026-11-16
 
 ### Added

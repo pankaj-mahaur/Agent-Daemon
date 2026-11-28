@@ -1,12 +1,14 @@
-// The rule switch (MCP launch plan L7, D13). While rules exist (paused ones too: a pause ends by
-// itself, and nothing has to raise the check again then), every live tool.before handler of
-// ad's in Claude Code's user settings fails closed (`onFailure: "block"`, `timeout: 10`), and
-// while an env-read policy rule exists its matcher also covers Read (L7b). With no rules left,
-// what ad raised goes back to the values it had before the raise (`orig` in the ledger item,
-// absence included) — a field the user changed since is left as it is. Raising needs nothing;
-// lowering needs the review token (S1). It runs after the tokened rule writers (afterReview,
-// setPolicy) and in setup — never in a hook or the refresh job, whose import graphs carry no
-// npm package (jsonc-parser is the installer's). What was applied is recorded in
+// The rule switch (MCP launch plan L7, D13; fail-open since 28 Nov 2026). ad's tool.before
+// entry in Claude Code's user settings fails open: a check that crashes or times out lets the
+// call through (its onFailure stays "continue"; the hook log and doctor show the failure).
+// While an env-read policy rule exists (paused ones too) the entry's matcher also covers Read
+// (L7b); with none left, Read comes out again — that lowering needs the review token (S1).
+// 3.2.0 raised the entry to onFailure "block" and timeout 10 while rules existed and kept the
+// values before the raise as `orig` in the ledger item: every run puts those back (no token
+// needed, a field the user changed since keeps their value) and never raises again. It runs
+// after the tokened rule writers (afterReview, setPolicy), in setup (so repair and install)
+// and after ad init's hooks write — never in a hook or the refresh job, whose import graphs
+// carry no npm package (jsonc-parser is the installer's). What was applied is recorded in
 // `<root>/memory/switch.json`; `switchDue` says when it disagrees with the rules or failed.
 
 import fs from "node:fs";
@@ -14,9 +16,10 @@ import path from "node:path";
 import { loadGuards, readActive } from "../hooks/guards.mjs";
 import { inspect, writeChecked } from "./fsx.mjs";
 import { itemId, openLedger2ForWrite, writeLedger2 } from "./ledger2.mjs";
-import { applyOps, locateHook, parseSettings, restoreOps, withLedgerLock } from "./setup.mjs";
+import { applyOps, legacyRaiseOps, locateHook, parseSettings, withLedgerLock } from "./setup.mjs";
 
-export const BLOCK_TIMEOUT = 10;
+// 3.2.0's raise: onFailure "block" and at least this timeout (put back, never written).
+export const LEGACY_BLOCK_TIMEOUT = 10;
 export const switchPath = (root) => path.join(root, "memory", "switch.json");
 
 /** What the snapshot asks for: { active (rules exist), readMatcher (an env-read policy rule exists) }. Pauses don't count. */
@@ -31,7 +34,7 @@ export function wantedState(snapshot) {
 /**
  * What the rules on disk ask for → { active, readMatcher, sure }. Only the current snapshot
  * is sure. From the last-good copy, or with both unreadable, guards.active (D3) still says
- * rules exist: raise, never lower (sure: false).
+ * rules exist: nothing is taken out of the matcher then (sure: false).
  */
 export function wantedNow(root, now = Date.now()) {
   const { snapshot, source } = loadGuards({ root });
@@ -126,9 +129,9 @@ async function codexCheckOnce({ root, ctxFor }) {
 /** The switch for a caller already holding the ledger lock (setup, uninstall). */
 export async function switchLocked({ ctx, token = null, now = Date.now() }) {
   const want = wantedNow(ctx.root, now);
-  const out = { changed: false, active: want.active, readMatcher: want.readMatcher, pendingLower: false };
-  // An unreadable rules file: raise when guards.active says rules exist, never lower.
-  if (!want.sure && !want.active) return { ...out, why: "the rules file is unreadable, so the rules check was left as it is" };
+  const out = { changed: false, active: want.active, readMatcher: want.readMatcher, pendingLower: false, restored: false };
+  // An unreadable rules file never takes Read out (mayLower needs a sure answer); 3.2.0's
+  // raise still goes back.
   const mayLower = want.sure && Boolean(token) && (await import("../memory/review-service.mjs")).isReviewToken(token);
   const opened = openLedger2ForWrite(ctx.root);
   if (opened.refuse) return { ...out, why: opened.refuse };
@@ -157,14 +160,15 @@ export async function switchLocked({ ctx, token = null, now = Date.now() }) {
       failed = true;
     }
   }
-  if (failed && !want.active && mayLower) why.push("the next review in your own terminal retries it");
+  if (failed && !want.readMatcher && mayLower) why.push("the next review in your own terminal retries it");
   if (why.length) out.why = why.join("; ");
   return record(ctx.root, out, now, failed);
 }
 
-// One settings file: the ops, a re-read to catch a race, the checked write. A raise's `orig`
-// is in the ledger before the settings change (a lost ledger write must never leave an entry
-// raised with nothing to put back); a lowering clears it once the write is done.
+// One settings file: the ops, a re-read to catch a race, the checked write. An `orig` that
+// gains Read is in the ledger before the settings change (a lost ledger write must never
+// leave Read added with nothing to take it out); one that loses it is cleared once the
+// write is done.
 async function switchFile(file, items, { want, mayLower, out, persist }) {
   const t = inspect(file);
   if (!t.exists) return {};
@@ -175,51 +179,44 @@ async function switchFile(file, items, { want, mayLower, out, persist }) {
   const after = [];
   let why = null;
   for (const item of items) {
-    let orig = item.orig ?? null;
-    for (const f of locateHook(p.root, item.locator)) {
-      const at = ["hooks", item.locator.hostEvent, f.gi];
-      const h = f.handler;
-      const n = ops.length;
-      if (want.active) {
-        // The values before the first raise, kept until a tokened run puts them back (absence included).
-        const first = orig ?? { onFailure: hasOwn(h, "onFailure") ? h.onFailure : null, timeout: hasOwn(h, "timeout") ? h.timeout : null, matcher: f.matcher ?? null, had: { onFailure: hasOwn(h, "onFailure"), timeout: hasOwn(h, "timeout"), matcher: f.matcher !== null } };
-        if (h.onFailure !== "block") ops.push({ path: [...at, "hooks", f.hi, "onFailure"], value: "block" });
-        if (!(Number.isFinite(h.timeout) && h.timeout >= BLOCK_TIMEOUT)) ops.push({ path: [...at, "hooks", f.hi, "timeout"], value: BLOCK_TIMEOUT });
-        // Read in the matcher while an env-read policy rule is in force. A group the entry
-        // shares with other handlers keeps its matcher (they would run for Read too).
-        let readAdded = Boolean(first.readAdded);
-        if (want.readMatcher && !coversRead(f.matcher)) {
-          if (f.groupSize > 1) why = `ad's rules check in ${file} shares its group with other hooks, so ad left the group's matcher: Read isn't checked there`;
-          else {
-            ops.push({ path: [...at, "matcher"], value: withRead(f.matcher) });
-            readAdded = true;
-          }
-        } else if (!want.readMatcher && readAdded) {
-          if (!mayLower) out.pendingLower = true;
-          else {
-            if (String(f.matcher ?? "").split("|").includes("Read")) ops.push({ path: [...at, "matcher"], value: withoutRead(f.matcher) });
-            readAdded = false;
-          }
-        }
-        if (ops.length > n || (orig && readAdded !== Boolean(orig.readAdded))) {
-          const next = { ...first, ...(readAdded ? { readAdded: true } : {}) };
-          if (!readAdded) delete next.readAdded;
-          orig = next;
-          pre.push(() => (item.orig = next));
-        }
-      } else if (orig) {
-        // Back only what ad raised: a field the user changed since keeps their value.
-        const back = restoreOps({ ...item, orig }, f, { blockTimeout: BLOCK_TIMEOUT });
-        if (!mayLower) {
-          if (back.length) out.pendingLower = true;
-          continue;
-        }
-        ops.push(...back);
-        after.push(() => delete item.orig);
-      }
-    }
+    const orig = item.orig ?? null;
+    const found = locateHook(p.root, item.locator);
     // Recorded but no longer in the file: nothing to put back.
-    if (!want.active && mayLower && item.orig && !locateHook(p.root, item.locator).length) after.push(() => delete item.orig);
+    if (!found.length) {
+      if (orig) after.push(() => delete item.orig);
+      continue;
+    }
+    for (const f of found) {
+      const at = ["hooks", item.locator.hostEvent, f.gi];
+      // 3.2.0's raise goes back (no token: fail-open is the product now).
+      const back = orig ? legacyRaiseOps({ ...item, orig }, f, { blockTimeout: LEGACY_BLOCK_TIMEOUT }) : [];
+      if (back.length) {
+        ops.push(...back);
+        out.restored = true;
+      }
+      // Read in the matcher while an env-read policy rule is in force. A group the entry
+      // shares with other handlers keeps its matcher (they would run for Read too).
+      let readAdded = Boolean(orig?.readAdded);
+      if (want.readMatcher && !coversRead(f.matcher)) {
+        if (f.groupSize > 1) why = `ad's rules check in ${file} shares its group with other hooks, so ad left the group's matcher: Read isn't checked there`;
+        else {
+          ops.push({ path: [...at, "matcher"], value: withRead(f.matcher) });
+          readAdded = true;
+        }
+      } else if (!want.readMatcher && readAdded) {
+        if (!mayLower) out.pendingLower = true;
+        else {
+          if (String(f.matcher ?? "").split("|").includes("Read")) ops.push({ path: [...at, "matcher"], value: withoutRead(f.matcher) });
+          readAdded = false;
+        }
+      }
+      // What orig keeps: the matcher before Read went in, while Read is ad's (nothing else).
+      const next = readAdded ? (orig?.readAdded ? { matcher: orig.matcher ?? null, had: { matcher: Boolean(orig.had?.matcher) }, readAdded: true } : { matcher: f.matcher ?? null, had: { matcher: f.matcher !== null }, readAdded: true }) : null;
+      if (JSON.stringify(next) === JSON.stringify(orig)) continue;
+      if (next && !orig?.readAdded) pre.push(() => (item.orig = next));
+      else if (next) after.push(() => (item.orig = next));
+      else after.push(() => delete item.orig);
+    }
   }
   if (!ops.length) {
     for (const f of [...pre, ...after]) f();

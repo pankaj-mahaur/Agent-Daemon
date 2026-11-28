@@ -260,10 +260,16 @@ test("enforcement: Claude Code's mode comes from its rules check route; Codex is
   const { HOOK_PATH } = await import("../src/hooks/routes.mjs");
   const route = (extra) => ({ matcher: "Bash", hooks: [{ type: "command", command: "node", args: [HOOK_PATH, "tool.before"], timeout: 5, ...extra }] });
   const settings = (extra) => fs.writeFileSync(path.join(t.h, ".claude", "settings.json"), JSON.stringify({ hooks: { PreToolUse: [route(extra)] } }));
-  settings({ onFailure: "block" });
+  settings({ onFailure: "continue" });
   let all = await readiness(t.ctx, { cwd: t.h, claudeVersion: "2.1.319" });
-  assert.match(line(all, "claude-code", "enforcement").text, /^fail-closed/);
+  assert.match(line(all, "claude-code", "enforcement").text, /^installed, fails open/);
   assert.equal(line(all, "claude-code", "enforcement").ok, true);
+  // A 3.2.0 install's raised entry: flagged, pointing at doctor (whose row names repair).
+  settings({ onFailure: "block" });
+  all = await readiness(t.ctx, { cwd: t.h, claudeVersion: "2.1.319" });
+  assert.match(line(all, "claude-code", "enforcement").text, /3\.2\.0.*run repair/);
+  assert.equal(line(all, "claude-code", "enforcement").ok, false);
+  settings({ onFailure: "continue" });
   // Codex's mode is read from Codex's own hooks, never from Claude Code's.
   assert.equal(line(all, "codex", "enforcement"), undefined);
   assert.equal(line(all, "cursor", "enforcement"), undefined);
@@ -286,7 +292,7 @@ test("Codex enforcement follows Codex's own tool.before hook; a lost hook points
   fs.mkdirSync(path.dirname(file), { recursive: true });
   fs.writeFileSync(file, JSON.stringify({ schemaVersion: 2, items: [{ id: "h1", host: "codex", kind: "hook", file: path.join(t.h, ".codex", "hooks.json"), locator: { event: "PreToolUse" }, value: {}, canonicalSha256: "x", preExisted: false }] }));
   const all = await readiness(t.ctx, { cwd: t.h, claudeVersion: null });
-  assert.match(line(all, "codex", "enforcement").text, /^advisory: Codex runs the tool when a hook fails/);
+  assert.match(line(all, "codex", "enforcement").text, /^fails open: Codex runs the tool when a hook fails/);
   assert.equal(line(all, "codex", "hooks").ok, false);
   assert.equal(line(all, "codex", "hooks").fix, t.ctx.command("repair --host codex"));
 });

@@ -98,18 +98,17 @@ export async function readiness(ctx, o = {}) {
   const needHooks = [...ids].some((id) => HOOK_HOSTS.has(id));
   let sources = [];
   let guards = null;
-  let version = null;
   let failRows = [];
   if (needHooks && ids.has("claude-code")) {
     try {
       const routes = await import("../hooks/routes.mjs");
       const hd = await import("../hooks/hook-doctor.mjs");
       sources = routes.claudeHookSources({ home: ctx.home, cwd });
-      version = o.claudeVersion !== undefined ? o.claudeVersion : await Promise.resolve(ctx.claudeVersion?.()).catch(() => null);
       if (have("rules")) {
         const { loadGuards } = await import("../hooks/guards.mjs");
         guards = loadGuards({ root: ctx.root });
-        failRows = hd.failClosedRows({ sources, rules: hd.ruleCount(guards.snapshot), claudeVersion: version });
+        const { recentCheckFailures } = await import("../hooks/hook-log.mjs");
+        failRows = hd.ruleCheckRows({ sources, rules: hd.ruleCount(guards.snapshot), failures: recentCheckFailures({ root: ctx.root }) });
       }
     } catch {
       sources = [];
@@ -159,8 +158,8 @@ export async function readiness(ctx, o = {}) {
       }
       // enforcement: only when the rules check exists here
       if (have("rules")) {
-        if (id === "claude-code" && failRows[0]) add("enforcement", failRows[0].ok, failRows[0].note, failRows[0].ok ? undefined : cmd("install --host claude-code"));
-        else if (id === "codex" && codexRulesRoute) add("enforcement", true, "advisory: Codex runs the tool when a hook fails or times out, and doesn't support ask, so rules answer deny there");
+        if (id === "claude-code" && failRows[0]) add("enforcement", failRows[0].ok, failRows[0].note, failRows[0].ok ? undefined : cmd("doctor"));
+        else if (id === "codex" && codexRulesRoute) add("enforcement", true, "fails open: Codex runs the tool when a hook fails or times out, and doesn't support ask, so rules answer deny there");
       }
       // injection channel and its tokens
       const tokens = recallRows?.find((r) => r.code === "recall.tokens");

@@ -131,7 +131,7 @@ Profile manifest: [runtime/profiles/profiles.json](runtime/profiles/profiles.jso
 |---|---|---|
 | `session.start` | SessionStart | Drains captured corrections, injects this project's memory |
 | `prompt.submit` | UserPromptSubmit | Captures corrections you typed (held for review), recalls related notes, suggests a skill |
-| `tool.before` | PreToolUse (Bash, PowerShell, Write, Edit; Read with the starter policy's `.env` rule) | Stops or asks about calls that would change ad itself (always), then checks the call against your [rules](docs/memory/rules.md); otherwise it prints nothing. Reads only `~/.agent-daemon/guards.json`, never the memory store. While rules exist it fails closed in Claude Code |
+| `tool.before` | PreToolUse (Bash, PowerShell, Write, Edit; Read with the starter policy's `.env` rule) | Stops or asks about calls that would change ad itself (always), then checks the call against your [rules](docs/memory/rules.md); otherwise it prints nothing. Reads only `~/.agent-daemon/guards.json`, never the memory store. It fails open: a crash or timeout lets the call run, and doctor counts it |
 | `tool.after` | PostToolUse | Remembers prompts the model scheduled (CronCreate, ScheduleWakeup) so they aren't taken as typed; build and PR-URL notes; `console.log` warnings |
 | `subagent.stop` | SubagentStop | Remembers a subagent's report, for the same reason |
 | `session.end` | SessionEnd | Starts the session digest in the background and exits |
@@ -421,7 +421,7 @@ Correct your agent once ("no, we use pnpm here") and ad saves it for this projec
 
 Command and file repeats are asked about or stopped where the host can; other corrections are recalled and counted.
 
-At `ad review`, an accepted correction that names a command or a file ("use pnpm, not npm", "don't touch src/gen/") can become a rule. The check before each tool call then asks you before the agent repeats it, or stops the call: Claude Code asks (and stops in bypass or don't-ask mode); a host that can't ask stops it with the reason. `ad rules list` shows them; `rules allow-once` lets one stopped call through and `rules pause` pauses them, in your own terminal with a typed code. Whatever your rules, ad also stops the agent from changing ad itself. While rules exist, a check that crashes blocks the call in Claude Code instead of letting it run.
+At `ad review`, an accepted correction that names a command or a file ("use pnpm, not npm", "don't touch src/gen/") can become a rule. The check before each tool call then asks you before the agent repeats it, or stops the call: Claude Code asks (and stops in bypass or don't-ask mode); a host that can't ask stops it with the reason. `ad rules list` shows them; `rules allow-once` lets one stopped call through and `rules pause` pauses them, in your own terminal with a typed code. Whatever your rules, ad also stops the agent from changing ad itself. A check that crashes or times out lets the call run (it fails open), so that call goes unchecked; the hook log and `ad doctor` show it.
 
 File rules see edits made with the agent's file tools, not shell redirects; MCP tools and nested agents with their own settings aren't checked. Details: [rules](docs/memory/rules.md).
 

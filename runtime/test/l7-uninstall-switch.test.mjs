@@ -26,6 +26,8 @@ after(() => {
 const PLUGIN_KEY = `${PRODUCT.plugin}@${PRODUCT.marketplace}`;
 const USER_HOOK = { matcher: "Bash", hooks: [{ type: "command", command: "echo mine" }] };
 const RULE = { id: 1, kind: "command", decision: "deny", reason: "x", scope: "project", project: "p1", rule: { type: "literal", text: "rm -rf build" } };
+const ENV_READ = { id: 2, kind: "command", decision: "ask", reason: "starter safety policy", scope: "all", project: "policy", rule: { type: "policy", family: "env-read" } };
+const envRule = (root) => writeGuards({ projects: {}, global: { rules: [ENV_READ] }, ruleCount: 1 }, { root });
 const rules = (root, list) => writeGuards({ projects: { p1: { roots: ["/work/app"], paused: false, rules: list } }, global: { rules: [] }, ruleCount: list.length }, { root });
 
 /**
@@ -57,7 +59,7 @@ function home({ settings = {}, gate = { ok: false, why: "not your own terminal" 
   return { h, env, root: env.AD_ROOT, ctx: mk(), mk, lines, asked, file, entry, text: () => fs.readFileSync(file, "utf8"), log: () => lines.join("\n") };
 }
 
-test("Done-when 6: zero rules → the entry carries its resting onFailure and the hook prints nothing; the first rule flips it, the last flips it back", async () => {
+test("Done-when 6: zero rules → the entry carries its resting onFailure and the hook prints nothing; rules never change it (fail-open)", async () => {
   const t = home({ settings: { hooks: { PreToolUse: [USER_HOOK] } } });
   assert.equal(await S.setup({ ctx: t.ctx, hosts: ["claude-code"] }), 0, t.log());
   assert.doesNotMatch(t.text(), /"block"/);
@@ -66,7 +68,7 @@ test("Done-when 6: zero rules → the entry carries its resting onFailure and th
   assert.equal(out ?? null, null, "nothing printed for an ordinary call");
   rules(t.root, [RULE]);
   await W.switchAfterRules({ root: t.root, platform: "linux" });
-  assert.equal(t.entry().handler.onFailure, "block");
+  assert.equal(t.entry().handler.onFailure, "continue");
   rules(t.root, []);
   await W.switchAfterRules({ root: t.root, token: testReviewToken(), platform: "linux" });
   assert.equal(t.entry().handler.onFailure, "continue");
@@ -86,7 +88,7 @@ test("Done-when 7: setup → first rule → last rule → uninstall leaves the u
   assert.ok(fs.readFileSync(t.file).equals(pristine), t.text());
 });
 
-test("Done-when 7: an identical entry the user had before ad stays byte for byte — raised and put back, and never given an onFailure it didn't have (a ledger from before L7 too)", async () => {
+test("Done-when 7: an identical entry the user had before ad stays byte for byte — never raised, and never given an onFailure it didn't have (a ledger from before L7 too)", async () => {
   // The user's own copy of the entry: what setup writes, then ad's record of it gone.
   const t = home({ settings: { hooks: { PreToolUse: [USER_HOOK] } }, gate: { ok: true }, typed: "kqtw" });
   assert.equal(await S.setup({ ctx: t.ctx, hosts: ["claude-code"] }), 0, t.log());
@@ -96,8 +98,8 @@ test("Done-when 7: an identical entry the user had before ad stays byte for byte
   const pristine = fs.readFileSync(t.file);
   rules(t.root, [RULE]);
   await W.switchAfterRules({ root: t.root, platform: "linux" });
-  assert.equal(t.entry().handler.onFailure, "block");
-  // Uninstall while the rule exists: the gate passes (token and code), the entry stays and gets its values back.
+  assert.ok(fs.readFileSync(t.file).equals(pristine), "a rule changes nothing (fail-open)");
+  // Uninstall while the rule exists: the gate passes (token and code), the entry stays as it was.
   assert.equal(await uninstall({ ctx: t.ctx }), 0, t.log());
   assert.match(t.asked.join("\n"), /— type kqtw: $/);
   assert.ok(fs.readFileSync(t.file).equals(pristine), t.text());
@@ -208,11 +210,11 @@ test("a restore the gate refuses keeps the item and its orig: the last rule's sw
   fs.rmSync(ledger2Path(t.root));
   assert.equal(await S.setup({ ctx: t.ctx, hosts: ["claude-code"] }), 0, t.log());
   const pristine = fs.readFileSync(t.file);
-  rules(t.root, [RULE]);
+  envRule(t.root);
   await W.switchAfterRules({ root: t.root, platform: "linux" });
   assert.notEqual(await uninstall({ ctx: t.ctx }), 0, "held: run it again");
   assert.match(t.log(), /changing it needs your review/);
-  assert.equal(readLedger2(t.root).items.find((i) => i.locator?.event === "tool.before")?.orig?.onFailure, "continue");
+  assert.equal(readLedger2(t.root).items.find((i) => i.locator?.event === "tool.before")?.orig?.readAdded, true);
   rules(t.root, []);
   fs.rmSync(activePath(t.root), { force: true });
   await W.switchAfterRules({ root: t.root, token: testReviewToken(), platform: "linux" });
@@ -236,7 +238,7 @@ test("an owed lowering (pendingLower) is put back by afterReview, and by a revie
     const pristine = fs.readFileSync(t.file);
     assert.equal(await S.setup({ ctx: t.ctx, hosts: ["claude-code"] }), 0, t.log());
     const setupText = fs.readFileSync(t.file);
-    rules(t.root, [RULE]);
+    envRule(t.root);
     await W.switchAfterRules({ root: t.root, platform: "linux" });
     rules(t.root, []);
     fs.rmSync(activePath(t.root), { force: true });
@@ -244,7 +246,7 @@ test("an owed lowering (pendingLower) is put back by afterReview, and by a revie
     await W.applyRuleSwitch({ ctx: { root: t.root, lockWaitMs: 50 } });
     assert.equal(W.readSwitchRecord(t.root).pendingLower, true);
     assert.equal(W.switchDue(t.root), false);
-    assert.equal(t.entry().handler.onFailure, "block");
+    assert.equal(W.coversRead(t.entry().group.matcher), true);
     const h = await open({ dbPath: path.join(t.root, "episodic.db") });
     try {
       if (via === "afterReview") {

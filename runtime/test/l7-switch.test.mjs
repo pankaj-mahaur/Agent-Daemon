@@ -1,7 +1,8 @@
-// L7 D13: the rule switch. While rules are in force ad's tool.before entry in Claude Code's
-// user settings fails closed (onFailure "block", timeout ≥ 10) and, with an env-read policy
-// rule, its matcher covers Read; with none it goes back to the values it had before the first
-// raise (absence included) — and only with the review token (S1). Temp homes and roots only.
+// L7 D13: the rule switch. ad's tool.before entry in Claude Code's user settings fails open
+// (onFailure "continue", never raised: fail-open since 28 Nov 2026; the 3.2.0 upgrade is in
+// fail-open-upgrade.test.mjs). With an env-read policy rule its matcher covers Read; with
+// none Read comes out again (absence included) — and only with the review token (S1).
+// Temp homes and roots only.
 
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
@@ -69,87 +70,6 @@ test("coversRead: none, '', '*' and a regex that matches Read cover it; a list w
   for (const m of ["Bash", "Bash|PowerShell|Write|Edit", "Reader", "Bash|Read2"]) assert.equal(W.coversRead(m), false, m);
 });
 
-test("the first rule raises tool.before to block/10 with no token; orig keeps the values before it", async () => {
-  const t = await home();
-  const before = t.entry().handler;
-  assert.equal(before.onFailure, "continue");
-  snapshot(t.root, { projects: p1([RULE]) });
-  const r = await W.applyRuleSwitch({ ctx: t.ctx });
-  assert.equal(r.changed, true, JSON.stringify(r));
-  assert.equal(r.active, true);
-  const after = t.entry().handler;
-  assert.equal(after.onFailure, "block");
-  assert.equal(after.timeout, W.BLOCK_TIMEOUT);
-  const item = readLedger2(t.root).items.find((i) => i.locator?.event === "tool.before");
-  assert.deepEqual(item.orig, { onFailure: "continue", timeout: before.timeout, matcher: t.entry().group.matcher, had: { onFailure: true, timeout: true, matcher: true } });
-  assert.deepEqual(W.readSwitchRecord(t.root), { at: W.readSwitchRecord(t.root).at, active: true, readMatcher: false, pendingLower: false });
-  assert.equal(W.switchDue(t.root), false);
-  // Again: nothing to change, and orig is never overwritten by the raised values.
-  const text = t.text();
-  assert.equal((await W.applyRuleSwitch({ ctx: t.ctx })).changed, false);
-  assert.equal(t.text(), text);
-  assert.equal(readLedger2(t.root).items.find((i) => i.locator?.event === "tool.before").orig.onFailure, "continue");
-});
-
-test("a longer timeout than 10 stays; a shorter one is raised", async () => {
-  const t = await home();
-  snapshot(t.root, { projects: p1([RULE]) });
-  const S2 = S.parseSettings(t.text());
-  const [f] = S.locateHook(S2.root, { hostEvent: "PreToolUse", event: "tool.before", script: D.launcherFile(t.root) });
-  fs.writeFileSync(t.file, S.applyOps(S2.body, [{ path: ["hooks", "PreToolUse", f.gi, "hooks", f.hi, "timeout"], value: 30 }]).text);
-  await W.applyRuleSwitch({ ctx: t.ctx });
-  assert.equal(t.entry().handler.timeout, 30);
-  assert.equal(t.entry().handler.onFailure, "block");
-});
-
-test("the last rule: a tokenless run never lowers (pendingLower); the token puts orig back byte for byte", async () => {
-  const t = await home();
-  const pristine = t.text();
-  snapshot(t.root, { projects: p1([RULE]) });
-  await W.applyRuleSwitch({ ctx: t.ctx });
-  snapshot(t.root, {});
-  const raised = t.text();
-  const r = await W.applyRuleSwitch({ ctx: t.ctx });
-  assert.equal(r.changed, false);
-  assert.equal(r.pendingLower, true);
-  assert.equal(t.text(), raised, "no token: still block");
-  assert.equal(W.readSwitchRecord(t.root).pendingLower, true);
-  assert.equal(W.switchDue(t.root), false, "a tokenless run can't lower: not due again");
-  const r2 = await W.applyRuleSwitch({ ctx: t.ctx, token: TOKEN });
-  assert.equal(r2.changed, true);
-  assert.equal(r2.pendingLower, false);
-  assert.equal(t.text(), pristine, "the resting values, as they were");
-});
-
-test("orig absence is restored: a handler with no onFailure or timeout gets none back", async () => {
-  const t = await home();
-  const S2 = S.parseSettings(t.text());
-  const [f] = S.locateHook(S2.root, { hostEvent: "PreToolUse", event: "tool.before", script: D.launcherFile(t.root) });
-  const at = ["hooks", "PreToolUse", f.gi, "hooks", f.hi];
-  fs.writeFileSync(t.file, S.applyOps(S2.body, [{ path: [...at, "onFailure"], value: undefined }, { path: [...at, "timeout"], value: undefined }]).text);
-  const pristine = t.text();
-  snapshot(t.root, { projects: p1([RULE]) });
-  await W.applyRuleSwitch({ ctx: t.ctx });
-  assert.equal(t.entry().handler.onFailure, "block");
-  snapshot(t.root, {});
-  await W.applyRuleSwitch({ ctx: t.ctx, token: TOKEN });
-  assert.equal(t.text(), pristine);
-  assert.equal("onFailure" in t.entry().handler, false);
-  assert.equal("timeout" in t.entry().handler, false);
-});
-
-test("a pause never lowers: the check stays fail-closed while paused rules exist", async () => {
-  const t = await home();
-  const now = Date.now();
-  snapshot(t.root, { projects: p1([RULE]) });
-  await W.applyRuleSwitch({ ctx: t.ctx, now });
-  snapshot(t.root, { projects: p1([RULE]), pausedAll: { at: new Date(now).toISOString(), until: new Date(now + H).toISOString() } });
-  assert.equal(W.switchDue(t.root, now), false);
-  const r = await W.applyRuleSwitch({ ctx: t.ctx, token: TOKEN, now });
-  assert.equal(r.changed, false);
-  assert.equal(t.entry().handler.onFailure, "block");
-});
-
 test("an env-read policy rule adds Read to the matcher with no token; removal needs the token", async () => {
   const t = await home();
   const m0 = t.entry().group.matcher;
@@ -158,7 +78,7 @@ test("an env-read policy rule adds Read to the matcher with no token; removal ne
   const r = await W.applyRuleSwitch({ ctx: t.ctx });
   assert.equal(r.readMatcher, true);
   assert.equal(t.entry().group.matcher, `${m0}|Read`);
-  assert.equal(t.entry().handler.onFailure, "block");
+  assert.equal(t.entry().handler.onFailure, "continue", "never raised");
   // The env-read rule goes, another stays: Read stays until a tokened run.
   snapshot(t.root, { projects: p1([RULE]) });
   const r2 = await W.applyRuleSwitch({ ctx: t.ctx });
@@ -166,7 +86,7 @@ test("an env-read policy rule adds Read to the matcher with no token; removal ne
   assert.equal(t.entry().group.matcher, `${m0}|Read`);
   await W.applyRuleSwitch({ ctx: t.ctx, token: TOKEN });
   assert.equal(t.entry().group.matcher, m0);
-  assert.equal(t.entry().handler.onFailure, "block", "a rule is still in force");
+  assert.equal(readLedger2(t.root).items.find((i) => i.locator?.event === "tool.before").orig, undefined, "nothing of ad's left to put back");
 });
 
 test("a matcher the user had with Read keeps it after the last rule", async () => {
@@ -194,24 +114,24 @@ test("a shared group keeps its matcher (other hooks would run for Read) and says
   const r = await W.applyRuleSwitch({ ctx: t.ctx });
   assert.equal(t.entry().group.matcher, m0);
   assert.match(r.why ?? "", /shares its group/);
-  assert.equal(t.entry().handler.onFailure, "block", "the raise itself still happens");
+  assert.equal(t.entry().handler.onFailure, "continue");
 });
 
-test("setup's re-run keeps the raise and orig; an unreadable rules file never lowers", async () => {
+test("setup's re-run keeps Read and orig; an unreadable rules file never takes Read out", async () => {
   const t = await home();
-  snapshot(t.root, { projects: p1([RULE]) });
+  snapshot(t.root, { global: [ENV_READ] });
   await W.applyRuleSwitch({ ctx: t.ctx });
   assert.equal(await S.setup({ ctx: t.ctx, hosts: ["claude-code"] }), 0, t.lines.join("\n"));
-  assert.equal(t.entry().handler.onFailure, "block");
-  assert.equal(readLedger2(t.root).items.find((i) => i.locator?.event === "tool.before").orig?.onFailure, "continue", "upsertItem carries orig");
+  assert.match(t.entry().group.matcher, /\|Read$/);
+  assert.equal(readLedger2(t.root).items.find((i) => i.locator?.event === "tool.before").orig?.readAdded, true, "upsertItem carries orig");
   const text = t.text();
-  // Both snapshot files unreadable, guards.active gone too: nothing is known, nothing changes.
+  // Both snapshot files unreadable, guards.active gone too: nothing is known, Read stays.
   for (const f of ["guards.json", "guards.last-good.json"]) fs.writeFileSync(path.join(t.root, f), "{not json");
   fs.rmSync(path.join(t.root, "guards.active"), { force: true });
   const r = await W.applyRuleSwitch({ ctx: t.ctx, token: TOKEN });
-  assert.match(r.why ?? "", /unreadable/);
+  assert.equal(r.pendingLower, true);
   assert.equal(t.text(), text);
-  // guards.active says rules exist: still raised, and the token can't lower it.
+  // guards.active says rules exist: Read stays, and the token can't take it out.
   fs.writeFileSync(path.join(t.root, "guards.active"), "1");
   const r2 = await W.applyRuleSwitch({ ctx: t.ctx, token: TOKEN });
   assert.equal(r2.active, true);
@@ -245,7 +165,7 @@ test("upsertItem carries orig; a fresh item has none", () => {
   assert.deepEqual(b.orig, a.orig);
 });
 
-test("end to end: safety on raises the entry and adds Read; safety off (token) puts both back; a setup meanwhile fails closed", async () => {
+test("end to end: safety on adds Read (never a block); safety off (token) takes it out; a setup meanwhile keeps it", async () => {
   const { open } = await import("../src/memory/sqlite.mjs");
   const policy = await import("../src/memory/starter-policy.mjs");
   const t = await home();
@@ -254,35 +174,18 @@ test("end to end: safety on raises the entry and adds Read; safety off (token) p
   try {
     const on = await policy.setPolicy(h, testReviewToken(), true, { root: t.root });
     assert.equal(on.switch?.changed, true, JSON.stringify(on.switch));
-    assert.equal(t.entry().handler.onFailure, "block");
+    assert.equal(t.entry().handler.onFailure, "continue");
     assert.equal(W.coversRead(t.entry().group.matcher), true);
-    // A setup re-run while the policy is on keeps it raised.
+    // A setup re-run while the policy is on keeps Read.
     assert.equal(await S.setup({ ctx: t.ctx, hosts: ["claude-code"] }), 0, t.lines.join("\n"));
-    assert.equal(t.entry().handler.onFailure, "block");
+    assert.equal(W.coversRead(t.entry().group.matcher), true);
+    assert.equal(t.entry().handler.onFailure, "continue");
     const off = await policy.setPolicy(h, testReviewToken(), false, { root: t.root });
     assert.equal(off.switch?.changed, true, JSON.stringify(off.switch));
     assert.equal(t.text(), pristine);
   } finally {
     h.close();
   }
-});
-
-test("setup run while rules are in force writes the entry raised (no token needed)", async () => {
-  const t = await home();
-  const opened = openLedger2ForWrite(t.root);
-  // As if set up before: remove the entry and its record, add a rule, set up again.
-  opened.ledger.items = opened.ledger.items.filter((i) => i.locator?.event !== "tool.before");
-  await writeLedger2(t.root, opened.ledger);
-  const s0 = t.settings();
-  s0.hooks.PreToolUse = s0.hooks.PreToolUse.filter((g) => !g.hooks.some((x) => x.args?.includes("tool.before")));
-  if (!s0.hooks.PreToolUse.length) delete s0.hooks.PreToolUse;
-  fs.writeFileSync(t.file, JSON.stringify(s0, null, 2) + "\n");
-  snapshot(t.root, { projects: p1([RULE]) });
-  assert.equal(await S.setup({ ctx: t.ctx, hosts: ["claude-code"] }), 0, t.lines.join("\n"));
-  assert.equal(t.entry().handler.onFailure, "block");
-  assert.equal(t.entry().handler.timeout, W.BLOCK_TIMEOUT);
-  assert.match(t.lines.join("\n"), /fails closed/);
-  assert.equal(readLedger2(t.root).items.find((i) => i.locator?.event === "tool.before").orig.onFailure, "continue");
 });
 
 // Review round 1 (P3-1).
@@ -293,9 +196,9 @@ const editEntry = (t, edit) => {
   fs.writeFileSync(t.file, S.applyOps(P.body, edit(at, f)).text);
 };
 
-test("a restore puts back only what ad raised: the user's later block, timeout and Read stay; orig is cleared after it", async () => {
+test("a restore puts back only what ad changed: the user's own block, timeout and Read stay; orig is cleared after it", async () => {
   const t = await home();
-  snapshot(t.root, { projects: p1([RULE]) });
+  snapshot(t.root, { global: [ENV_READ] });
   await W.applyRuleSwitch({ ctx: t.ctx });
   snapshot(t.root, {});
   await W.applyRuleSwitch({ ctx: t.ctx, token: TOKEN });
@@ -310,17 +213,6 @@ test("a restore puts back only what ad raised: the user's later block, timeout a
   assert.equal(t.text(), mine);
 });
 
-test("a field the user changed while raised keeps their value at the restore", async () => {
-  const t = await home();
-  snapshot(t.root, { projects: p1([RULE]) });
-  await W.applyRuleSwitch({ ctx: t.ctx });
-  editEntry(t, (at, f) => [{ path: [...at, "hooks", f.hi, "timeout"], value: 45 }]);
-  snapshot(t.root, {});
-  await W.applyRuleSwitch({ ctx: t.ctx, token: TOKEN });
-  assert.equal(t.entry().handler.timeout, 45);
-  assert.equal(t.entry().handler.onFailure, "continue");
-});
-
 test("a file that can't be read leaves the others switched, their orig recorded, and the switch due again", { skip: process.platform === "win32" || process.getuid?.() === 0 }, async () => {
   const t = await home();
   const other = path.join(t.h, "old-config", "settings.json");
@@ -332,11 +224,11 @@ test("a file that can't be read leaves the others switched, their orig recorded,
   await writeLedger2(t.root, opened.ledger);
   fs.chmodSync(other, 0o000);
   try {
-    snapshot(t.root, { projects: p1([RULE]) });
+    snapshot(t.root, { global: [ENV_READ] });
     const r = await W.applyRuleSwitch({ ctx: t.ctx });
-    assert.equal(t.entry().handler.onFailure, "block");
+    assert.equal(W.coversRead(t.entry().group.matcher), true);
     assert.match(r.why ?? "", /couldn't switch/);
-    assert.equal(readLedger2(t.root).items.find((i) => i.locator?.event === "tool.before" && i.file === t.file).orig?.onFailure, "continue");
+    assert.equal(readLedger2(t.root).items.find((i) => i.locator?.event === "tool.before" && i.file === t.file).orig?.readAdded, true);
     assert.equal(W.readSwitchRecord(t.root).failed, true);
     assert.equal(W.switchDue(t.root), true);
   } finally {
@@ -344,7 +236,7 @@ test("a file that can't be read leaves the others switched, their orig recorded,
   }
   snapshot(t.root, {});
   await W.applyRuleSwitch({ ctx: t.ctx, token: TOKEN });
-  assert.equal(t.entry().handler.onFailure, "continue");
+  assert.equal(W.coversRead(t.entry().group.matcher), false);
 });
 
 test("a read-only or non-UTF-8 file is never rewritten, and says why", async () => {
@@ -352,29 +244,30 @@ test("a read-only or non-UTF-8 file is never rewritten, and says why", async () 
   editEntry(t, () => []);
   const bytes = Buffer.concat([Buffer.from(t.text().replace(/\n}\n?$/, ',\n  "x": "caf')), Buffer.from([0xe9]), Buffer.from('"\n}\n')]);
   fs.writeFileSync(t.file, bytes);
-  snapshot(t.root, { projects: p1([RULE]) });
+  snapshot(t.root, { global: [ENV_READ] });
   const r = await W.applyRuleSwitch({ ctx: t.ctx });
   assert.match(r.why ?? "", /UTF-8/);
   assert.ok(fs.readFileSync(t.file).equals(bytes));
   assert.equal(W.switchDue(t.root), true);
 });
 
-test("a last-good snapshot behind the sentinel raises and never lowers; a token that isn't a review token can't lower", async () => {
+test("a last-good snapshot behind the sentinel adds Read and never takes it out; a token that isn't a review token can't", async () => {
   const t = await home();
-  snapshot(t.root, {});
-  snapshot(t.root, { projects: p1([RULE]) });
+  snapshot(t.root, { global: [ENV_READ] });
+  snapshot(t.root, { global: [ENV_READ] });
   fs.writeFileSync(path.join(t.root, "guards.active"), JSON.stringify({ ruleCount: 1 }) + "\n");
   fs.writeFileSync(path.join(t.root, "guards.json"), "{trunc");
   const w = W.wantedNow(t.root);
   assert.equal(w.active, true);
+  assert.equal(w.readMatcher, true);
   assert.equal(w.sure, false);
   await W.applyRuleSwitch({ ctx: t.ctx });
-  assert.equal(t.entry().handler.onFailure, "block");
+  assert.equal(W.coversRead(t.entry().group.matcher), true);
   snapshot(t.root, {});
   for (const fake of [true, { id: "t" }, "token"]) {
     const r = await W.applyRuleSwitch({ ctx: t.ctx, token: fake });
     assert.equal(r.pendingLower, true);
-    assert.equal(t.entry().handler.onFailure, "block");
+    assert.equal(W.coversRead(t.entry().group.matcher), true);
   }
 });
 
@@ -389,7 +282,7 @@ test("safety on prints the switch's why (a shared group: Read isn't checked ther
     const code = await safetyMain(["on"], { out: (l) => lines.push(l), env: {}, isTTY: () => true, handle: h, root: t.root, token: async () => ({ token: testReviewToken() }), command: (v) => `ad ${v}`, version: null, others: async () => [] });
     assert.equal(code, 0, lines.join("\n"));
     assert.match(lines.join("\n"), /shares its group/);
-    assert.equal(t.entry().handler.onFailure, "block");
+    assert.equal(t.entry().handler.onFailure, "continue");
   } finally {
     h.close();
   }
@@ -405,15 +298,15 @@ test("from the last-good copy even a review token takes nothing away (Read stays
   const r = await W.applyRuleSwitch({ ctx: t.ctx, token: TOKEN });
   assert.equal(r.readMatcher, false, "the last-good copy has no env-read rule");
   assert.equal(W.coversRead(t.entry().group.matcher), true);
-  assert.equal(t.entry().handler.onFailure, "block");
+  assert.equal(t.entry().handler.onFailure, "continue");
 });
 
 // Review round 2 (P3-1).
-test("a raise whose orig can't be recorded leaves the file as it is (never raised with nothing to put back)", { skip: process.platform === "win32" || process.getuid?.() === 0 }, async () => {
+test("a Read whose orig can't be recorded leaves the file as it is (never added with nothing to take it out) leaves the file as it is (never raised with nothing to put back)", { skip: process.platform === "win32" || process.getuid?.() === 0 }, async () => {
   const { ledger2Path } = await import("../src/memory-install/ledger2.mjs");
   const t = await home();
   const text = t.text();
-  snapshot(t.root, { projects: p1([RULE]) });
+  snapshot(t.root, { global: [ENV_READ] });
   const dir = path.dirname(ledger2Path(t.root));
   fs.chmodSync(dir, 0o555);
   let r;
@@ -426,15 +319,15 @@ test("a raise whose orig can't be recorded leaves the file as it is (never raise
   assert.equal(t.text(), text);
   const r2 = await W.applyRuleSwitch({ ctx: t.ctx });
   assert.equal(r2.changed, true);
-  assert.equal(readLedger2(t.root).items.find((i) => i.locator?.event === "tool.before").orig?.onFailure, "continue");
+  assert.equal(readLedger2(t.root).items.find((i) => i.locator?.event === "tool.before").orig?.readAdded, true);
 });
 
-test("a tokened lowering that failed is retried by the next review (afterReview with no rules left)", { skip: process.platform === "win32" || process.getuid?.() === 0 }, async () => {
+test("a tokened lowering that failed is retried by the next review (afterReview with no .env rule left) by the next review (afterReview with no rules left)", { skip: process.platform === "win32" || process.getuid?.() === 0 }, async () => {
   const { open } = await import("../src/memory/sqlite.mjs");
   const { afterReview } = await import("../src/memory/rules-finish.mjs");
   const t = await home();
   const pristine = t.text();
-  snapshot(t.root, { projects: p1([RULE]) });
+  snapshot(t.root, { global: [ENV_READ] });
   await W.applyRuleSwitch({ ctx: t.ctx });
   snapshot(t.root, {});
   fs.chmodSync(t.file, 0o444);
@@ -457,7 +350,7 @@ test("a tokened lowering that failed is retried by the next review (afterReview 
   }
 });
 
-test("afterReview with rules in the store switches too (an entry left un-raised is raised by the next review)", async () => {
+test("afterReview with rules in the store switches too (Read taken out by hand is added back by the next review)", async () => {
   const { open } = await import("../src/memory/sqlite.mjs");
   const policy = await import("../src/memory/starter-policy.mjs");
   const { afterReview } = await import("../src/memory/rules-finish.mjs");
@@ -465,10 +358,12 @@ test("afterReview with rules in the store switches too (an entry left un-raised 
   const h = await open({ dbPath: path.join(t.root, "episodic.db") });
   try {
     await policy.setPolicy(h, testReviewToken(), true, { root: t.root });
-    editEntry(t, (at, f) => [{ path: [...at, "hooks", f.hi, "onFailure"], value: "continue" }]);
+    editEntry(t, (at, f) => [{ path: [...at, "matcher"], value: String(f.matcher).split("|").filter((x) => x !== "Read").join("|") }]);
+    assert.equal(W.coversRead(t.entry().group.matcher), false);
     const done = await afterReview(h, testReviewToken(), { root: t.root });
     assert.equal(done?.switch?.changed, true, JSON.stringify(done?.switch));
-    assert.equal(t.entry().handler.onFailure, "block");
+    assert.equal(W.coversRead(t.entry().group.matcher), true);
+    assert.equal(t.entry().handler.onFailure, "continue");
   } finally {
     h.close();
   }

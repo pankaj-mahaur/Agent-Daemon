@@ -1,6 +1,6 @@
 // L7 P5: report's rules section (D20, memory/rules-read.mjs), self-protection stops counted in
 // the rule events, doctor's rules rows (D21, memory-install/doctor-rules.mjs) and the
-// fail-closed row's rule count. Temp roots only. No output here names a lowering command (S4).
+// rules-check row's rule count. Temp roots only. No output here names a lowering command (S4).
 
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
@@ -112,7 +112,7 @@ test("a self-protection decision is counted in the rule events: its class and ou
   assert.equal(seen[0].class, "verb");
 });
 
-test("hook-doctor's rule count: global and paused rules count (the check stays fail-closed through a pause)", () => {
+test("hook-doctor's rule count: global and paused rules count", () => {
   assert.equal(ruleCount({ projects: { a: { paused: { at: ago(1), until: null }, rules: [1, 2] }, b: { paused: false, rules: [3] } }, global: { rules: [4] } }), 4);
   assert.equal(ruleCount(null), 0);
 });
@@ -141,16 +141,24 @@ test("doctor's rules rows: count and pauses, the store, the sentinel, the switch
   upsertItem(led, { host: "claude-code", kind: "hook", file: path.join(root, "settings.json"), locator: { hostEvent: "PreToolUse", event: "tool.before", script: D.launcherFile(root) }, value: { command: "node" } });
   upsertItem(led, { host: "codex", kind: "hook", file: path.join(root, ".codex", "hooks.json"), locator: { hostEvent: "SessionStart", event: "session.start", script: D.launcherFile(root) }, value: { command: "node" } });
   await writeLedger2(root, led);
-  assert.equal((await rows())["rules.switch"].ok, false, "no record while rules exist");
+  assert.equal((await rows())["rules.switch"].ok, true, "no record while rules exist: nothing to switch (fail-open, no .env rule)");
   fs.mkdirSync(path.dirname(W.switchPath(root)), { recursive: true });
   const rec = (o) => fs.writeFileSync(W.switchPath(root), JSON.stringify({ at: ago(1), active: true, readMatcher: false, pendingLower: false, ...o }));
   rec({});
-  assert.match((await rows())["rules.switch"].note, /^fail-closed/);
+  assert.match((await rows())["rules.switch"].note, /^fails open/);
   rec({ failed: true });
   assert.equal((await rows())["rules.switch"].ok, false);
-  rec({ active: false });
-  assert.equal((await rows())["rules.switch"].ok, false, "rules exist, recorded resting");
-  // No rule left, still raised: fine, and it says the next review puts it back.
+  rec({});
+  // A 3.2.0 install's raise still recorded (orig with onFailure/timeout): repair puts it back.
+  const led2 = openLedger2ForWrite(root).ledger;
+  const tb = led2.items.find((i) => i.locator?.event === "tool.before");
+  tb.orig = { onFailure: "continue", timeout: 5, matcher: "Bash", had: { onFailure: true, timeout: true, matcher: true } };
+  await writeLedger2(root, led2);
+  assert.equal((await rows())["rules.switch"].ok, false);
+  assert.match((await rows())["rules.switch"].note, /3\.2\.0.*run repair/);
+  delete tb.orig;
+  await writeLedger2(root, led2);
+  // No .env rule left, Read still in: fine, and it says the next review takes it out.
   writeGuards({ projects: {}, global: { rules: [] }, ruleCount: 0 }, { root });
   rec({ active: false, pendingLower: true });
   r = await rows();

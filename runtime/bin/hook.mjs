@@ -161,8 +161,8 @@ function rawStdin(max = 64 * 1024 * 1024, ms = 5000) {
 
 // The last resort when tool.before's own failure path fails: node:fs only. While the
 // sentinel says rules exist, a fixed decision — ask only on Claude Code in a mode known to
-// show an ask, deny otherwise; else nothing. Exit 1 when even that fails (the host's
-// onFailure decides: "block" with rules).
+// show an ask, deny otherwise; else nothing. Exit 1 when even that fails (the call then
+// runs: ad's entry has onFailure "continue", so the check fails open).
 async function toolBeforeLastResort(err) {
   try {
     const fs = await import("node:fs");
@@ -202,8 +202,14 @@ async function toolBeforeLastResort(err) {
   }
 }
 
+// ad's tool.before entry has a 5 s limit and fails open: a check still running near it is
+// about to be stopped by the host and the call to run unchecked. Logged first (unref'd: it
+// never keeps a finished hook alive), so doctor can count it.
+const CHECK_SLOW_MS = 4500;
+
 async function main() {
   if (event === "tool.before") {
+    setTimeout(() => void log(`timed out: the rules check was still running after ${CHECK_SLOW_MS / 1000} s; at its time limit the call runs unchecked`), CHECK_SLOW_MS).unref();
     try {
       return await toolBeforeMain();
     } catch (err) {
@@ -444,7 +450,7 @@ async function main() {
 // Exit 0 once stdout has drained (a pipe can lose a write cut off by exit).
 // Never another code — a decision travels as JSON, and Codex reads exit 2 as a block while
 // both hosts report other codes as a failed hook — except tool.before's last resort, which
-// sets 1 when it couldn't even print (the host's onFailure decides: "block" while rules exist).
+// sets 1 when it couldn't even print (the call then runs: the check fails open).
 const done = () => process.stdout.write("", () => process.exit(process.exitCode === 1 && event === "tool.before" ? 1 : 0));
 main().then(done, async (err) => {
   await log(`failed: ${err?.message ?? err}`);

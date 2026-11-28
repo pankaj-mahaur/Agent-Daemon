@@ -21,7 +21,7 @@
 // (guards.active), a layer that can't run that copy — no record, a changed manifest, a
 // copy gone or failing to load — prints a decision instead of letting the call through:
 // ask on Claude Code in a mode known to show one, deny otherwise. Exit 1 only when even
-// that fails (the host's onFailure decides).
+// that fails (the call then runs: ad's rules check fails open).
 
 import fs from "node:fs";
 import path from "node:path";

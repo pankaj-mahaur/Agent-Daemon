@@ -125,28 +125,29 @@ your first rule (see below).
 It is an enumerated filter, not a sandbox: a program the agent writes and then
 runs can still change files.
 
-## Fail-closed while rules exist
+## If the check fails
 
-Claude Code runs a hook whose check fails (it crashes, or times out) as if it
-weren't there, unless the hook entry says otherwise. So while any rule exists,
-paused rules included, ad sets its `tool.before` entry in your user settings to
-`onFailure: "block"` and `timeout: 10`: a check that can't run blocks the tool
-call instead of letting it through.
+ad's rules check fails open: when it crashes or runs out of time (5 seconds),
+Claude Code runs the tool call as if the check weren't there. ad writes the
+failure to its hook log, and `doctor` counts the failures of the last 24 hours
+(`Rules check mode`), so you can see that calls ran unchecked.
 
-- With the starter policy's `.env` rule on, the same entry also covers the Read
-  tool.
-- When the last rule goes, the entry gets back exactly the values it had before,
-  and nothing else of yours changes. Going back needs your review in your own
-  terminal: from the agent's shell, ad only ever raises it.
+- With the starter policy's `.env` rule on, ad's `tool.before` entry in your user
+  settings also covers the Read tool. When that rule goes, Read comes out again,
+  and nothing else of yours changes. Taking it out needs your review in your own
+  terminal: from the agent's shell, ad only ever adds it.
 - Claude Code reads hooks at session start, so a change applies from your next
   session.
-- `onFailure` needs Claude Code 2.1.295 or newer.
-- Codex runs the tool when a hook fails, so in Codex rules are advisory when the
-  check itself fails.
+- Codex runs the tool when a hook fails, too.
 - On Windows, Codex gets ad's rules check only with your first rule. Each tool
   call then waits 1–4 s for it, and it stays after your last rule.
+- Version 3.2.0 made the entry fail closed while rules existed (`onFailure:
+  "block"`, `timeout: 10`). The next setup, `repair` or `ad init` puts back the
+  values it had before (usually `"continue"` and 5 seconds), with no review
+  needed; a value you changed yourself since stays. Until then, `doctor`'s
+  `rules.switch` row says to run `repair`.
 
-Locked out? See [troubleshooting #120](../troubleshooting.md#120-every-tool-call-is-blocked).
+Locked out by a 3.2.0 entry? See [troubleshooting #120](../troubleshooting.md#120-every-tool-call-is-blocked).
 
 ## The typed code
 
@@ -169,7 +170,7 @@ answer. If you already typed the dialog code in that run, you aren't asked again
 | `rules.count` | How many rules, how many in force, and what is paused |
 | `rules.store` | The rules file against the memory store, and rules whose learning is gone |
 | `rules.sentinel` | The marker that says rules exist, so an unreadable rules file never reads as none |
-| `rules.switch` | Whether the check fails closed (and covers Read) as the rules ask |
+| `rules.switch` | Whether the check fails open and covers Read as the rules ask, and whether a 3.2.0 fail-closed entry still waits for `repair` |
 | `rules.guard` | The copy of the package the check runs, and whether its files match |
 | `rules.codex-windows` | Codex on Windows: whether it has the rules check yet |
 | `rules.codex-sandbox` | Codex's sandbox mode; with full access, rules see shell and patch calls only |
@@ -198,8 +199,11 @@ tools and nested agents with their own settings aren't checked.
   failed. Where Claude Code's settings put ad's check in a group shared with other
   handlers, the group keeps its own matcher, and doctor's "Read included" shows
   what ad asked for, not what the group kept.
-- Checked live on Claude Code 2.1.325: when the raised check crashes or times out
-  (10 seconds), the call is blocked, and auto mode still asks you when a rule asks.
+- The check fails open: a call it can't check because it crashed or timed out
+  runs unchecked, so neither your rules nor self-protection apply to that one
+  call. The hook log and `doctor` show it afterwards. (When the check runs but
+  can't read the call or your rules, it still asks, or stops the call where an
+  ask can't show.)
 - Not yet verified: the typed code on a real Windows console.
 
 See also: [the starter safety policy](security.md#starter-safety-policy-off-by-default),

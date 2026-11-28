@@ -124,11 +124,11 @@ test("setup with the plugin on: tool.before (exec form, onFailure continue) and 
   assert.match(t.text(), /tool\.before hook: you changed it, so it was left as it is/);
 });
 
-test("setup from a newer version updates ad's own entry and keeps a blocking onFailure", async () => {
+test("setup from a newer version updates ad's own entry and drops a 3.2.0 blocking onFailure (fail-open)", async () => {
   const t = home({ plugin: true });
   assert.equal(await S.setup({ ctx: t.ctx }), 0);
   // As an older version wrote it (an argument this one drops), recorded as ad's; the
-  // review service later made it blocking.
+  // 3.2.0's rule switch later made it blocking.
   const s = t.settings();
   const old = { ...s.hooks.PreToolUse[0].hooks[0], args: [...s.hooks.PreToolUse[0].hooks[0].args, "--old"] };
   s.hooks.PreToolUse[0].hooks[0] = { ...old, onFailure: "block" };
@@ -141,7 +141,7 @@ test("setup from a newer version updates ad's own entry and keeps a blocking onF
   assert.equal(await S.setup({ ctx: t.ctx }), 0, t.text());
   const h = t.settings().hooks.PreToolUse[0].hooks[0];
   assert.deepEqual(h.args, [t.launcher, "hook", "tool.before", "--host", "claude-code"], "updated to this version's entry");
-  assert.equal(h.onFailure, "block", "never lowered");
+  assert.equal(h.onFailure, "continue", "fail-open: a \"block\" isn't carried");
   assert.match(t.text(), /tool\.before hook updated/);
 });
 
@@ -481,28 +481,28 @@ test("doctor, dry runs, backups, install and the gate's command after P3b's revi
   assert.match(lines.join("\n"), /Run it yourself in a terminal: (ad memory uninstall|npx -y agent-daemon-memory@\S+ uninstall)/);
 });
 
-test("L7: setup takes over ad init's rules check without lowering it, and uninstall puts it back", async () => {
+test("L7: setup takes over ad init's rules check (fail-open, the longer timeout kept), and uninstall puts it back", async () => {
   const adTool = { matcher: "Bash|PowerShell|Write|Edit", hooks: [{ type: "command", command: "node", args: [R.HOOK_PATH, "tool.before"], timeout: 10, onFailure: "block" }] };
   const t = home({ plugin: true, settings: { hooks: { PreToolUse: [adTool] } } });
   assert.equal(await S.setup({ ctx: t.ctx }), 0, t.text());
   const pre = R.ourHandlers(t.settings().hooks).filter((o) => o.info.event === "tool.before");
   assert.equal(pre.length, 1);
   assert.ok(pre[0].info.launcher);
-  assert.equal(pre[0].handler.onFailure, "block", "a blocking check stays blocking");
+  assert.equal(pre[0].handler.onFailure, "continue", "fail-open: a \"block\" isn't carried");
   assert.equal(pre[0].handler.timeout, 10, "and keeps the longer timeout");
   assert.ok(readLedger2(t.env.AD_ROOT).items.some((i) => i.adopted?.length === 1), "the ledger remembers what it took over");
   assert.equal(await uninstall({ ctx: t.ctx }), 0, t.text());
   const back = R.ourHandlers(t.settings().hooks).filter((o) => o.info.event === "tool.before");
   assert.deepEqual(back.map((o) => Boolean(o.info.launcher)), [false], "ad's own rules check is back");
   assert.match(t.text(), /ad's own rules check is back/);
-  // The launcher's entry already in place, ad init's blocking one added later: raised, not lowered.
+  // The launcher's entry already in place, ad init's blocking one added later: the longer timeout, never "block".
   const t2 = home({ plugin: true });
   assert.equal(await S.setup({ ctx: t2.ctx }), 0, t2.text());
   const s2 = t2.settings();
   fs.writeFileSync(t2.file, JSON.stringify({ ...s2, hooks: { ...s2.hooks, PreToolUse: [...s2.hooks.PreToolUse, adTool] } }, null, 2));
   assert.equal(await S.setup({ ctx: t2.ctx }), 0, t2.text());
   const pre2 = R.ourHandlers(t2.settings().hooks).filter((o) => o.info.event === "tool.before");
-  assert.deepEqual(pre2.map((o) => [Boolean(o.info.launcher), o.handler.onFailure, o.handler.timeout]), [[true, "block", 10]]);
+  assert.deepEqual(pre2.map((o) => [Boolean(o.info.launcher), o.handler.onFailure, o.handler.timeout]), [[true, "continue", 10]]);
 });
 
 test("L7: uninstall says so when ad init's hooks are left with no rules check", async () => {
@@ -535,11 +535,11 @@ test("L7: a launcher entry ad has no record of leaves ad's own check beside it; 
   assert.equal(await S.setup({ ctx: t.ctx }), 0, t.text());
   const kinds = R.ourHandlers(t.settings().hooks).filter((o) => o.info.event === "tool.before").map((o) => Boolean(o.info.launcher)).sort();
   assert.deepEqual(kinds, [false, true], "ad's own check isn't taken over by an entry ad didn't write");
-  // ad init with both live: ad's own stays (nothing lowered).
+  // ad init with both live: ad's own stays, without 3.2.0's "block" (fail-open).
   const plan = R.planClaudeHooks(t.settings().hooks, { steps: ["rules-check"] });
   const own = R.ourHandlers(plan.hooks).filter((o) => !o.info.launcher && o.info.event === "tool.before");
   assert.equal(own.length, 1, "ad init keeps ad's own check beside the launcher's");
-  assert.equal(own[0].handler.onFailure, "block", "as it was");
+  assert.notEqual(own[0].handler.onFailure, "block", "never carried");
   // Adopted, then the launcher's entry deleted by hand: uninstall still puts ad's back.
   const t2 = home({ plugin: true, settings: { hooks: { PreToolUse: [adTool] } } });
   assert.equal(await S.setup({ ctx: t2.ctx }), 0, t2.text());

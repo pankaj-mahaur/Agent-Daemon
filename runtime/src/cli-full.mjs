@@ -671,6 +671,23 @@ async function cmdInit({ cwd = process.cwd(), dryRun = false, verbose = false, y
     }
   }
 
+  // Fail-open (28 Nov 2026): a 3.2.0 memory install may hold its rules check raised to
+  // onFailure "block" (the values before it in the ledger's orig): the rule switch puts
+  // them back, with no token, and never raises. Nothing to do without such an item.
+  try {
+    const { adRoot } = await import("./ad-root.mjs");
+    const { readLedger2 } = await import("./memory-install/ledger2.mjs");
+    const root = adRoot();
+    if (readLedger2(root).items.some((i) => i.host === "claude-code" && i.locator?.event === "tool.before" && i.orig?.had && ("onFailure" in i.orig.had || "timeout" in i.orig.had))) {
+      const { applyRuleSwitch } = await import("./memory-install/rule-switch.mjs");
+      const s = await applyRuleSwitch({ ctx: { root, lockWaitMs: 2000 } });
+      if (s.restored) console.log("  ✓ ad's rules check fails open again: the onFailure and timeout it had before 3.2.0 raised them are back");
+      if (s.why) console.log(`  ⚠ ${s.why}`);
+    }
+  } catch (err) {
+    console.log(`  ⚠ ad's rules check couldn't be put back to fail-open (${err?.message ?? err}); run: ad memory repair`);
+  }
+
   // -- Deeper ~/.claude/ integration (WS-3) ---------------------------
   // Three pieces, all idempotent and additive:
   //   1. ~/.claude/commands/  — copy our shipped slash commands (e.g. /evolve)

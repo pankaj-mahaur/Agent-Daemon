@@ -217,8 +217,9 @@ While you have [rules](rules.md), removing or lowering the rules check (the
 the [typed code](rules.md#the-typed-code). Without them, that entry and the marker
 stay, the host stays on, and uninstall says so and prints the exact manual step
 for each; everything else is removed. With them, uninstall puts back exactly what
-ad changed: an entry ad made fail closed gets back the `onFailure` and `timeout`
-it had before, and an entry you had before ad stays byte for byte.
+ad changed: an entry ad changed (3.2.0's fail-closed `onFailure` and `timeout`,
+or Read added for the `.env` rule) gets back the values it had before, and an
+entry you had before ad stays byte for byte.
 
 It ends with a summary in three lists: **Removed** (each entry ad took out),
 **Kept** (each entry left in place, and why: you edited it, or you had it

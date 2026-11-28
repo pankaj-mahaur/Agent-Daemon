@@ -1,7 +1,7 @@
 // The starter safety policy (MCP launch plan L7b; D18, D41): off by default; turned on or
 // off only through the review service (D3: the user's own terminal). On, it is four rules in
 // L7's store — source 'policy', every project, ask — one per family (rules/policy.mjs), so
-// guards.json, the fail-closed switch, allow-once and pause treat them as rules. Nothing in
+// guards.json, the rule switch, allow-once and pause treat them as rules. Nothing in
 // a repository can turn it off: it lives only in the user's store (D18: the user level
 // wins; a project's own rules can only add to it).
 
