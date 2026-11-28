@@ -84,6 +84,10 @@ jobs:
           PRODUCT_REPO: ${{ vars.PRODUCT_REPO }}
         run: node runtime/scripts/release-memory-build.mjs --out "$RUNNER_TEMP/out"
 
+      # F1r (FINAL-PLAN A9): nothing of the flows layer in a beta, RC or launch release.
+      - name: Nothing of flows in a launch-line release (F1r)
+        run: node runtime/scripts/release-flows-check.mjs --out "$RUNNER_TEMP/out"
+
       - name: Upload the artifacts
         uses: actions/upload-artifact@v4
         with:
