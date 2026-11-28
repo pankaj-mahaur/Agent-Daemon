@@ -2,15 +2,33 @@
 // API the memory store uses, so the memory package needs no native build.
 // Every case runs on each driver that loads here.
 
-import { test } from "node:test";
+import { after, test } from "node:test";
+import { existsSync as existsTemp, rmSync as rmTemp } from "node:fs";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { availableDrivers, hasFts5, openDatabase, wrapNodeSqlite } from "../src/memory/driver.mjs";
 
+// Every temp folder this file makes goes when its tests are done (FINAL-PLAN W7).
+const madeTemp = [];
+const track = (dir) => (madeTemp.push(dir), dir);
+// A hook's detached background work (a store upgrade) may still write for a moment: retry until gone.
+after(async () => {
+  for (const dir of madeTemp) {
+    for (let i = 0; i < 50 && existsTemp(dir); i++) {
+      try {
+        rmTemp(dir, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
+      } catch {
+        // still being written: try again
+      }
+      if (existsTemp(dir)) await new Promise((r) => setTimeout(r, 200));
+    }
+  }
+});
+
 const drivers = await availableDrivers();
-const tmp = () => path.join(fs.mkdtempSync(path.join(os.tmpdir(), "ad-driver-")), "t.db");
+const tmp = () => path.join(track(fs.mkdtempSync(path.join(os.tmpdir(), "ad-driver-"))), "t.db");
 const env = (d) => ({ AD_SQLITE_DRIVER: d });
 
 test("node:sqlite is available on this Node (the memory package's driver)", () => {

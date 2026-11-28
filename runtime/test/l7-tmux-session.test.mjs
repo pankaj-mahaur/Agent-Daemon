@@ -2,7 +2,8 @@
 // into a session this agent created in this session (recorded per real socket path) isn't
 // asked about; the socket is resolved the way tmux resolves it, never through $TMPDIR; a
 // running server is asked about the name only by a root-owned tmux at an absolute path.
-import { test } from "node:test";
+import { after, test } from "node:test";
+import { existsSync as existsTemp, rmSync as rmTemp } from "node:fs";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
@@ -10,8 +11,25 @@ import path from "node:path";
 import * as TS from "../src/hooks/tmux-sessions.mjs";
 import * as SP from "../src/hooks/self-protect.mjs";
 
+// Every temp folder this file makes goes when its tests are done (FINAL-PLAN W7).
+const madeTemp = [];
+const track = (dir) => (madeTemp.push(dir), dir);
+// A hook's detached background work (a store upgrade) may still write for a moment: retry until gone.
+after(async () => {
+  for (const dir of madeTemp) {
+    for (let i = 0; i < 50 && existsTemp(dir); i++) {
+      try {
+        rmTemp(dir, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
+      } catch {
+        // still being written: try again
+      }
+      if (existsTemp(dir)) await new Promise((r) => setTimeout(r, 200));
+    }
+  }
+});
+
 const UID = 1000;
-const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), "ad-tmux-"));
+const tmp = () => track(fs.mkdtempSync(path.join(os.tmpdir(), "ad-tmux-")));
 // A realpath stand-in over a fixed set of existing paths (links mapped to their targets).
 const fakeReal = (exists, links = {}) => (p) => {
   const q = links[p] ?? p;

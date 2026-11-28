@@ -6,8 +6,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdtempSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { tmpdir, userInfo } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { acquireLock, liveLocks } from "../src/lock.mjs";
@@ -194,7 +194,8 @@ test("liveLocks counts a live holder with a stale heartbeat and skips a reused o
 
 test("under node --test with the real home, defaultLockDir() is a temp folder; with a faked home it is under that home", () => {
   const code = `import { defaultLockDir } from ${JSON.stringify(LOCK_URL)}; console.log(defaultLockDir());`;
-  const real = spawnSync(process.execPath, ["--input-type=module", "-e", code], { encoding: "utf8", env: { ...process.env, NODE_TEST_CONTEXT: "child-v8" } });
+  const realHome = userInfo().homedir; // only so the code takes its per-process branch, also under a faked HOME
+  const real = spawnSync(process.execPath, ["--input-type=module", "-e", code], { encoding: "utf8", env: { ...process.env, NODE_TEST_CONTEXT: "child-v8", HOME: realHome, USERPROFILE: realHome } });
   assert.match(real.stdout.trim(), /ad-test-locks-\d+$/, real.stderr);
   const fake = mkdtempSync(join(tmpdir(), "ad-fakehome-"));
   try {
@@ -221,5 +222,30 @@ test("assertFakeHome fails with the real home and passes with a faked one", asyn
     rmSync(fake, { recursive: true, force: true });
   } finally {
     for (const [k, v] of Object.entries(saved)) { if (v === undefined) delete process.env[k]; else process.env[k] = v; }
+  }
+});
+
+// W7: these per-process folders were left in the temp folder, one per test process.
+test("under node --test with the real home, the per-process lock and launch folders are gone when the process exits", () => {
+  const HOME_URL = pathToFileURL(fileURLToPath(new URL("../src/engine/codex/home.mjs", import.meta.url))).href;
+  const code = [
+    `import { mkdirSync, writeFileSync } from "node:fs"; import { join } from "node:path";`,
+    `import { defaultLockDir } from ${JSON.stringify(LOCK_URL)}; import { defaultLaunchRoot } from ${JSON.stringify(HOME_URL)};`,
+    `const locks = defaultLockDir(); mkdirSync(locks, { recursive: true }); writeFileSync(join(locks, "x.lock"), "1");`,
+    `const launch = join(defaultLaunchRoot(), "launch"); mkdirSync(launch, { recursive: true });`,
+    `console.log(JSON.stringify([locks, launch]));`,
+  ].join("\n");
+  const tmp = mkdtempSync(join(tmpdir(), "ad-scratchexit-"));
+  try {
+    // HOME is the real one only so the code takes its per-process branch; it writes under tmp alone.
+    const home = userInfo().homedir;
+    const r = spawnSync(process.execPath, ["--input-type=module", "-e", code], { encoding: "utf8", env: { ...process.env, NODE_TEST_CONTEXT: "child-v8", HOME: home, USERPROFILE: home, TMPDIR: tmp, TMP: tmp, TEMP: tmp } });
+    assert.equal(r.status, 0, r.stderr);
+    const [locks, launch] = JSON.parse(r.stdout);
+    assert.match(locks, /ad-test-locks-\d+$/);
+    assert.match(launch, /ad-test-launch-\d+[\\/]launch$/);
+    assert.deepEqual(readdirSync(tmp), [], "nothing left in the temp folder");
+  } finally {
+    rmSync(tmp, { recursive: true, force: true });
   }
 });

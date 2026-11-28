@@ -4,7 +4,8 @@
 // the dispatcher events that took over the older `ad hook …` entries.
 // Temp homes and AD_ROOT only; no host runs.
 
-import { test } from "node:test";
+import { after, test } from "node:test";
+import { existsSync as existsTemp, rmSync as rmTemp } from "node:fs";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
@@ -14,8 +15,32 @@ import { fileURLToPath } from "node:url";
 import { EVENTS, HOOK_PATH, ROUTES, claudeGroup, classifyHandler, duplicateSteps, entryAlive, installedSteps, planClaudeHooks, routesFor } from "../src/hooks/routes.mjs";
 import { resolveProfile } from "../src/profiles.mjs";
 
+// Every temp folder this file makes goes when its tests are done (FINAL-PLAN W7).
+const madeTemp = [];
+const track = (dir) => (madeTemp.push(dir), dir);
+// The hooks here start detached jobs (a store upgrade, a digest) that may write under
+// a folder after its test ends, and recreate it: remove until it stays gone for 2 s.
+after(async () => {
+  const end = Date.now() + 20_000;
+  let goneSince = 0;
+  while (Date.now() < end) {
+    const left = madeTemp.filter((dir) => existsTemp(dir));
+    for (const dir of left) {
+      try {
+        rmTemp(dir, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
+      } catch {
+        // still being written: try again
+      }
+    }
+    if (left.length) goneSince = 0;
+    else if (!goneSince) goneSince = Date.now();
+    else if (Date.now() - goneSince >= 2000) return;
+    await new Promise((r) => setTimeout(r, 200));
+  }
+});
+
 const CLI = fileURLToPath(new URL("../src/cli.mjs", import.meta.url));
-const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), "ad-routes-"));
+const tmp = () => track(fs.mkdtempSync(path.join(os.tmpdir(), "ad-routes-")));
 const stepsOf = async (profile) => (await resolveProfile(profile)).hooks.map((h) => h.id);
 const key = (r) => `${r.hostEvent}:${r.event}`;
 

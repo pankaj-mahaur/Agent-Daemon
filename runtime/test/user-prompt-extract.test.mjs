@@ -3,7 +3,8 @@
 // Code hook payload to stdin, and asserts the journal lands the learning.
 
 import { LEGACY } from "../src/engine/attribution.mjs";
-import { test } from "node:test";
+import { after, test } from "node:test";
+import { existsSync as existsTemp, rmSync as rmTemp } from "node:fs";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import fs from "node:fs/promises";
@@ -12,13 +13,30 @@ import os from "node:os";
 import { fileURLToPath } from "node:url";
 import { markOwnFolder } from "../src/memory/projects.mjs";
 
+// Every temp folder this file makes goes when its tests are done (FINAL-PLAN W7).
+const madeTemp = [];
+const track = (dir) => (madeTemp.push(dir), dir);
+// A hook's detached background work (a store upgrade) may still write for a moment: retry until gone.
+after(async () => {
+  for (const dir of madeTemp) {
+    for (let i = 0; i < 50 && existsTemp(dir); i++) {
+      try {
+        rmTemp(dir, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
+      } catch {
+        // still being written: try again
+      }
+      if (existsTemp(dir)) await new Promise((r) => setTimeout(r, 200));
+    }
+  }
+});
+
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const CLI = path.resolve(__dirname, "..", "src", "cli.mjs");
 
 // The hook opens the memory store (heartbeats): a temp home and ad root for
 // every spawned hook, never the real ones.
-const FAKE_HOME = await fs.mkdtemp(path.join(os.tmpdir(), "ad-uph-home-"));
+const FAKE_HOME = track(await fs.mkdtemp(path.join(os.tmpdir(), "ad-uph-home-")));
 process.env.HOME = FAKE_HOME;
 process.env.USERPROFILE = FAKE_HOME;
 process.env.AD_ROOT = path.join(FAKE_HOME, ".agent-daemon");
@@ -26,7 +44,7 @@ delete process.env.AD_MEMORY_DB;
 
 // A project the user set up (its own .agent-daemon): capture files go there.
 async function makeTmp() {
-  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "ad-uph-"));
+  const dir = track(await fs.mkdtemp(path.join(os.tmpdir(), "ad-uph-")));
   await fs.mkdir(path.join(dir, ".agent-daemon"));
   markOwnFolder(dir); // ad init
   return dir;
