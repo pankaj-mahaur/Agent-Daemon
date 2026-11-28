@@ -4,9 +4,11 @@
 # Runs only when the owner dispatches it. `dry_run` (the default) builds, checks
 # and uploads every artifact with SHA256SUMS, and publishes nothing. The build is
 # one script (runtime/scripts/release-memory-build.mjs), so a local run of it is a
-# dry run of this job. A real run needs the `release-memory` environment's approval,
-# refuses while the product still has its old name unless `legacy_name` is set
-# (owner checkpoint C-L3-NAME), and then:
+# dry run of this job. Every run checks the release name (agent-daemon-memory is
+# final, owner 28 Nov 2026: no flag needed) and that nothing of flows ships (F1r).
+# A real run's publish job runs in the `release-memory` environment, which npm's
+# trusted publisher is bound to; it has no required reviewer, so the owner's
+# dispatch is the approval. Then:
 #   - npm publish --provenance --tag <dist_tag> through npm's trusted publisher
 #     (OIDC: this repo, release-memory.yml, environment release-memory; no token is stored)
 #   - the product repository's tree (marketplace + README) → vars.PRODUCT_REPO (secret PRODUCT_DEPLOY_KEY)
@@ -33,10 +35,6 @@ on:
           - beta
           - latest
         default: beta
-      legacy_name:
-        description: "Allow a real release under the old name agent-daemon-memory (C-L3-NAME)"
-        type: boolean
-        default: false
 
 permissions:
   contents: read
@@ -58,10 +56,7 @@ jobs:
           cache: npm
           cache-dependency-path: runtime/package-lock.json
 
-      - name: The release name (C-L3-NAME)
-        env:
-          DRY_RUN: ${{ inputs.dry_run }}
-          LEGACY_NAME: ${{ inputs.legacy_name }}
+      - name: The release name (final since 28 Nov 2026)
         run: node runtime/scripts/release-name-gate.mjs
 
       - name: Install runtime deps
@@ -76,7 +71,7 @@ jobs:
         working-directory: runtime
         env:
           AD_SQLITE_DRIVER: node:sqlite
-        run: node --test --test-force-exit test/host-packages.test.mjs test/memory-package.test.mjs test/listings.test.mjs test/tools-list.test.mjs test/release-memory-workflow.test.mjs
+        run: node --test --test-force-exit test/host-packages.test.mjs test/memory-package.test.mjs test/listings.test.mjs test/tools-list.test.mjs test/release-memory-workflow.test.mjs test/release-flows-check.test.mjs
 
       - name: Build every artifact
         id: build
