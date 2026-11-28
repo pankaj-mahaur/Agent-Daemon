@@ -1,0 +1,41 @@
+flows-context: 1
+host: claude-code
+git: unborn
+head: unborn
+branch: main
+linked-worktree: no
+state: ok
+tree: clean
+untracked: 2 bytes=25 large=0
+worktrees-ignored: yes
+checkout: files=0 bytes=0
+git-version: <v> min=ok
+memory: none
+rules-snapshot: none
+allow-rules: none
+deny-covers-node: no
+subagent-model-env: unset
+subagent-model-force: unset
+profile: default saved=none
+caps: wave=3 saved=none
+prove: typed
+checks: count=0
+bindings: count=0
+repo-skills: count=0 unsafe=0
+versions: unknown
+tier default haiku: scout=-/low planner=-/high implementer=-/medium tester=-/low reviewer=-/high validator=-/high evaluator=-/low integrator=-/medium
+tier default sonnet: scout=haiku/low planner=-/high implementer=-/medium tester=haiku/low reviewer=-/high validator=-/high evaluator=haiku/low integrator=-/medium
+tier default opus: scout=haiku/low planner=-/high implementer=-/medium tester=haiku/low reviewer=-/high validator=-/high evaluator=haiku/low integrator=-/medium
+tier default fable: scout=haiku/low planner=-/high implementer=-/medium tester=haiku/low reviewer=-/high validator=-/high evaluator=haiku/low integrator=-/medium
+tier default opusplan: scout=haiku/low planner=opus/high implementer=-/medium tester=haiku/low reviewer=-/high validator=-/high evaluator=haiku/low integrator=-/medium
+tier default unknown: scout=haiku/low planner=-/high implementer=-/medium tester=haiku/low reviewer=-/high validator=-/high evaluator=haiku/low integrator=-/medium
+tier quality haiku: scout=-/medium planner=opus/xhigh implementer=opus/high tester=-/low reviewer=opus/high validator=opus/high evaluator=-/medium integrator=opus/high
+tier quality sonnet: scout=-/medium planner=opus/xhigh implementer=opus/high tester=haiku/low reviewer=opus/high validator=opus/high evaluator=-/medium integrator=opus/high
+tier quality opus: scout=-/medium planner=-/xhigh implementer=-/high tester=haiku/low reviewer=-/high validator=-/high evaluator=-/medium integrator=-/high
+tier quality fable: scout=-/medium planner=-/xhigh implementer=-/high tester=haiku/low reviewer=-/high validator=-/high evaluator=-/medium integrator=-/high
+tier quality opusplan: scout=-/medium planner=opus/xhigh implementer=opus/high tester=haiku/low reviewer=opus/high validator=opus/high evaluator=-/medium integrator=opus/high
+tier quality unknown: scout=-/medium planner=-/xhigh implementer=-/high tester=haiku/low reviewer=-/high validator=-/high evaluator=-/medium integrator=-/high
+cost build: agents<=12 wave=3 rounds<=2
+cost iterate: agents<=26 wave=3 rounds<=5 per-round<=5
+cost critique: agents<=9 wave=3 rounds<=1
+cost parallel: agents<=18 wave=3 rounds<=2 parts<=6

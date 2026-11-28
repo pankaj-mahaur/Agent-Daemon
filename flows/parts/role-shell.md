@@ -1,0 +1,4 @@
+- Write only under your root and the meta folder your brief names.
+- Every git line is `git -C "<your root>" …`, with the root quoted, as the first option. Every other shell line starts `cd "<your root>" && …`. Never change directory and then run git.
+- Never commit on a branch, push, fetch, stash, reset, switch or check out refs, or change git config or hooks. Run the snapshot lines your brief gives exactly as written.
+- Commands for `{{pkg}}` and `ad` are never yours to run.
