@@ -78,9 +78,9 @@ export function lintCopy(text) {
   if (/\d\s*%|\bper\s*cent\b|\bpercent\b|\b\d+(\.\d+)?\s*x\b/i.test(text)) problems.push("a percentage or multiplier before the benchmark is published");
   if (/#\s*1\b|\bstate[- ]of[- ]the[- ]art\b|\bbest\b(?![- ]effort)|\bfastest\b|\bleading\b|\bunmatched\b/i.test(text)) problems.push("a ranking claim");
   if (/\breviewed (lessons|notes|memory)\b/i.test(text)) problems.push('"reviewed …" without saying which notes wait for review');
-  // Only hook capture applies at once: on hosts without hooks the agent records the
-  // user's corrections, and they wait for review like its own notes.
-  if (text.split(/(?<=[.!?])\s+/).some((s) => /corrections? (apply|applies|(are |get |is )?applied|takes? effect|works?)\s+(right away|at once|immediately)/i.test(s) && !/\bhooks?\b/i.test(s))) problems.push("corrections apply right away only where ad's hooks capture them: say so in the same sentence");
+  // Since 3.2 every captured correction waits for review, hooks or not
+  // (docs/memory/review.md: no host can prove a prompt was typed by the user).
+  if (/corrections? (apply|applies|(are |get |is )?applied|takes? effect|works?)\s+(right away|at once|immediately)/i.test(text)) problems.push("corrections don't apply right away: every captured correction waits for review");
   if (/never reads? another project/i.test(text))problems.push('use the precise sentence: "Notes from one project are never served in another unless you accept them as cross-project."');
   return problems;
 }

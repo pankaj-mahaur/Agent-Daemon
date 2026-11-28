@@ -76,7 +76,7 @@ test("copy from evidence: only tested-live hosts are named; the matrix decides, 
   const matrix = path.join(TMP, "matrix.md");
   fs.writeFileSync(matrix, "# x\n\n## Hosts\n\n| Host | Route | Status | Evidence |\n|---|---|---|---|\n| Claude Code | plugin | tested live | record |\n| Cursor | installer | built | tests |\n| VS Code (Copilot) | installer | tested live | record |\n| Claude Code | installer | tested live | record |\n\n## Other\n\n| Host | x |\n|---|---|\n| Windsurf | tested live |\n");
   const files = copy.renderAll({ matrix });
-  assert.match(files["long.md"], /in Claude Code and VS Code \(Copilot\)\./);
+  assert.match(files["long.md"], /Tested live in Claude Code and VS Code \(Copilot\);/);
   assert.doesNotMatch(files["long.md"], /Cursor|Windsurf/);
   // Nothing tested live: copy that names hosts isn't rendered at all.
   fs.writeFileSync(matrix, "## Hosts\n\n| Host | Route | Status | Evidence |\n|---|---|---|---|\n| Cursor | installer | built | tests |\n");
@@ -126,12 +126,13 @@ test("the claims rule: templates name no host by hand and make no unproven claim
     ["The leading memory server.", /ranking/],
     ["Unmatched recall.", /ranking/],
     ["The best memory for agents.", /ranking/],
-    ["Your own corrections apply right away.", /only where ad's hooks/],
-    ["Corrections are applied immediately.", /only where ad's hooks/],
+    ["Your own corrections apply right away.", /waits for review/],
+    ["Corrections are applied immediately.", /waits for review/],
+    ["Where ad's hooks capture what you say, your corrections apply right away.", /waits for review/],
   ];
   for (const [text, re] of bad) assert.match(copy.lintCopy(text).join("\n"), re, text);
   // Words that only look like claims pass.
-  for (const ok of ["Search is best-effort when the store is busy.", "Where ad's hooks capture what you say, your corrections apply right away.","Recorded notes wait for your review.", "Runs on Node 22.16 or newer."]) assert.deepEqual(copy.lintCopy(ok), [], ok);
+  for (const ok of ["Search is best-effort when the store is busy.", "Recorded notes wait for your review.", "Runs on Node 22.16 or newer."]) assert.deepEqual(copy.lintCopy(ok), [], ok);
 });
 
 test("docs/memory: every page exists with its title, linked from the root README; no percentage outside metrics", () => {
