@@ -187,6 +187,9 @@ pause.
 
 ## Limits
 
+How often the matcher matches a look-alike call, and misses a real repeat, on a
+frozen test set, and how to run that check yourself: [rules evidence](rules-evidence.md).
+
 File rules see edits made with the agent's file tools, not shell redirects; MCP
 tools and nested agents with their own settings aren't checked.
 

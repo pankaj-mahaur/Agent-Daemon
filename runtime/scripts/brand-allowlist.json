@@ -936,6 +936,12 @@
       "reason": "the capture and review guide names the typed command forms on the user's own Codex CLI ($agent-daemon-memory-remember, -forget), not ad's engine"
     },
     {
+      "path": "docs/memory/rules-evidence.md",
+      "rules": ["A"],
+      "match": "Codex's `shell`| in Codex",
+      "reason": "the rules evidence page names the second host whose tool calls (shell, apply_patch) and hook trust the guards test set covers, not ad's engine"
+    },
+    {
       "path": "runtime/src/memory/recall-coexist.mjs",
       "rules": ["A"],
       "reason": "doctor's coexistence check (L6) reads whether claude-mem is enabled in the user's own Codex config ($CODEX_HOME/config.toml) and names that host; not ad's engine"

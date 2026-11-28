@@ -423,7 +423,7 @@ Command and file repeats are asked about or stopped where the host can; other co
 
 At `ad review`, an accepted correction that names a command or a file ("use pnpm, not npm", "don't touch src/gen/") can become a rule. The check before each tool call then asks you before the agent repeats it, or stops the call: Claude Code asks (and stops in bypass or don't-ask mode); a host that can't ask stops it with the reason. `ad rules list` shows them; `rules allow-once` lets one stopped call through and `rules pause` pauses them, in your own terminal with a typed code. Whatever your rules, ad also stops the agent from changing ad itself. A check that crashes or times out lets the call run (it fails open), so that call goes unchecked; the hook log and `ad doctor` show it.
 
-File rules see edits made with the agent's file tools, not shell redirects; MCP tools and nested agents with their own settings aren't checked. Details: [rules](docs/memory/rules.md).
+File rules see edits made with the agent's file tools, not shell redirects; MCP tools and nested agents with their own settings aren't checked. Details: [rules](docs/memory/rules.md); how often they match a look-alike call, with the test to reproduce it: [rules evidence](docs/memory/rules-evidence.md).
 
 ## Memory evolution (Hermes-style)
 
