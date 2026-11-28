@@ -179,15 +179,22 @@ const ANCHORED = [
   /^recall(?:\/|$)/,
   /^node_modules(?:\/|$)/,
   /^projects\/.*\/learning-journal[^/]*\.jsonl$/,
+  // F1s (plugin-skills-workflows 03 §9): flows' config, run state and F3 index.
+  /^flows(?:\/|$)/,
 ];
 // ad-only names right under any `.agent-daemon` folder (a link or an unknown home still matches).
-const AD_ONLY = /^(?:guards[^/]*\.json|guards\.active|guards-consumed(?:\/.*)?|episodic\.db[^/]*|install-ledger\.json|rule-events\.jsonl|memory\/(?:launch|dist)(?:\/.*)?|memory\/ledger[^/]*\.json|hooks(?:\/.*)?)$/;
+const AD_ONLY = /^(?:guards[^/]*\.json|guards\.active|guards-consumed(?:\/.*)?|episodic\.db[^/]*|install-ledger\.json|rule-events\.jsonl|memory\/(?:launch|dist)(?:\/.*)?|memory\/ledger[^/]*\.json|hooks(?:\/.*)?|flows(?:\/.*)?)$/;
 // In any folder: a project's marker, journal and buffer.
 const ANY_FOLDER = /^(?:project\.json|learning-journal[^/]*\.jsonl|buffer[^/]*(?:\/.*)?)$/;
+// F1s: the flows plugin and its two marketplaces (the preview's own, then the launch one).
+// Both names carry the brand, so AD_PLUGIN below covers their cache, clone and data folders;
+// a marketplace name without it would need its own entry (flows-safety.test.mjs pins this).
+export const FLOWS_PLUGIN = "flow";
+export const FLOWS_MARKETPLACES = Object.freeze([`${PRODUCT.marketplace}-preview`, PRODUCT.marketplace]);
 const AD_PLUGIN = new RegExp(`(?:agent-daemon|teachonce|${String(PRODUCT.package ?? "agent-daemon").replace(/[^\w-]/g, "")})`, "i");
 
 // Names a glob is tested against, by the folder it sits in.
-const ROOT_SAMPLES = ["episodic.db", "episodic.db-wal", "guards.json", "guards.active", "guards-consumed/x", "hooks/x", "memory/x", "projects.json", "install-ledger.json", "locks/x", "policy.json", "buffer/x", "engine/config.toml", "engine/hooks.json", "recall/x", "node_modules/x", "projects/p/learning-journal.jsonl", "rule-events.jsonl", "project.json", "learning-journal.jsonl"];
+const ROOT_SAMPLES = ["episodic.db", "episodic.db-wal", "guards.json", "guards.active", "guards-consumed/x", "hooks/x", "memory/x", "projects.json", "install-ledger.json", "locks/x", "policy.json", "buffer/x", "engine/config.toml", "engine/hooks.json", "recall/x", "node_modules/x", "projects/p/learning-journal.jsonl", "rule-events.jsonl", "project.json", "learning-journal.jsonl", "flows/config.json", "flows/runs/x"];
 // (A wildcard that starts a part never matches a leading dot, as the shell's globs don't.)
 const globRe = (pat, s) => new RegExp(`^${pat.split("/").map((seg) => (/^[*?[]/.test(seg) ? "(?!\\.)" : "") + seg.replace(/[.+^${}()|\\]/g, "\\$&").replace(/\[:\w+:\]/g, "\\w").replace(/\*/g, "[^/]*").replace(/\?/g, "[^/]").replace(/\[!/g, "[^")).join("/")}(?:/.*)?$`, s.windows || s.os === "macos" ? "i" : "");
 
@@ -278,6 +285,7 @@ function perGroup(word) {
 const DENY = (why) => ({ decision: "deny", class: "c", why });
 const ASK = (why) => ({ decision: "ask", class: "c", why });
 const STATE = "a write to ad's own state";
+const FLOWS_REFS = "a change to flows' undo points outside its own templates";
 
 /** The rule for a write to one spelled path (text only: names under `.agent-daemon` folders). */
 function byText(text, s) {
@@ -319,10 +327,38 @@ function ruleFor(p, s) {
     const r = c.join("/");
     if (/^session-env(?:\/|$)/.test(r) || /^plugins\/(?:installed_plugins|known_marketplaces)\.json$/.test(r)) return DENY(STATE);
     if (/^plugins\/(?:cache|marketplaces)\//.test(r) && AD_PLUGIN.test(c.slice(2, 4).join("/"))) return DENY(STATE);
+    // F1s: a plugin's data folder (<plugin>-<marketplace>), where the flows guard's launcher lives.
+    if (/^plugins\/data\//.test(r) && AD_PLUGIN.test(c[2] ?? "")) return DENY(STATE);
   }
+  // F1s: flows' undo points (refs/flows/*, and their logs) change only through its templates.
+  const gi = n.lastIndexOf(".git");
+  if (gi >= 0 && (n.slice(gi + 1, gi + 3).join("/") === "refs/flows" || n.slice(gi + 1, gi + 4).join("/") === "logs/refs/flows")) return DENY(FLOWS_REFS);
   if (s.envFile && below(p, s.envFile, s)?.length === 0) return DENY(STATE);
   if (s.installDir && below(p, s.installDir, s)) return DENY(STATE);
   return null;
+}
+
+// git's global options that take a value (the subcommand comes after them).
+const GIT_VALUE_OPTS = new Set(["-C", "-c", "--git-dir", "--work-tree", "--namespace", "--exec-path", "--super-prefix", "--config-env", "--list-cmds"]);
+// Subcommands that can write a ref they name (a commit message or a grep naming refs/flows is text).
+const GIT_REF_WRITES = new Set(["update-ref", "symbolic-ref", "reflog", "fetch", "pull", "push", "branch", "tag", "replace", "notes", "worktree", "checkout", "switch", "reset", "filter-branch", "filter-repo", "bundle"]);
+const FLOWS_REF = /(?:^|[^\w-])refs\/flows(?![\w-])/;
+const FLOWS_TEMPLATE_REF = /^refs\/flows\/[\w.-]+\/[\w.-]+$/;
+const OID = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
+
+/** A git line (its arguments) that would change refs/flows/* other than by the create template. → a rule or null. */
+export function flowsRefsRule(args, line = "") {
+  let i = 0;
+  while (i < args.length && /^-/.test(args[i])) i += GIT_VALUE_OPTS.has(args[i]) ? 2 : 1;
+  const sub = String(args[i] ?? "").toLowerCase();
+  const rest = args.slice(i + 1).map(String);
+  if (!GIT_REF_WRITES.has(sub)) return null;
+  // update-ref --stdin takes its refs from input: judged by the line's text.
+  if (sub === "update-ref" && rest.includes("--stdin")) return FLOWS_REF.test(line) ? DENY(FLOWS_REFS) : null;
+  if (!rest.some((a) => FLOWS_REF.test(a))) return null;
+  // The one write: `update-ref --create-reflog refs/flows/<run>/<name> <sha> ""` (create only).
+  if (sub === "update-ref" && rest.length === 4 && rest[0] === "--create-reflog" && FLOWS_TEMPLATE_REF.test(rest[1]) && OID.test(rest[2]) && rest[3] === "") return null;
+  return DENY(FLOWS_REFS);
 }
 
 /** A cd target with a glob or braces: ad's root when it can be one of them, else null. */
@@ -524,6 +560,11 @@ export function judgeState(f, s, cwd, cwdKnown, { inlineCode = () => null } = {}
   // g: commands that make something run later.
   const startup = (why) => worst(HOST(s.badLine ? "deny" : "ask", "g", why));
   if (prog === "crontab" && !args.includes("-l")) startup("a change to the crontab");
+  // F1s: refs/flows/* changes only through flows' create template (03 §2.1); reads pass.
+  if (prog === "git") {
+    const r = flowsRefsRule(args, s.line ?? "");
+    if (r) worst(r);
+  }
   // git config keys that run a program or move the hooks: setting one (a read passes).
   if (prog === "git" && args.includes("config")) {
     const k = args.findIndex((a) => GIT_RUN_KEYS.test(a));

@@ -49,6 +49,7 @@ const WORDS = {
   desktop: "a program started in the user's desktop session or typed into a terminal",
   agent: "a nested agent started with its settings, config or hooks moved",
   agentAsk: "a nested agent or its settings changed",
+  mainThread: "a flows command only the main thread runs, not a run agent",
 };
 
 const deny = (cls, why) => ({ decision: "deny", class: cls, why });
@@ -552,6 +553,7 @@ function resolveProgram(argv, literals) {
 const MEMORY_TOKEN = new Set(["held", "install", "setup", "uninstall", "repair", "promote", "redact", "assign", "migrate"]);
 const HOOK_VERBS = new Set(["hook", "session-start", "user-prompt-extract", "query-retrieve", "bash-pre", "bash-post", "edit-post", "mcp-pre", "session-end-digest", "skill-use", "capability-route-advice"]);
 const LEARNINGS_TOKEN = new Set(["edit", "forget", "export", "import"]);
+const FLOWS_WRITES = new Set(["set", "setup", "uninstall", "bind"]);
 const READS = new Set(["report", "doctor", "status", "serve", "help", "--help", "-h", "--version", "-v", "-V"]);
 const AD_VALUE_OPTIONS = new Set(["--cwd", "--profile", "--home", "--root", "--host", "--project", "--model"]);
 const SUB_VALUE_OPTIONS = new Set(["--days", "--project", "--limit", "--format", "--since", "--cwd", "--host", "--id", "--learning", "--table"]);
@@ -589,7 +591,7 @@ export function verbClass(kind, args, { ps = false } = {}) {
   if (ps && /['"+]/.test(verb)) return { cls: "nonliteral", verb };
   const only = (...shape) => rest.length === shape.length && shape.every((s, k) => rest[k] === s);
   const words = positionals(rest);
-  if (words.some((w) => isExpansion(w, ps)) && ["memory", "learning", "learnings", "rules", "config", "safety", "consolidate"].includes(lower(verb))) return { cls: "nonliteral", verb: lower(verb) };
+  if (words.some((w) => isExpansion(w, ps)) && ["memory", "learning", "learnings", "rules", "config", "safety", "consolidate", "flows", "skills"].includes(lower(verb))) return { cls: "nonliteral", verb: lower(verb) };
   const v = lower(verb);
   // report --purge removes what the history import found: the review token's (L8; it refuses itself too).
   if (v === "report" && rest.some((x) => /^--purge(=|$)/i.test(x))) return { cls: "token", verb: "report --purge" };
@@ -633,10 +635,28 @@ export function verbClass(kind, args, { ps = false } = {}) {
       return { cls: words.some((w) => ["on", "off"].includes(lower(w))) ? "token" : "read", verb: v };
     case "mistakes":
       return { cls: rest.includes("--save") ? "variant" : "read", verb: v };
+    case "flows":
+      // F1s (03 §9): profile set, caps set; F1-full's setup, uninstall, checks set, bind.
+      return { cls: words.some((w) => FLOWS_WRITES.has(lower(w))) ? "token" : "read", verb: v };
+    case "skills":
+      // F3's index: scan writes it.
+      return { cls: words.some((w) => lower(w) === "scan") ? "token" : "read", verb: v };
     default:
       if (HOOK_VERBS.has(v)) return { cls: "token", verb: v };
       return { cls: "read", verb: v };
   }
+}
+
+/** flows-apply, or `flows state` (the plugin's bin or its server script). */
+function flowsMainThread(prog, argv) {
+  if (prog === "flows-apply") return true;
+  const first = (k) => argv.slice(k).find((x) => !/^-/.test(String(x)));
+  if (prog === "flows") return lower(first(1) ?? "") === "state";
+  if (/^(?:node|nodejs|bun|deno)$/.test(prog)) {
+    const k = argv.findIndex((x, i) => i > 0 && /(?:^|[\\/])flows\.m?js$/i.test(String(x)));
+    return k > 0 && lower(first(k + 1) ?? "") === "state";
+  }
+  return false;
 }
 
 /** The ad entry point this word runs, if any: "ad" | "pkg" | null. */
@@ -1186,6 +1206,11 @@ function judgeText(text, ctx, via, depth, joined = false) {
         else out = worst(out, deny("c", "ad's state read into a program that can write it"));
       }
     }
+    // F1s: flows' main-thread commands (flows-apply, `flows state`) never from a run agent.
+    if (ctx.agentCall && flowsMainThread(prog, argv)) {
+      out = worst(out, deny("a", WORDS.mainThread));
+      continue;
+    }
     // a: ad's commands.
     let entry = null;
     if (kind) entry = { kind, args: argv.slice(1) };
@@ -1623,6 +1648,8 @@ export function selfProtect(input, { host = "claude", platform = process.platfor
     cwd: call.cwd,
     homeDir: home,
     pathMod,
+    // A run agent's call (Claude Code puts agent_id in a subagent's payload; agent_type alone is an --agent session).
+    agentCall: typeof input?.agent_id === "string" && input.agent_id !== "",
     protectedRoots: [adRoot, pathMod.join(home, ".agent-daemon")],
     folders: () => (cached ??= adFolders({ root: adRoot, home })),
     // Claude Code's Bash tool runs it in the background: as a trailing `&` would.

@@ -4,7 +4,7 @@
 // the launch release. After a release build this reads every artifact it left in
 // out/ (the unpacked trees, the npm tarball, every zip) and fails on:
 //   - the flows source folder: a path with src/flows/ in it
-//   - a flows CLI verb: `command === "flows"`, `case "flows":`, or a flows-* command
+//   - a flows CLI verb: `command|cmd|verb === "flows"`, `case "flows":`, or a flows-* command
 //   - flows' self-protection entries: refs/flows/, flows/runs/, .flows-meta
 // It covers the launch line only: versions up to LAUNCH_VERSION. Until the launch is
 // tagged (LAUNCH_VERSION null) every version is the launch line; set it to the launch
@@ -23,7 +23,7 @@ const MAX_TEXT = 64 * 1024 * 1024;
 
 const PATH_RULES = [[/(?:^|\/)src\/flows(?:\/|$)/, "the flows source folder"]];
 const TEXT_RULES = [
-  [/\bcommand\s*===\s*["'`]flows["'`]/, "a flows CLI verb"],
+  [/\b(?:command|cmd|verb)\s*===\s*["'`]flows["'`]/, "a flows CLI verb"],
   [/\bcase\s+["'`]flows["'`]\s*:/, "a flows CLI verb"],
   [/(?<![\w./-])flows-(?:apply|pointer-check|state)\b/, "a flows command"],
   [/(?<![\w-])refs\/flows\/|(?<![\w-])flows\/runs\b|\.flows-meta\b/, "a flows self-protection entry"],
