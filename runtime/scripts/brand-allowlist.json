@@ -706,6 +706,16 @@
       "reason": "installer tests write and read a fake Codex home (the Codex host's config.toml)"
     },
     {
+      "path": "runtime/test/memory-accept.test.mjs",
+      "rules": ["A"],
+      "reason": "accept --host codex runs against a fake Codex home and a fake codex --version (the user's own Codex CLI, not ad's engine)"
+    },
+    {
+      "path": ".github/ISSUE_TEMPLATE/beta-acceptance.yml",
+      "rules": ["A"],
+      "reason": "the beta acceptance issue names the host the record is for, including the user's own Codex CLI and its /hooks trust step"
+    },
+    {
       "path": "runtime/test/memory-package.test.mjs",
       "rules": ["A"],
       "reason": "package tests check the closure excludes the engine adapter and set a fake CODEX_HOME"
@@ -789,8 +799,8 @@
     {
       "path": "docs/support-matrix.md",
       "rules": ["A"],
-      "match": "\\| Codex \\| installer \\| tested live|the real Codex binary|memory-host-codex\\.test\\.mjs",
-      "reason": "the support matrix's evidence row for the Codex host (the user's own Codex CLI, whose real binary CI starts)"
+      "match": "\\| Codex \\| installer \\| tested live|the real Codex binary|memory-host-codex\\.test\\.mjs|accept --host codex|for Codex the `/hooks` trust status",
+      "reason": "the support matrix's evidence row for the Codex host (the user's own Codex CLI, whose real binary CI starts), and its acceptance-record steps for that host"
     },
     {
       "path": "runtime/scripts/render-copy.mjs",

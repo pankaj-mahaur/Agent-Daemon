@@ -243,7 +243,7 @@ export async function doctor(opts = {}) {
 }
 
 // The user's Codex version (for the trust check), or null when it can't be asked.
-function codexVersionOf(ctx) {
+export function codexVersionOf(ctx) {
   const r = ctx.resolve("codex");
   if (!r) return null;
   try {

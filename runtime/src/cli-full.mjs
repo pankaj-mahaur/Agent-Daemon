@@ -85,7 +85,7 @@ Commands:
   memory redact <table>:<id>   Replace what looks like a key in one row (your own terminal, typed confirmation)
   state inspect|export|import|verify  Move ad to another computer: one .adstate file (ad state --help)
                          → proposals only; --apply-merges / --apply-stale execute after review
-  memory install [--host <id>] [--yes] [--dry-run]   Add ad's memory server to other agents (setup, doctor, repair, status, uninstall)
+  memory install [--host <id>] [--yes] [--dry-run]   Add ad's memory server to other agents (setup, doctor, accept, repair, status, uninstall)
   memory report [--days 30] [--weeks 4] [--all-projects] [--json] [--share] [--share-link] [--purge]   Is memory working: repeated corrections, what was shown, feedback
                          --all-projects       span every project (default: current --cwd only)
   mistakes [--all-projects] [--share | --json] [--yes]   Read-only report of the corrections you typed to your coding agents (offline, stores nothing)
@@ -2727,7 +2727,7 @@ async function main(argv) {
         }
       }
       // The memory installer for other hosts (same code as npx agent-daemon-memory; P5.3).
-      if (["install", "setup", "doctor", "repair", "status", "uninstall"].includes(parsed.positionals?.[0])) {
+      if (["install", "setup", "doctor", "accept", "repair", "status", "uninstall"].includes(parsed.positionals?.[0])) {
         const sub = parsed.positionals[0];
         return (await import("./memory-install/cli.mjs")).main([sub, ...rest.slice(rest.indexOf(sub) + 1)]);
       }

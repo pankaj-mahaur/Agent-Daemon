@@ -2,7 +2,7 @@
 // agent-daemon-memory — ad's memory for other agents (P5.3).
 //   install [--host <id> …] [--yes] [--dry-run] [--capture auto|hooks|tools] [--adopt] [--no-plugin] [--no-setup]
 //   setup [--host claude-code|codex] [--no-plugin] [--dry-run]   the hooks and the agent-shell marker
-//   doctor [--json]   repair [--host <id>] [--adopt]   status [--json]
+//   doctor [--json]   accept --host claude-code|codex [--surface …] [--recall …] [--out <file>]   repair [--host <id>] [--adopt]   status [--json]
 //   uninstall [--host <id> …] [--purge-data [--force]]
 //   serve [--project <dir>] [--host <id>] [--capture …]   (what hosts start)
 // `serve` loads only the server: the install modules (and their parsers) load
@@ -16,6 +16,7 @@ const USAGE = `${PRODUCT.package}: ad's memory server for Claude Code, Codex, Cu
   install [--host <id> …] [--yes] [--dry-run] [--capture auto|hooks|tools] [--no-plugin] [--no-setup]
   setup [--host claude-code|codex] [--no-plugin] [--dry-run]   the hooks (in your own terminal)
   doctor [--json]  ·  repair [--host <id>]  ·  status [--json]
+  accept --host claude-code|codex [--surface cli|desktop|vscode] [--recall passed|failed] [--out <file>]   write a beta acceptance record
   uninstall [--host <id> …] [--purge-data [--force]]
   review [--list | --plain | --accept-all [--with-agent] | --proposals] [--accept <file>] [--global]   decide what waits (in your own terminal)
   remember <text>  ·  forget <number>  ·  restore <number>   (accepted at once only in your own terminal)
@@ -120,6 +121,8 @@ export async function main(argv = process.argv.slice(2), { log = (l) => console.
     log(USAGE);
     return cmd ? 0 : 1;
   }
+  // L9 / A2b: the acceptance record (read-only but for the record; runs from the agent's shell too).
+  if (cmd === "accept") return (await import("./accept.mjs")).accept(rest, { out: log, env, isTTY, ...ctxOpts });
   if (cmd === "view") return (await import("../memory/viewer-cli.mjs")).viewMain(rest, { out: log, env, command: (v) => `npx -y ${PRODUCT.package} ${v}` });
   if (cmd === "report" && rest.includes("--purge")) return (await import("../memory/report-purge.mjs")).reportPurgeMain(rest, { out: log });
   if (cmd === "report") return (await import("../memory/report.mjs")).reportMain(rest, { out: log });
