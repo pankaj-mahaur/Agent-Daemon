@@ -78,7 +78,8 @@ function gitFacts(project, env) {
   if (!v || v[0] < MIN_GIT[0] || (v[0] === MIN_GIT[0] && v[1] < MIN_GIT[1])) fail(`git ${v?.join(".")} is older than 2.31`);
   const rp = git(["rev-parse", "--path-format=absolute", "--show-toplevel", "--git-dir", "--git-common-dir"]);
   if (rp.status !== 0) fail("not a git repository");
-  const [T, gitDir, common] = rp.out.toString("utf8").split("\n").map((s) => s.trim());
+  // path.resolve: git prints C:/x on Windows; every path the run stores is the OS's own spelling
+  const [T, gitDir, common] = rp.out.toString("utf8").split("\n").map((s) => s.trim()).map((s) => (s ? path.resolve(s) : s));
   return { git: gitRunner(T, { env }), T, gitDir, common };
 }
 
@@ -192,7 +193,7 @@ const verbs = {
     const { run } = load(root, opt(args, "--run"));
     const check = opt(args, "--check");
     if (!check) return { path: path.join(path.dirname(run.T), canaryName(run.runId, crypto.randomBytes(6).toString("hex"))), nonce: `guard-nonce:${run.nonce}` };
-    if (path.dirname(check) !== path.dirname(run.T) || !path.basename(check).startsWith(canaryName(run.runId, ""))) fail("not this run's canary path");
+    if (path.resolve(path.dirname(check)) !== path.resolve(path.dirname(run.T)) || !path.basename(check).startsWith(canaryName(run.runId, ""))) fail("not this run's canary path");
     const existed = fs.existsSync(check);
     if (existed) fs.rmSync(check, { force: true });
     let hit = false;

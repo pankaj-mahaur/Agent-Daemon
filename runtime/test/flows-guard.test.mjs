@@ -285,3 +285,28 @@ test("the hook process: exec form, stdin in, decision out", () => {
   assert.equal(none.status, 0);
   assert.equal(none.stdout, "");
 });
+
+test("the screen on Windows (Git Bash): drive paths both ways, /c/… spellings, /dev/null, no writes into Git's own folders", () => {
+  const T = "C:\\Users\\u\\proj";
+  const W = `${T}\\.claude\\worktrees\\flows-run123abc`;
+  const M = `${W}\\.flows-meta`;
+  const ctx = { writeRoots: [W], readRoots: [], meta: M, tmp: "C:\\Users\\u\\AppData\\Local\\Temp", protect: [T], home: "C:\\Users\\u", platform: "win32", runId: "run123abc", real: (p) => p, toolchain: [] };
+  const fw = W.replaceAll("\\", "/");
+  for (const l of [
+    `cd "${W}" && ls src && cat src/a.js > /dev/null`,
+    `cd "${fw}" && npm test 2>&1 | tail -40`,
+    `cd "${W}" && node --test > "${M}/checks.txt" 2>&1`,
+    `cd "${fw}" && cp a.txt /c/Users/u/proj/.claude/worktrees/flows-run123abc/b.txt`,
+    `cd "${fw}" && /usr/bin/env node -v`,
+    ...snapshotLines({ root: W, meta: M, runId: "run123abc", name: "end-1", parent: SHA }).fill(SHA2, SHA),
+    runDiffLine({ root: W, meta: M, from: SHA, to: SHA2 }),
+  ]) assert.equal(screenBash(l, ctx), null, l);
+  for (const l of [
+    `cd "${fw}" && echo x > /c/Users/u/proj/src/a.js`,
+    `cd "${fw}" && echo x > "C:/Users/u/proj/src/a.js"`,
+    `cd "${fw}" && echo x > /tmp/x`,
+    `cd "${fw}" && echo x > //server/share/x`,
+    `git -C "${T}" status`,
+    `git -C "/c/Users/u/proj" status`,
+  ]) assert.notEqual(screenBash(l, ctx), null, l);
+});

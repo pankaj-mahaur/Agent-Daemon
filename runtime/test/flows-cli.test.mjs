@@ -35,7 +35,7 @@ async function run(argv, t, o = {}) {
   const code = await flowsMain(argv, { out: (l) => lines.push(String(l)), env: t.env, home: t.home, root: t.root, isTTY: () => true, now: NOW, cwd: o.project ?? t.dir, isToken: isTok, ...o });
   return { code, out: lines.join("\n") };
 }
-const gitBin = (args, cwd) => spawnSync("git", args, { cwd, encoding: "utf8", env: { ...process.env, GIT_CONFIG_GLOBAL: os.devNull, GIT_CONFIG_NOSYSTEM: "1", GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@invalid", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@invalid" } });
+const gitBin = (args, cwd) => spawnSync("git", args, { cwd, encoding: "utf8", env: { ...process.env, GIT_CONFIG_GLOBAL: path.join(TMP, "no-global-gitconfig"), GIT_CONFIG_NOSYSTEM: "1", GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@invalid", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@invalid" } });
 function repo(dir) {
   fs.mkdirSync(dir, { recursive: true });
   gitBin(["init", "-q", "-b", "main", "--template="], dir);

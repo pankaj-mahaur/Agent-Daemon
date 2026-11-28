@@ -163,7 +163,9 @@ async function fullRun(name, { win = false } = {}) {
   await agentRun(adr, sid, runDiffLine({ root: W, meta: M, from: end0, to: end1 }), T);
   const diff = fs.readFileSync(path.join(M, "run.diff"), "utf8");
   assert.match(diff, /GIT binary patch/);
-  if (win) assert.doesNotMatch(diff, /^new mode 100755/m, "core.filemode=false: run diffs carry no mode changes (stated)");
+  // Git for Windows sets core.filemode=false in every new repo: the same as the win variant
+  const filemode = win ? false : execFileSync("git", ["config", "--bool", "core.filemode"], { cwd: T, env: ENV }).toString().trim() !== "false";
+  if (!filemode) assert.doesNotMatch(diff, /^new mode 100755/m, "core.filemode=false: run diffs carry no mode changes (stated)");
   else assert.match(diff, /^new mode 100755/m);
   // a stray line is denied, and the meta folder isn't in any snapshot
   assert.notEqual(await guardMain(agentPayload(sid, `git -C "${W}" stash`), { root: adr }), "");
@@ -260,7 +262,8 @@ test("parts: a part worktree from base, a part snapshot, the integrator's lines"
   state(adr, "base", "--run", runId, "--sha", base);
   sh(lines.worktree.replace("<BASE>", base), T);
   const P1 = `${W}-p1`;
-  sh(lines.worktree.replace("<BASE>", base).replace(`"${W}"`, `"${P1}"`), T);
+  const fwd = (p) => p.replaceAll("\\", "/"); // the lines spell Windows paths with forward slashes
+  sh(lines.worktree.replace("<BASE>", base).replace(`"${fwd(W)}"`, `"${fwd(P1)}"`), T);
   fs.mkdirSync(M, { recursive: true });
   assert.equal(state(adr, "pointer", "--run", runId, "--part", P1).ok, true);
   fs.writeFileSync(path.join(P1, "lines.txt"), fs.readFileSync(path.join(P1, "lines.txt"), "utf8").replace(/^1\n/, "part edit\n"));

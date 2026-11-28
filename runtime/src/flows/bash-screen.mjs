@@ -177,9 +177,13 @@ export function inside(child, parent, platform = process.platform) {
   return c.startsWith(r + p.sep) || (platform === "win32" && c.startsWith(r + "/"));
 }
 
+/** Devices a line may name on any host (Git Bash keeps the POSIX spellings on Windows). */
+const DEVICES = ["/dev/null", "/dev/stdout", "/dev/stderr", "/dev/stdin", "/dev/zero", "/dev/urandom"];
+
 /** Resolve a word that names an absolute path (or ~, or a drive letter), else null. */
 export function absoluteOf(word, ctx) {
   const p = ctx.platform === "win32" ? path.win32 : path.posix;
+  if (DEVICES.includes(word)) return word;
   if (word === "~" || word.startsWith("~/")) return p.resolve(ctx.home, word.slice(2) || ".");
   if (/^~[^/]/.test(word)) return { bad: "a ~user path" };
   if (/^[A-Za-z]:[\\/]/.test(word) || word.startsWith("\\\\")) {
@@ -188,8 +192,14 @@ export function absoluteOf(word, ctx) {
     return p.resolve(word);
   }
   if (word.startsWith("/")) {
-    // Git Bash spells C:\x as /c/x; on Windows the screen can't map it safely, so it must
-    // resolve inside a root by its own spelling or it is denied.
+    if (ctx.platform === "win32") {
+      // Git Bash: /c/x is C:\x; any other /x is inside Git's own install (/usr, /etc, /tmp…),
+      // which the screen can't map: kept as spelled, readable, never a write target.
+      const m = /^\/([A-Za-z])(\/.*)?$/.exec(word);
+      if (m) return p.resolve(`${m[1].toUpperCase()}:\\`, (m[2] ?? "/").slice(1));
+      if (word.startsWith("//")) return { bad: "a UNC path" };
+      return word;
+    }
     return p.resolve(word);
   }
   return null;
@@ -198,6 +208,8 @@ export function absoluteOf(word, ctx) {
 const within = (abs, list, ctx) => list.some((r) => r && inside(abs, r, ctx.platform));
 
 export function judgeAbsolute(abs, { write }, ctx) {
+  if (DEVICES.includes(abs)) return write && !["/dev/null", "/dev/stdout", "/dev/stderr"].includes(abs) ? `a write to ${abs}` : null;
+  if (ctx.platform === "win32" && abs.startsWith("/")) return write ? `a write to ${JSON.stringify(abs)} (a Git Bash system path) is outside the run's roots` : null;
   const real = ctx.real(abs);
   const own = [...ctx.writeRoots, ctx.meta].filter(Boolean);
   if (within(real, own, ctx)) return null;
