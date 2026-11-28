@@ -8,7 +8,7 @@
 import { ENGINE, projectConfigFolder } from "../src/engine/attribution.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -267,9 +267,14 @@ test("errors carry codes: a JSON-RPC error keeps the engine's numeric code, the 
     assert.equal(late.code, "ENGINE_TIMEOUT");
     assert.doesNotMatch(late.message, new RegExp(ENGINE.name, "i"));
   });
-  const fresh = new Engine({ home: mkdtempSync(join(tmpdir(), "ad-facade-")), command });
-  await assert.rejects(fresh.threads.list({}), { code: "ENGINE_NOT_STARTED" });
-  assert.equal(fresh.running, false);
+  const freshHome = mkdtempSync(join(tmpdir(), "ad-facade-"));
+  try {
+    const fresh = new Engine({ home: freshHome, command });
+    await assert.rejects(fresh.threads.list({}), { code: "ENGINE_NOT_STARTED" });
+    assert.equal(fresh.running, false);
+  } finally {
+    rmSync(freshHome, { recursive: true, force: true });
+  }
 });
 
 test("kill() ends the engine: pending requests fail with ENGINE_EXITED, running turns false, exit is announced", async () => {
@@ -565,4 +570,31 @@ test("source scan: thread/list is sent only by the façade's two list helpers", 
   const src = readFileSync(new URL("../src/engine/index.mjs", import.meta.url), "utf8");
   assert.equal(src.split('"thread/list"').length - 1, 2);
   for (const m of src.matchAll(/"thread\/list", clean\(([^)]*)\)/g)) assert.match(m[1], /modelProviders/);
+});
+
+test("a temp launch folder (ad's root inside a project) is removed when the engine exits (W7)", { skip: process.platform === "win32" && "the temp mode is POSIX only" }, async () => {
+  const root = mkdtempSync(join(tmpdir(), "ad-facade-launch-"));
+  const saved = { AD_ROOT: process.env.AD_ROOT, TMPDIR: process.env.TMPDIR, HOME: process.env.HOME };
+  mkdirSync(join(root, "proj", ".git"), { recursive: true });
+  mkdirSync(join(root, "h"));
+  process.env.HOME = join(root, "h"); // a faked home: ad's root is AD_ROOT, not a per-test folder
+  writeFileSync(join(root, "proj", ".git", "HEAD"), "ref: refs/heads/main\n");
+  mkdirSync(join(root, "tmp"));
+  process.env.AD_ROOT = join(root, "proj", "ad");
+  process.env.TMPDIR = join(root, "tmp");
+  let engine;
+  try {
+    engine = await createEngine({ home: join(root, "home"), command });
+    assert.equal(engine.launch.mode, "temp");
+    assert.ok(existsSync(engine.launch.dir));
+    const exited = new Promise((r) => engine.once("exit", r));
+    await engine.close();
+    await exited;
+    await waitFor(() => !existsSync(engine.launch.dir), { what: "the launch folder removed" });
+    assert.deepEqual(readdirSync(join(root, "tmp")), []);
+  } finally {
+    await engine?.close();
+    for (const [k, v] of Object.entries(saved)) if (v === undefined) delete process.env[k]; else process.env[k] = v;
+    rmSync(root, { recursive: true, force: true });
+  }
 });

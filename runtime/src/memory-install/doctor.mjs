@@ -27,7 +27,6 @@ const HOOK_ROW_CODES = {
   "Memory plugin hooks": "hooks.plugin",
   "Rules check mode (Claude Code)": "rules.mode",
   "Rules check mode (Codex)": "rules.mode",
-  "Claude Code version (fail-closed)": "rules.version",
   "Hook log": "hooks.log",
 };
 
@@ -46,7 +45,7 @@ const newer = (a, b) => {
 };
 
 /** Start the entry the host would start, send `requests`, collect answers by id. */
-export function smoke(entry, requests, { cwd, env = process.env, timeoutMs = 15000 } = {}) {
+export function smoke(entry, requests, { cwd, env = process.env, timeoutMs = 15000, exitWaitMs = 5000 } = {}) {
   return new Promise((resolve) => {
     let child;
     try {
@@ -59,14 +58,25 @@ export function smoke(entry, requests, { cwd, env = process.env, timeoutMs = 150
     const got = {};
     let buf = "";
     let err = "";
+    let finished = false;
     const done = (extra) => {
+      if (finished) return;
+      finished = true;
       clearTimeout(timer);
+      const result = { got, stderr: err.slice(-400), ...extra };
+      // Resolve once the child has exited (at most exitWaitMs): on Windows a live child keeps its
+      // working folder locked, so a caller that removes that folder must not race it (accept's probe).
+      if (child.exitCode !== null || child.signalCode !== null) return resolve(result);
+      const cap = setTimeout(() => resolve(result), exitWaitMs);
+      child.once("close", () => {
+        clearTimeout(cap);
+        resolve(result);
+      });
       try {
         child.kill();
       } catch {
         // gone
       }
-      resolve({ got, stderr: err.slice(-400), ...extra });
     };
     const timer = setTimeout(() => done({ error: "no answer in time" }), timeoutMs);
     child.on("error", (e) => done({ error: e.message }));
@@ -104,9 +114,12 @@ export async function doctor(opts = {}) {
   const drivers = await availableDrivers();
   add("sqlite.driver", drivers.length > 0, drivers.length ? drivers.join(", ") : "no SQLite driver: needs Node 22.16+ (node:sqlite with full-text search)");
   try {
-    const { open } = await import("../memory/sqlite.mjs");
-    const db = await open({ dbPath: path.join(ctx.root, "episodic.db"), prefer: "node:sqlite" });
-    add("db.open", Boolean(db), db ? `${ctx.display(db.path)} (${db.driver})` : "no driver");
+    // readOnly (accept): never open the user's store for writing (open() runs the schema and migrations).
+    const dbPath = path.join(ctx.root, "episodic.db");
+    const db = opts.readOnly
+      ? await (await import("../memory/recall-doctor.mjs")).readOnlyStore(dbPath).then((h) => h && { ...h, path: dbPath, driver: "read-only" })
+      : await (await import("../memory/sqlite.mjs")).open({ dbPath, prefer: "node:sqlite" });
+    add("db.open", Boolean(db), db ? `${ctx.display(db.path)} (${db.driver})` : opts.readOnly ? "no store yet" : "no driver");
     if (db) {
       const v = db.get("SELECT MAX(version) AS v FROM schema_version")?.v;
       add("db.schema", v >= 2, `schema version ${v}`);
@@ -160,7 +173,8 @@ export async function doctor(opts = {}) {
     add("node.path", fs.existsSync(entry.command), fs.existsSync(entry.command) ? entry.command : `${entry.command} doesn't exist (Node moved?): run repair`, id);
     const file = entry.args.find((a) => /\.(m?js)$/.test(a));
     add("command.exists", Boolean(file && fs.existsSync(file)), file ? ctx.display(file) : "no script in the entry", id);
-    if (file && fs.existsSync(file) && fs.existsSync(entry.command)) {
+    // readOnly (accept): the entry would serve the user's own store, so accept probes it against a throw-away one instead.
+    if (!opts.readOnly && file && fs.existsSync(file) && fs.existsSync(entry.command)) {
       const legacy = await smoke(entry, [{ id: 1, method: "initialize", params: { protocolVersion: "2025-11-25", capabilities: {}, clientInfo: { name: "doctor", version: "0" } } }, { id: 2, method: "tools/list" }], { cwd: ctx.home, env: ctx.env });
       add("smoke.legacy", listsTools(legacy.got?.[2]), legacy.error ? `${legacy.error} ${legacy.stderr ?? ""}`.trim() : "initialize + tools/list answered", id);
       const modern = await smoke(entry, [{ id: 1, method: "server/discover", params: { _meta: META } }, { id: 2, method: "tools/list", params: { _meta: META } }], { cwd: ctx.home, env: ctx.env });
@@ -206,7 +220,7 @@ export async function doctor(opts = {}) {
   }
   // The rules (L7, D21): count and pauses, the store, the sentinel, the switch, the guard copy, Codex.
   try {
-    for (const c of await (await import("./doctor-rules.mjs")).rulesChecks(ctx, { now: opts.now ?? Date.now() })) add(c.code, c.ok, redactHome(ctx, c.note), c.host);
+    for (const c of await (await import("./doctor-rules.mjs")).rulesChecks(ctx, { now: opts.now ?? Date.now(), readOnly: opts.readOnly })) add(c.code, c.ok, redactHome(ctx, c.note), c.host);
   } catch (e) {
     add("rules.count", true, `rules not checked (${e.message})`);
   }
@@ -244,7 +258,7 @@ export async function doctor(opts = {}) {
 }
 
 // The user's Codex version (for the trust check), or null when it can't be asked.
-function codexVersionOf(ctx) {
+export function codexVersionOf(ctx) {
   const r = ctx.resolve("codex");
   if (!r) return null;
   try {

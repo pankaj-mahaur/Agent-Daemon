@@ -20,12 +20,13 @@ const live = (p, now) => Boolean(p && typeof p === "object" && typeof p.at === "
 const until = (p) => (p.until === null ? "until resumed" : `until ${at(p.until)}`);
 
 /** The store's rules side: { count, orphaned, ids, storeId } or null (no store, no rules table). */
-async function storeSide(root, openStore) {
+async function storeSide(root, openStore, readOnly = false) {
   const file = path.join(root, "episodic.db");
   if (!openStore && !fs.existsSync(file)) return null;
   let h = null;
   try {
-    h = openStore ? await openStore() : await (await import("../memory/sqlite.mjs")).open({ dbPath: file });
+    // readOnly (accept): a read-only handle, so nothing (schema, migrations) writes the store.
+    h = openStore ? await openStore() : readOnly ? await (await import("../memory/recall-doctor.mjs")).readOnlyStore(file) : await (await import("../memory/sqlite.mjs")).open({ dbPath: file });
     if (!h) return null;
     const rows = h.all("SELECT id, orphaned_at FROM rules");
     let storeId = null;
@@ -46,7 +47,7 @@ async function storeSide(root, openStore) {
   }
 }
 
-export async function rulesChecks(ctx, { now = Date.now(), platform = ctx.platform ?? process.platform, openStore } = {}) {
+export async function rulesChecks(ctx, { now = Date.now(), platform = ctx.platform ?? process.platform, openStore, readOnly = false } = {}) {
   const rows = [];
   const add = (code, ok, note, host) => rows.push({ code, ok, note, ...(host ? { host } : {}) });
   const root = ctx.root;
@@ -66,7 +67,7 @@ export async function rulesChecks(ctx, { now = Date.now(), platform = ctx.platfo
   } else add("rules.count", true, sentinel ? "the rules file can't be read (see Rules file)" : "no rules");
 
   // The snapshot against the store: the store's id and rules the snapshot holds but the store lacks.
-  const store = await storeSide(root, openStore);
+  const store = await storeSide(root, openStore, readOnly);
   if (store) {
     const orphaned = store.orphaned ? `; ${store.orphaned} whose learning is gone (each waits for your review to be removed)` : "";
     if (snapshot && source === "current") {
@@ -83,17 +84,18 @@ export async function rulesChecks(ctx, { now = Date.now(), platform = ctx.platfo
     add("rules.sentinel", ok, n > 0 ? (sentinel !== null ? "present" : "missing although rules exist: your next review in your own terminal writes it again") : sentinel !== null ? "present from earlier rules (removed by your next review)" : "none (no rules)");
   }
 
-  // The rule switch (D13): ad's tool.before fails closed while rules exist; the record says what it applied.
+  // The rule switch (D13): ad's tool.before fails open, and covers Read while an .env rule
+  // exists; a 3.2.0 install may still hold it raised (fail-closed) until repair puts it back.
   const want = wantedNow(root, now);
   const rec = readSwitchRecord(root);
   const claude = readLedger2(root).items.filter((i) => i.host === "claude-code" && i.kind === "hook" && i.locator?.event === "tool.before");
   if (claude.length) {
-    if (rec?.failed) add("rules.switch", false, "ad couldn't switch its rules check the last time the rules changed: run repair (it raises it); a lowering waits for your next review");
-    else if (!rec) add("rules.switch", !want.active, want.active ? "no record of the switch although rules exist: run repair" : "no rules yet: the check stays as setup wrote it");
-    else if (rec.active !== want.active && want.active) add("rules.switch", false, "rules exist but ad's rules check isn't fail-closed yet: run repair");
-    else if (rec.pendingLower && want.active) add("rules.switch", true, "fail-closed; Read stays in it although no .env rule is left: your next review in your own terminal takes it out");
-    else if (rec.pendingLower || (rec.active && !want.active)) add("rules.switch", true, "no rule is left, but ad's rules check still fails closed: your next review in your own terminal puts it back");
-    else add("rules.switch", true, want.active ? `fail-closed${want.readMatcher ? ", Read included" : ""} (from your next session after a change)` : "resting values (no rules)");
+    const legacy = claude.some((i) => i.orig?.had && ("onFailure" in i.orig.had || "timeout" in i.orig.had));
+    if (legacy) add("rules.switch", false, "ad's rules check still fails closed as 3.2.0 left it (a failed check blocks the tool call): run repair to put its values back");
+    else if (rec?.failed) add("rules.switch", false, "ad couldn't update its rules check the last time the rules changed: run repair; taking Read out waits for your next review");
+    else if (want.readMatcher && rec?.readMatcher !== true) add("rules.switch", false, "an .env rule exists but ad's rules check doesn't cover Read yet: run repair");
+    else if (rec?.pendingLower) add("rules.switch", true, "fails open; Read stays in it although no .env rule is left: your next review in your own terminal takes it out");
+    else add("rules.switch", true, `fails open: a crashed or timed-out check lets the tool call run${want.readMatcher ? "; Read included" : ""}`);
   }
 
   // The guard copy the rules check runs (D10).

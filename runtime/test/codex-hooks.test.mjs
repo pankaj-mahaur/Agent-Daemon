@@ -4,6 +4,7 @@
 // sent in a live probe (SessionStart / UserPromptSubmit / SessionEnd) and
 // the documented Bash / apply_patch tool payloads.
 
+import { removeTempDirs } from "../testkit/temp-cleanup.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
@@ -256,9 +257,10 @@ test("a failing config step still leaves our hooks trusted, and is reported", as
   });
 });
 
-test("a 2.x hooks.json (--host codex, old launcher) is rewritten and silently re-trusted", async () => {
+test("a 2.x hooks.json (--host codex, old launcher) is rewritten and silently re-trusted", async (t) => {
   const { startHarnessEngine } = await import("../src/harness/start.mjs");
   const root = mkdtempSync(join(tmpdir(), "ad-retrust-"));
+  t.after(() => removeTempDirs([root]));
   const home = join(root, "home");
   const command = { cmd: process.execPath, prefix: [FAKE] };
   const engine = await createEngine({ home, command });
@@ -283,7 +285,6 @@ test("a 2.x hooks.json (--host codex, old launcher) is rewritten and silently re
   } finally {
     await started.engine?.close();
   }
-  rmSync(root, { recursive: true, force: true });
 });
 
 test("ensureHarnessSetup leaves a home it did not create alone", async () => {

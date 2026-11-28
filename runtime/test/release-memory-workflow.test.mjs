@@ -1,7 +1,7 @@
 // P5.4 and L3 P5 (Decisions 24–26): release-memory.yml can't publish by accident (owner
 // dispatch only, a dry run by default, the publish job behind a real run and the
-// release-memory environment), refuses a real release under the old name unless
-// legacy_name is set, passes dispatch inputs through env (never inline), and its one
+// release-memory environment), ships only under the final name (no legacy_name
+// flag since the owner kept the name, 28 Nov), passes dispatch inputs through env (never inline), and its one
 // build script produces every artifact the release lists.
 
 import { test, after } from "node:test";
@@ -11,7 +11,7 @@ import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { LEGACY_NAMES, nameGate } from "../scripts/release-name-gate.mjs";
+import { FINAL_NAME, nameGate, RETIRED_NAMES } from "../scripts/release-name-gate.mjs";
 import { artifactNames, packageSbom, releaseBuild, sha256sums } from "../scripts/release-memory-build.mjs";
 import { PRODUCT } from "../src/product.mjs";
 
@@ -36,7 +36,7 @@ test("release-memory runs only on dispatch, as a dry run unless told otherwise",
   assert.doesNotMatch(on, /^ {2}(push|pull_request|release|schedule|workflow_run)\b/m, "no automatic trigger");
   assert.match(on, /dry_run:\n(?: {8}.*\n)*? {8}default: true/);
   assert.match(on, /dist_tag:\n(?: {8}.*\n)*? {8}type: choice\n {8}options:\n {10}- beta\n {10}- latest\n {8}default: beta/, "beta by default (npx <pkg>@beta)");
-  assert.match(on, /legacy_name:\n(?: {8}.*\n)*? {8}type: boolean\n {8}default: false/);
+  assert.doesNotMatch(text, /legacy_name|LEGACY_NAME/, "the name is final: no legacy_name input (W2)");
   assert.match(text, /^permissions:\n {2}contents: read$/m, "read-only unless a job asks");
 });
 
@@ -51,8 +51,6 @@ test("the build job: the name gate first, then the tests, then one build script;
   const gate = s.findIndex((x) => /release-name-gate\.mjs/.test(x.body));
   const build = s.findIndex((x) => /release-memory-build\.mjs --out "\$RUNNER_TEMP\/out"/.test(x.body));
   assert.ok(gate >= 0 && build > gate, "the gate runs before anything is built");
-  assert.match(s[gate].body, /DRY_RUN: \$\{\{ inputs\.dry_run \}\}/);
-  assert.match(s[gate].body, /LEGACY_NAME: \$\{\{ inputs\.legacy_name \}\}/);
   const tests = s.find((x) => /node --test/.test(x.body)).body;
   for (const f of ["host-packages", "memory-package", "listings", "tools-list", "release-memory-workflow"]) assert.match(tests, new RegExp(`test/${f}\\.test\\.mjs`));
   assert.match(s[build].body, /id: build/);
@@ -81,24 +79,23 @@ test("the publish job needs a real run and the owner's environment; it checks, t
   assert.match(text, /PUSH_TREE: \|\n[\s\S]*if \[ -z "\$\{KEY:-\}" \] \|\| \[ -z "\$\{REPO:-\}" \]; then echo "::notice::/, "an unconfigured target is skipped");
 });
 
-test("the name gate: a real release under the old name needs legacy_name; a dry run or the launch name passes", () => {
-  assert.ok(LEGACY_NAMES.includes(PRODUCT.package), "L3 keeps the old name (C-L3-NAME)");
-  assert.equal(nameGate({ dryRun: true, legacyName: false }).ok, true);
-  assert.equal(nameGate({ dryRun: false, legacyName: true }).ok, true);
-  const refused = nameGate({ dryRun: false, legacyName: false });
-  assert.equal(refused.ok, false);
-  assert.match(refused.message, /legacy_name: true/);
-  assert.equal(nameGate({ dryRun: false, legacyName: false, product: { package: "teachonce", plugin: "teachonce", mcpServerKey: "teachonce" } }).ok, true, "the launch name needs no flag");
-  assert.equal(nameGate({ dryRun: false, legacyName: false, product: { package: "teachonce", plugin: "teachonce", mcpServerKey: "agent-daemon-memory" } }).ok, false, "any old name left counts");
-  // The script as the workflow runs it: env strings from the dispatch inputs.
-  const run = (env) => spawnSync(process.execPath, [path.join(RUNTIME, "scripts", "release-name-gate.mjs")], { env: { PATH: process.env.PATH, ...env }, encoding: "utf8" }).status;
-  assert.equal(run({ DRY_RUN: "false", LEGACY_NAME: "false" }), 1);
-  assert.equal(run({ DRY_RUN: "false", LEGACY_NAME: "true" }), 0);
-  assert.equal(run({ DRY_RUN: "true", LEGACY_NAME: "false" }), 0);
-  assert.equal(run({ DRY_RUN: "", LEGACY_NAME: "" }), 1, "dry_run must be said: the publish job reads a missing one as a real run");
-  assert.equal(run({ LEGACY_NAME: "true" }), 1);
-  assert.equal(run({ DRY_RUN: "yes", LEGACY_NAME: "true" }), 1);
-  assert.equal(run({ DRY_RUN: "false", LEGACY_NAME: "yes" }), 1, "only the literal true sets the flag");
+test("the name gate: the final name passes with no flag; a retired name or a half-done rename fails", () => {
+  assert.equal(FINAL_NAME, "agent-daemon-memory", "the owner kept the name (28 Nov 2026)");
+  assert.equal(PRODUCT.package, FINAL_NAME);
+  assert.ok(RETIRED_NAMES.includes("teachonce"));
+  assert.ok(!RETIRED_NAMES.includes(FINAL_NAME));
+  assert.equal(nameGate().ok, true);
+  const all = (n) => ({ package: n, bin: n, plugin: n, mcpServerKey: n });
+  const retired = nameGate({ product: all("teachonce") });
+  assert.equal(retired.ok, false);
+  assert.match(retired.message, /retired name/);
+  const half = nameGate({ product: { ...all(FINAL_NAME), plugin: "something-else" } });
+  assert.equal(half.ok, false, "any name off the final one counts");
+  assert.match(half.message, /plugin something-else/);
+  // The script as the workflow runs it: no inputs at all, so a dry run checks the same.
+  const run = (env) => spawnSync(process.execPath, [path.join(RUNTIME, "scripts", "release-name-gate.mjs")], { env: { PATH: process.env.PATH, ...env }, encoding: "utf8" });
+  assert.equal(run({}).status, 0, run({}).stderr);
+  assert.equal(run({ DRY_RUN: "false" }).status, 0, "a real run needs no flag");
 });
 
 test("SHA256SUMS lists every file but itself, sorted, in sha256sum's format", () => {

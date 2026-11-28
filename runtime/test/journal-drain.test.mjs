@@ -1,7 +1,8 @@
 // Tests for runtime/src/hooks/journal-drain.mjs — the SessionStart consumer
 // that pulls journal entries into memory + episodic SQLite.
 
-import { test } from "node:test";
+import { after, test } from "node:test";
+import { removeTempDirs } from "../testkit/temp-cleanup.mjs";
 import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import path from "node:path";
@@ -10,15 +11,23 @@ import { appendLearnings, readJournal } from "../src/hooks/journal.mjs";
 import { drainJournal } from "../src/hooks/journal-drain.mjs";
 import { markOwnFolder } from "../src/memory/projects.mjs";
 
+// Every temp folder this file makes goes when its tests are done (FINAL-PLAN W7).
+const madeTemp = [];
+const track = (dir) => (madeTemp.push(dir), dir);
+after(async () => {
+  (await import("../src/memory/episodic.mjs")).closeDb(); // Windows can't delete an open database
+  await removeTempDirs(madeTemp);
+});
+
 // Isolation: the drain and apply write the episodic DB (and user.md) under
 // HOME; point it at a temp folder so the real ~/.agent-daemon is never touched.
-const FAKE_HOME = await fs.mkdtemp(path.join(os.tmpdir(), "ad-test-home-"));
+const FAKE_HOME = track(await fs.mkdtemp(path.join(os.tmpdir(), "ad-test-home-")));
 process.env.HOME = FAKE_HOME;
 process.env.USERPROFILE = FAKE_HOME;
 delete process.env.AD_ROOT;
 
 async function makeTmp() {
-  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "ad-drain-"));
+  const dir = track(await fs.mkdtemp(path.join(os.tmpdir(), "ad-drain-")));
   // Scaffold a minimal .agent-daemon/memory/ so apply.mjs has a target
   await fs.mkdir(path.join(dir, ".agent-daemon", "memory"), { recursive: true });
   await fs.writeFile(path.join(dir, ".agent-daemon", "memory", "activeContext.md"), "# Active context\n\n", "utf8");

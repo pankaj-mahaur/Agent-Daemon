@@ -85,7 +85,7 @@ Commands:
   memory redact <table>:<id>   Replace what looks like a key in one row (your own terminal, typed confirmation)
   state inspect|export|import|verify  Move ad to another computer: one .adstate file (ad state --help)
                          → proposals only; --apply-merges / --apply-stale execute after review
-  memory install [--host <id>] [--yes] [--dry-run]   Add ad's memory server to other agents (setup, doctor, repair, status, uninstall)
+  memory install [--host <id>] [--yes] [--dry-run]   Add ad's memory server to other agents (setup, doctor, accept, repair, status, uninstall)
   memory report [--days 30] [--weeks 4] [--all-projects] [--json] [--share] [--share-link] [--purge]   Is memory working: repeated corrections, what was shown, feedback
                          --all-projects       span every project (default: current --cwd only)
   mistakes [--all-projects] [--share | --json] [--yes]   Read-only report of the corrections you typed to your coding agents (offline, stores nothing)
@@ -669,6 +669,23 @@ async function cmdInit({ cwd = process.cwd(), dryRun = false, verbose = false, y
     } catch (err) {
       console.error(`  ⚠ Could not install hooks: ${err.message}`);
     }
+  }
+
+  // Fail-open (28 Nov 2026): a 3.2.0 memory install may hold its rules check raised to
+  // onFailure "block" (the values before it in the ledger's orig): the rule switch puts
+  // them back, with no token, and never raises. Nothing to do without such an item.
+  try {
+    const { adRoot } = await import("./ad-root.mjs");
+    const { readLedger2 } = await import("./memory-install/ledger2.mjs");
+    const root = adRoot();
+    if (readLedger2(root).items.some((i) => i.host === "claude-code" && i.locator?.event === "tool.before" && i.orig?.had && ("onFailure" in i.orig.had || "timeout" in i.orig.had))) {
+      const { applyRuleSwitch } = await import("./memory-install/rule-switch.mjs");
+      const s = await applyRuleSwitch({ ctx: { root, lockWaitMs: 2000 } });
+      if (s.restored) console.log("  ✓ ad's rules check fails open again: the onFailure and timeout it had before 3.2.0 raised them are back");
+      if (s.why) console.log(`  ⚠ ${s.why}`);
+    }
+  } catch (err) {
+    console.log(`  ⚠ ad's rules check couldn't be put back to fail-open (${err?.message ?? err}); run: ad memory repair`);
   }
 
   // -- Deeper ~/.claude/ integration (WS-3) ---------------------------
@@ -2710,7 +2727,7 @@ async function main(argv) {
         }
       }
       // The memory installer for other hosts (same code as npx agent-daemon-memory; P5.3).
-      if (["install", "setup", "doctor", "repair", "status", "uninstall"].includes(parsed.positionals?.[0])) {
+      if (["install", "setup", "doctor", "accept", "repair", "status", "uninstall"].includes(parsed.positionals?.[0])) {
         const sub = parsed.positionals[0];
         return (await import("./memory-install/cli.mjs")).main([sub, ...rest.slice(rest.indexOf(sub) + 1)]);
       }

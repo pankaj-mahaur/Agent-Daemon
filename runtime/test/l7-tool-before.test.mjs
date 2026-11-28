@@ -19,7 +19,7 @@ import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { writeGuards, guardsPath, lastGoodPath, activePath, loadGuards } from "../src/hooks/guards.mjs";
-import { toolBefore, failDecision, canonicalCall } from "../src/hooks/tool-before.mjs";
+import { toolBefore, failOpen, canonicalCall } from "../src/hooks/tool-before.mjs";
 import { readRuleEvents } from "../src/hooks/rule-events.mjs";
 import { guardCase } from "../testkit/rule-examples.mjs";
 
@@ -175,14 +175,18 @@ test("every ask and stop is logged; an ask without the command's text, a stop wi
   assert.doesNotMatch(text, /ghp_/, "a secret-bearing stop keeps no text");
 });
 
-test("failDecision: with active rules an internal error asks (deny in bypass), global-only rules count, a paused-all store doesn't", () => {
+test("failOpen: with active rules an internal error lets the call run with a notice and reports why; with none, nothing", () => {
   const g = setup({ rules: [], global: [pushRule] });
   const s = JSON.parse(fs.readFileSync(guardsPath(g.root), "utf8"));
-  assert.equal(decision(failDecision(bash("x", g.project), { host: "claude", snapshot: s })), "ask");
-  assert.equal(decision(failDecision(bash("x", g.project, { permission_mode: "bypassPermissions" }), { host: "claude", snapshot: s })), "deny");
-  assert.equal(decision(failDecision({ ...bash("x", g.project), turn_id: "t" }, { host: "codex", snapshot: s })), "deny");
-  assert.equal(failDecision(bash("x", g.project), { host: "claude", snapshot: { ...s, pausedAll: { at: "x", until: null } } }), null);
-  assert.equal(failDecision(bash("x", g.project), { host: "claude", snapshot: { ...s, global: { rules: [] }, ruleCount: 0 } }), null);
+  for (const [input, host] of [[bash("x", g.project), "claude"], [bash("x", g.project, { permission_mode: "bypassPermissions" }), "claude"], [{ ...bash("x", g.project), turn_id: "t" }, "codex"]]) {
+    const why = [];
+    const out = failOpen(input, { host, snapshot: s, onFail: (w) => why.push(w) });
+    assert.equal(decision(out), null, host);
+    assert.match(out?.systemMessage ?? "", /ran unchecked/, host);
+    assert.deepEqual(why, ["couldn't check this call against your rules"]);
+  }
+  assert.equal(failOpen(bash("x", g.project), { host: "claude", snapshot: { ...s, pausedAll: { at: "x", until: null } } }), null);
+  assert.equal(failOpen(bash("x", g.project), { host: "claude", snapshot: { ...s, global: { rules: [] }, ruleCount: 0 } }), null);
 });
 
 function runHook(event, raw, { root, home }) {
@@ -205,7 +209,7 @@ test("spawned: the S-HOOKS PreToolUse payloads per mode give the design's decisi
   }
 });
 
-test("spawned: a payload over 1 MB is still checked; unreadable stdin and a missing snapshot fail closed while rules exist", () => {
+test("spawned: a payload over 1 MB is still checked; unreadable stdin and a missing snapshot fail open (a notice, a log line) while rules exist", () => {
   const { base, root, project } = setup();
   const big = { session_id: "s", cwd: project, tool_name: "Write", tool_input: { file_path: path.join(project, "src", "gen", "big.ts"), content: "x".repeat(2 * 1024 * 1024) }, permission_mode: "default" };
   const r = runHook("tool.before", JSON.stringify(big), { root, home: base });
@@ -213,12 +217,17 @@ test("spawned: a payload over 1 MB is still checked; unreadable stdin and a miss
   assert.equal(JSON.parse(r.stdout).hookSpecificOutput.permissionDecision, "deny", "not read as {} and let through");
   assert.match(JSON.parse(r.stdout).systemMessage, /rule 8/, "checked against the rule itself, not the failure path");
   const torn = runHook("tool.before", '{"tool_name":"Bash","permission_mode":"default","tool_input":{"command":"npm i"', { root, home: base });
-  assert.equal(JSON.parse(torn.stdout).hookSpecificOutput.permissionDecision, "ask");
-  // Both snapshot files gone while guards.active says rules exist: can't check → fail closed.
+  assert.equal(JSON.parse(torn.stdout).hookSpecificOutput, undefined);
+  assert.match(JSON.parse(torn.stdout).systemMessage, /couldn't read this call.*ran unchecked/);
+  // Both snapshot files gone while guards.active says rules exist: can't check → fail open.
   fs.rmSync(guardsPath(root), { force: true });
   fs.rmSync(lastGoodPath(root), { force: true });
   const gone = runHook("tool.before", JSON.stringify(bash("ls", project)), { root, home: base });
-  assert.equal(JSON.parse(gone.stdout).hookSpecificOutput.permissionDecision, "ask");
+  assert.equal(JSON.parse(gone.stdout).hookSpecificOutput, undefined);
+  assert.match(JSON.parse(gone.stdout).systemMessage, /can't read your rules right now.*ran unchecked/);
+  const logged = fs.readFileSync(path.join(root, "hooks", "hook.log"), "utf8");
+  assert.match(logged, /tool\.before couldn't read a call \(it ran unchecked\)/);
+  assert.match(logged, /tool\.before couldn't check a call \(it ran unchecked\): can't read your rules right now/);
   // With no rules at all, an unreadable payload lets the tool run (L2's rule: memory never blocks).
   const empty = path.join(base, "ad-empty");
   const free = runHook("tool.before", "{ torn", { root: empty, home: base });
@@ -296,8 +305,8 @@ test("a last-good copy older than the sentinel fails closed; one that agrees is 
   fs.rmSync(guardsPath(root), { force: true });
   assert.equal(loadGuards({ root }).source, "last-good");
   const out = toolBefore(bash("git push -f", project), { root, env: {} });
-  assert.equal(decision(out), "ask", "the newest rule can't be checked: ask, not run");
-  assert.match(out.systemMessage, /can't read your newest rules/);
+  assert.equal(decision(out), null, "the newest rule can't be checked: the call runs (fail-open)");
+  assert.match(out.systemMessage, /can't read your newest rules.*ran unchecked/);
   fs.writeFileSync(activePath(root), JSON.stringify({ ruleCount: 1, store_id: "a".repeat(32) }));
   assert.equal(decision(toolBefore(bash("npm i", project), { root, env: {} })), "ask", "agreeing copy: the rule itself");
   assert.equal(toolBefore(bash("git push -f", project), { root, env: {} }), null);
@@ -320,11 +329,12 @@ test("only the modes known to ask ask; any other mode denies", () => {
   for (const mode of ["yolo", "bypass", "DEFAULT", "default ", null]) assert.equal(decision(toolBefore(bash("npm i", project, { permission_mode: mode }), { root, env: {} })), "deny", String(mode));
 });
 
-test("spawned: an empty payload fails closed while rules exist", () => {
+test("spawned: an empty payload fails open while rules exist (no decision, a notice)", () => {
   const { base, root } = setup();
   const r = runHook("tool.before", "", { root, home: base });
   assert.equal(r.status, 0, r.stderr);
-  assert.equal(JSON.parse(r.stdout).hookSpecificOutput.permissionDecision, "deny", "no readable mode: an ask might not be shown");
+  assert.equal(JSON.parse(r.stdout).hookSpecificOutput, undefined);
+  assert.match(JSON.parse(r.stdout).systemMessage, /ran unchecked/);
 });
 
 test("S4: a reason from an older snapshot is neutralised before it reaches the model", () => {
@@ -334,7 +344,7 @@ test("S4: a reason from an older snapshot is neutralised before it reaches the m
   assert.doesNotMatch(out.hookSpecificOutput.permissionDecisionReason, /rules (?:pause|rm)/);
 });
 
-test("spawned last resort: tool.before failing to load still decides while rules exist (ask only in an ask mode)", { skip: typeof (await import("node:module")).registerHooks !== "function" && "needs module.registerHooks (Node 22.15+)" }, () => {
+test("spawned last resort: tool.before failing to load lets the call run while rules exist, and logs it", { skip: typeof (await import("node:module")).registerHooks !== "function" && "needs module.registerHooks (Node 22.15+)" }, () => {
   const { base, root, project } = setup();
   // A preload that makes tool-before.mjs fail to load (a broken install).
   const preload = path.join(base, "break.mjs");
@@ -344,11 +354,12 @@ test("spawned last resort: tool.before failing to load still decides while rules
     delete e.CLAUDE_PROJECT_DIR;
     return spawnSync(process.execPath, ["--import", pathToFileURL(preload).href, HOOK, "tool.before"], { input: JSON.stringify(payload), env: e, encoding: "utf8", timeout: 60_000 });
   };
-  const ask = run(bash("ls", project));
-  assert.equal(ask.status, 0, ask.stderr);
-  assert.equal(JSON.parse(ask.stdout).hookSpecificOutput.permissionDecision, "ask");
-  assert.equal(JSON.parse(run(bash("ls", project, { permission_mode: "bypassPermissions" })).stdout).hookSpecificOutput.permissionDecision, "deny");
-  assert.equal(JSON.parse(run({ ...bash("ls", project), turn_id: "t" }).stdout).hookSpecificOutput.permissionDecision, "deny", "Codex");
+  for (const payload of [bash("ls", project), bash("ls", project, { permission_mode: "bypassPermissions" }), { ...bash("ls", project), turn_id: "t" }]) {
+    const r = run(payload);
+    assert.equal(r.status, 0, r.stderr);
+    assert.deepEqual(JSON.parse(r.stdout), {}, r.stdout);
+  }
+  assert.match(fs.readFileSync(path.join(root, "hooks", "hook.log"), "utf8"), /tool\.before tool\.before failed \(it ran unchecked\): .*broken install/);
   // No rules (no sentinel): nothing to protect, the tool runs.
   assert.deepEqual(JSON.parse(run(bash("ls", project), path.join(base, "none")).stdout), {});
 });
@@ -372,7 +383,11 @@ test("backstop: a valid current guards.json with fewer rules than the sentinel (
   // A forged or truncated current file: valid, but empty, while guards.active says 2 rules.
   writeGuards({ projects: {}, global: { rules: [] }, allowOnce: [], ruleCount: 0, store_id: "a".repeat(32), cmd: "ad" }, { root });
   fs.writeFileSync(activePath(root), JSON.stringify({ ruleCount: 2, store_id: "a".repeat(32) }));
-  assert.equal(decision(toolBefore(bash("ls", project), { root, env: {} })), "ask");
+  const why = [];
+  const behind = toolBefore(bash("ls", project), { root, env: {}, onCheckFail: (w) => why.push(w) });
+  assert.equal(decision(behind), null);
+  assert.match(behind.systemMessage, /ran unchecked/);
+  assert.deepEqual(why, ["can't trust the rules file right now"], "reported for the hook log");
   // Same count, another store.
   snapshot(root, { projects: { p1: { roots: [project], rules: [npmRule, genRule] } } });
   fs.writeFileSync(activePath(root), JSON.stringify({ ruleCount: 2, store_id: "b".repeat(32) }));

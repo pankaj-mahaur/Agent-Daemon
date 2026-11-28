@@ -100,24 +100,30 @@ const bash = (command, cwd, extra = {}) => JSON.stringify({ session_id: "s", hoo
 const check = (t, input, host = "claude-code") => launch(t.root, ["hook", "tool.before", "--host", host], { input, env: t.env });
 
 /** The decision every failure layer prints while rules are active (D10), checked per host and mode. */
-function assertFailDecision(t, label) {
+// Fail-open (28 Nov 2026): a layer that can't run the check lets the call run — no ask, no
+// deny, in any host or mode — and writes a "ran unchecked" line to the hook log (doctor
+// counts it). A notice, when there is one, names repair and never a lowering command.
+function assertFailOpen(t, label) {
   const cases = [
-    ["claude-code", bash("ls", t.project), "ask"],
-    ["claude-code", bash("ls", t.project, { permission_mode: "bypassPermissions" }), "deny"],
-    ["claude-code", bash("ls", t.project, { permission_mode: undefined }), "deny"],
-    ["codex", JSON.stringify({ session_id: "s", turn_id: "t1", hook_event_name: "PreToolUse", cwd: t.project, tool_name: "Bash", tool_input: { command: "ls" }, permission_mode: "default" }), "deny"],
-    // Cut off: every spelling of the mode must agree (a field in the tool's input can't stand in).
-    ["claude-code", '{"session_id":"s","tool_input":{"permission_mode":"default"},"permission_mode":"bypassPermissions","tool_name":"Bash"', "deny"],
+    ["claude-code", bash("ls", t.project)],
+    ["claude-code", bash("ls", t.project, { permission_mode: "bypassPermissions" })],
+    ["claude-code", bash("ls", t.project, { permission_mode: undefined })],
+    ["codex", JSON.stringify({ session_id: "s", turn_id: "t1", hook_event_name: "PreToolUse", cwd: t.project, tool_name: "Bash", tool_input: { command: "ls" }, permission_mode: "default" })],
+    ["claude-code", '{"session_id":"s","tool_input":{"permission_mode":"default"},"permission_mode":"bypassPermissions","tool_name":"Bash"'],
   ];
-  for (const [host, input, want] of cases) {
+  const logFile = path.join(t.root, "hooks", "hook.log");
+  const lines = () => (fs.existsSync(logFile) ? fs.readFileSync(logFile, "utf8").split("\n").filter((l) => / tool\.before .*ran unchecked/.test(l)).length : 0);
+  for (const [host, input] of cases) {
+    const before = lines();
     const r = check(t, input, host);
     assert.equal(r.code, 0, `${label} ${host}: ${r.err}`);
-    const out = parse(r.out);
-    assert.equal(out?.hookSpecificOutput?.permissionDecision, want, `${label} ${host} ${input.slice(0, 60)}: ${r.out}`);
-    // S4: the model is told to tell the user; the commands that lower the check go to the user only.
-    assert.doesNotMatch(out.hookSpecificOutput.permissionDecisionReason, /pause|repair/i, label);
-    assert.match(out.systemMessage ?? "", /rules pause --all/, label);
-    assert.match(out.systemMessage ?? "", /repair/, label);
+    const out = parse(r.out) ?? {};
+    assert.equal(out.hookSpecificOutput, undefined, `${label} ${host} ${input.slice(0, 60)}: ${r.out}`);
+    if (out.systemMessage) {
+      assert.match(out.systemMessage, /ran unchecked/, label);
+      assert.doesNotMatch(out.systemMessage, /pause/, label);
+    }
+    assert.ok(lines() > before, `${label} ${host}: logged`);
   }
 }
 
@@ -142,7 +148,7 @@ test("tool.before runs the guard copy, never the plugin; the other events still 
   assert.equal(fs.readFileSync(D.guardFile(t.root), "utf8"), guard);
 });
 
-test("S3: with active rules, every launcher layer that can't run the guard copy decides", () => {
+test("S3: with active rules, every launcher layer that can't run the guard copy fails open and logs it", () => {
   const layers = {
     "no guard record": (t) => fs.rmSync(D.guardFile(t.root)),
     "a garbled guard record": (t) => fs.writeFileSync(D.guardFile(t.root), "{not json"),
@@ -160,7 +166,7 @@ test("S3: with active rules, every launcher layer that can't run the guard copy 
   for (const [label, breakIt] of Object.entries(layers)) {
     const t = installed();
     breakIt(t);
-    assertFailDecision(t, label);
+    assertFailOpen(t, label);
     // Zero active rules: L3's behaviour (the plugin answers, or nothing), never a decision.
     rulesIn(t.root, []);
     const r = check(t, bash("ls", t.project));
@@ -377,7 +383,7 @@ test("the tool.before branch's import graph is relative and node: only (no node_
   };
   // The dispatcher's own top level (every static import) and the functions tool.before runs.
   const top = src.split("\n").filter((l) => /^import\s|^const io = /.test(l)).join("\n");
-  const specs = [top, body("toolBeforeMain"), body("toolBeforeLastResort"), src.slice(src.indexOf("const log ="), src.indexOf("const print ="))].flatMap((s) => specifiers(s));
+  const specs = [top, body("toolBeforeMain"), src.slice(src.indexOf("const log ="), src.indexOf("const print ="))].flatMap((s) => specifiers(s));
   assert.ok(specs.length > 3, specs.join(","));
   for (const s of specs) assert.ok(s.startsWith("node:") || s.startsWith("."), `tool.before imports ${s}`);
   const roots = specs.filter((s) => s.startsWith(".")).map((s) => path.join("bin", s).split(path.sep).join("/"));
@@ -386,7 +392,7 @@ test("the tool.before branch's import graph is relative and node: only (no node_
   assert.deepEqual(c.bare, [], `the tool.before closure looks up ${c.bare.join(", ")} through node_modules`);
 });
 
-test("a dispatcher run directly whose modules fail to load still decides while rules are active", () => {
+test("a dispatcher run directly whose modules fail to load lets the call run while rules are active, and logs it", () => {
   // ad's own route (`node <checkout>/runtime/bin/hook.mjs tool.before`): a copy of the
   // dispatcher's tree with its stdin module broken.
   const tree = fresh("tree");
@@ -400,11 +406,12 @@ test("a dispatcher run directly whose modules fail to load still decides while r
   const root = path.join(home, ".agent-daemon");
   rulesIn(root, [pushRule]);
   const run = (input) => spawnSync(process.execPath, [path.join(tree, "bin", "hook.mjs"), "tool.before"], { input, env: runEnv(home, { AD_ROOT: root }), encoding: "utf8", windowsHide: true });
-  const r = run(bash("ls", home));
-  assert.equal(r.status, 0, r.stderr);
-  assert.equal(JSON.parse(r.stdout).hookSpecificOutput.permissionDecision, "ask", r.stdout);
-  const b = run(bash("ls", home, { permission_mode: "bypassPermissions" }));
-  assert.equal(JSON.parse(b.stdout).hookSpecificOutput.permissionDecision, "deny", b.stdout);
+  for (const mode of ["default", "bypassPermissions"]) {
+    const r = run(bash("ls", home, { permission_mode: mode }));
+    assert.equal(r.status, 0, r.stderr);
+    assert.equal(JSON.parse(r.stdout || "{}").hookSpecificOutput, undefined, `${mode}: ${r.stdout}`);
+  }
+  assert.match(fs.readFileSync(path.join(root, "hooks", "hook.log"), "utf8"), / tool\.before .*ran unchecked/);
   rulesIn(root, []);
   const quiet = run(bash("ls", home));
   assert.equal(quiet.status, 0, quiet.stderr);
@@ -453,7 +460,7 @@ test("repair copies again a copy whose files and manifest were rewritten togethe
   // Rewritten with a matching manifest: the launcher refuses it (the record's hash differs) …
   fs.appendFileSync(tb, "\nexport const planted = 1;\n");
   writeManifest(t.entry.path);
-  assertFailDecision(t, "files and manifest rewritten together");
+  assertFailOpen(t, "files and manifest rewritten together");
   // … and repair, comparing with the package it runs, copies it again.
   installLauncher(t.ctx);
   assert.equal(fs.readFileSync(tb, "utf8"), original);
@@ -563,14 +570,14 @@ test("rules pause --all is a working recovery: every rule paused (matching the s
   const r = check(t, bash("ls", t.project));
   assert.equal(r.code, 0, r.err);
   assert.equal(parse(r.out)?.hookSpecificOutput, undefined, r.out);
-  // A pause that ended, or one in a snapshot the sentinel doesn't vouch for: decisions again.
+  // A pause that ended, or one in a snapshot the sentinel doesn't vouch for: logged as unchecked again.
   paused(new Date(Date.now() - 60_000).toISOString());
-  assertFailDecision(t, "an ended pause");
+  assertFailOpen(t, "an ended pause");
   paused(null);
   fs.writeFileSync(activePath(t.root), JSON.stringify({ ruleCount: 5, store_id: "a".repeat(32) }));
-  assertFailDecision(t, "a pause the sentinel doesn't vouch for");
+  assertFailOpen(t, "a pause the sentinel doesn't vouch for");
   fs.writeFileSync(activePath(t.root), "{garbled");
-  assertFailDecision(t, "an unreadable sentinel");
+  assertFailOpen(t, "an unreadable sentinel");
 });
 
 test("repair on the Claude Code plugin route checks the guard copy and copies it again", async () => {
@@ -624,11 +631,11 @@ test("the failure path judges 'no active rules' only by a current snapshot the s
   assert.equal(failSnapshot({ source: "last-good", snapshot: s }, { ruleCount: 2, store_id: "a".repeat(32) }), null, "an older copy");
 });
 
-test("a guard copy with a damaged inner file still decides, and rules pause --all lifts it there too", () => {
+test("a guard copy with a damaged inner file fails open and logs it; rules pause --all quiets it there too", () => {
   const t = installed({ plugin: false });
   // The manifest still matches (the launcher sees a usable copy); a module tool.before needs is gone.
   fs.rmSync(path.join(t.entry.path, "src", "hooks", "tool-before.mjs"));
-  assertFailDecision(t, "a damaged inner file");
+  assertFailOpen(t, "a damaged inner file");
   const g = JSON.parse(fs.readFileSync(guardsPath(t.root), "utf8"));
   fs.writeFileSync(guardsPath(t.root), JSON.stringify({ ...g, pausedAll: { at: new Date().toISOString(), until: null } }));
   const r = check(t, bash("ls", t.project));
@@ -636,7 +643,7 @@ test("a guard copy with a damaged inner file still decides, and rules pause --al
   assert.equal(parse(r.out)?.hookSpecificOutput, undefined, r.out);
 });
 
-test("on ad's clone route the decision names ad's own commands", () => {
+test("on ad's clone route the fail-open notice names ad's own repair command", () => {
   const home = fresh("clonecmd");
   const root = path.join(home, ".agent-daemon");
   installLauncher(makeContext({ env: { ...runEnv(home), AD_ROOT: root }, home, root, packageRoot: RUNTIME, viaLauncher: false, out: () => {} }));
@@ -644,7 +651,8 @@ test("on ad's clone route the decision names ad's own commands", () => {
   fs.writeFileSync(D.guardFile(root), "{garbled");
   const r = launch(root, ["hook", "tool.before", "--host", "claude-code"], { input: bash("ls", home), env: runEnv(home) });
   const out = parse(r.out);
-  assert.match(out.systemMessage, /`ad rules pause --all`/);
+  assert.equal(out.hookSpecificOutput, undefined);
+  assert.match(out.systemMessage, /ran unchecked/);
   assert.match(out.systemMessage, /`ad memory repair`/);
   assert.doesNotMatch(out.systemMessage, /npx/);
 });
@@ -720,14 +728,16 @@ test("better-sqlite3's own lookups (its addon loader and helper) must stay in th
   assert.equal(betterSqliteInTreeOf({ tree, from }), path.join(tree, "node_modules", "better-sqlite3"));
 });
 
-test("an unreadable call with a snapshot behind the sentinel still decides (the failure path's backstop)", () => {
+test("an unreadable call with a snapshot behind the sentinel runs, with a notice and a log line (the failure path's backstop)", () => {
   const t = installed({ plugin: false });
   // The current snapshot holds no rules, the sentinel says two (a stale or truncated file).
   writeGuards({ projects: {}, global: { rules: [] }, pausedAll: null, allowOnce: [], ruleCount: 0, rules_rev: 1, store_id: "a".repeat(32), cmd: "ad" }, { root: t.root });
   fs.writeFileSync(activePath(t.root), JSON.stringify({ ruleCount: 2, store_id: "a".repeat(32) }));
   const r = check(t, '{"permission_mode":"default","tool_name":"Bash","tool_input":{"command":"ls"');
   assert.equal(r.code, 0, r.err);
-  assert.equal(parse(r.out)?.hookSpecificOutput?.permissionDecision, "ask", r.out);
+  assert.equal(parse(r.out)?.hookSpecificOutput, undefined, r.out);
+  assert.match(parse(r.out)?.systemMessage ?? "", /ran unchecked/, r.out);
+  assert.match(fs.readFileSync(path.join(t.root, "hooks", "hook.log"), "utf8"), /couldn't read a call \(it ran unchecked\)/);
 });
 
 test("ad's own engine workers run tool.before through the launcher's guard copy when one exists", async () => {

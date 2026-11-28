@@ -1046,7 +1046,7 @@ Stray text on top of ad's screen while it runs (a library writing straight to th
 
 **Symptom:** Claude Code shows `ad: the rules file was unreadable; using the last good copy.` or `ad: the rules file is unreadable, so no rules apply right now.` `ad doctor` shows a `Rules file` row marked ✗.
 
-**Cause:** the rules check reads only `~/.agent-daemon/guards.json` (never the memory store), so it stays fast. ad writes that file whole and keeps the previous good one as `guards.last-good.json`. A hand edit, a full disk or a copy from another machine can leave it unreadable. With the last good copy, the rules from before your latest change apply. With neither, the check can't tell which rules apply: while you have rules (ad keeps `guards.active` beside the file to say so), every call it covers is asked about (stopped in bypass and don't-ask modes, and in a host that can't ask) until the file is rebuilt. With no rules, nothing applies.
+**Cause:** the rules check reads only `~/.agent-daemon/guards.json` (never the memory store), so it stays fast. ad writes that file whole and keeps the previous good one as `guards.last-good.json`. A hand edit, a full disk or a copy from another machine can leave it unreadable. With the last good copy, the rules from before your latest change apply. With neither, the check can't tell which rules apply: while you have rules (ad keeps `guards.active` beside the file to say so), every call it covers runs unchecked, with a notice and a hook log line, until the file is rebuilt. With no rules, nothing applies.
 
 **Fix:**
 1. Look at the file: `node -e "JSON.parse(require('fs').readFileSync(process.argv[1], 'utf8'))" ~/.agent-daemon/guards.json` prints where it breaks. (On Windows the folder is `%USERPROFILE%\.agent-daemon`, or your `AD_ROOT`.)
@@ -1231,24 +1231,24 @@ These are information, not failures: other memory that loads next to ad's learni
 
 ## 120. Every tool call is blocked
 
-**Symptom:** in Claude Code every Bash, Write or Edit call (Read too, with the starter policy's `.env` rule) is blocked, with node's missing-file error, a timeout, or `ad: can't read your rules right now · pause rules: … · repair: …`.
+**Symptom:** in Claude Code every Bash, Write or Edit call (Read too, with the starter policy's `.env` rule) is blocked, with node's missing-file error or a timeout.
 
-**Cause:** while you have rules, ad's `tool.before` entry in your user settings fails closed (`onFailure: "block"`): a rules check that can't run blocks the call instead of letting it through. It can't run when ad's folder (`~/.agent-daemon`) was deleted or moved, the copy of the package it runs is gone, or the rules file can't be read or trusted.
+**Cause:** an entry from 3.2.0. This version's rules check fails open (a check that crashes, times out or can't read your rules lets the call run, with a notice), but version 3.2.0 set ad's `tool.before` entry in your user settings to `onFailure: "block"` while you had rules, so a check that can't run at all blocks the call. It can't run when ad's folder (`~/.agent-daemon`) was deleted or moved, or the copy of the package it runs is gone. The next setup, `repair` or `ad init` puts the entry back to fail-open.
 
 **Fix**, in your own terminal (none of these needs the hook):
-- **Pause your rules:** `npx -y agent-daemon-memory rules pause --all` (or `ad rules pause --all`). With nothing in force, a rules file that can't be read no longer blocks anything. Self-protection keeps running.
+- **Pause your rules:** `npx -y agent-daemon-memory rules pause --all` (or `ad rules pause --all`). With nothing in force, the 3.2.0 entry has nothing left to block. Self-protection keeps running.
 - **ad's folder was deleted:** `npx -y agent-daemon-memory@<version> repair` puts back the launcher and the copy the check runs. Use the version your settings entry names, or the one you installed.
 - **Neither works:** open `~/.claude/settings.json` and delete the `PreToolUse` entry whose command runs `memory/launch/run.mjs hook tool.before` (or ad's own `hook.mjs tool.before`). Then restart Claude Code: it reads hooks at session start.
 
 Then run `doctor` and look at the `rules.` rows and `Rules file` (#95).
 
-## 121. ad's rules check still blocks after I removed my last rule
+## 121. ad's rules check still blocks, or still covers Read
 
-**Symptom:** you have no rules left, but `doctor` shows `rules.switch … no rule is left, but ad's rules check still fails closed`, and a check that fails still blocks the call.
+**Symptom:** `doctor` shows `rules.switch … still fails closed as 3.2.0 left it`, and a check that fails still blocks the call. Or `rules.switch … Read stays in it although no .env rule is left`.
 
-**Cause:** putting the entry back to the values it had before (its `onFailure` and `timeout`, and dropping Read) lowers enforcement, so ad does it only in a run that has your review from your own terminal. When the last rule went, that step didn't finish: Claude Code was writing the settings file, the file couldn't be read or written, or the rules file couldn't be trusted. Or the change was seen first by a run without your review (`repair`, `setup`), which only ever raises the check.
+**Cause:** version 3.2.0 made ad's `tool.before` entry fail closed (`onFailure: "block"`, `timeout: 10`) while rules existed. This version fails open and puts the entry's own values back, but only when setup, `repair` or `ad init` runs. Read is different: taking it out of the entry lowers what the check covers, so ad does it only in a run that has your review from your own terminal, and that step didn't finish (Claude Code was writing the settings file, the file couldn't be read or written, or the change was seen first by a run without your review).
 
-**Fix:** run `review` in your own terminal (`npx -y agent-daemon-memory review` or `ad review`). The next review puts the entry back; nothing else in your settings changes. Claude Code uses it from your next session.
+**Fix:** for the 3.2.0 entry, run `repair` (`npx -y agent-daemon-memory repair` or `ad memory repair`): it puts back the `onFailure` and `timeout` the entry had before (a value you changed yourself stays), with no review needed. For Read, run `review` in your own terminal (`npx -y agent-daemon-memory review` or `ad review`). Nothing else in your settings changes. Claude Code uses the entry from your next session.
 
 ## 122. The agent says ad stopped a change to its own files
 

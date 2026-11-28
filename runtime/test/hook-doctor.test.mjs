@@ -1,5 +1,5 @@
 // L2 part 3: `ad doctor`'s hook checks (hooks/hook-doctor.mjs): a step run
-// twice across settings files, the memory plugin, fail-closed mode and the
+// twice across settings files, the memory plugin, the rules check's mode and the
 // Claude Code version it needs, Codex hook trust (the S-HOOKS untrusted
 // capture), the hook log's tail; and the rows in a spawned doctor run.
 
@@ -10,7 +10,7 @@ import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { codexTrust, duplicateRow, execFormRow, failClosedRows, logRow, memoryPluginState, pluginRow, ruleCount, rulesFileRow, scriptRow, transientInstall } from "../src/hooks/hook-doctor.mjs";
+import { codexTrust, duplicateRow, execFormRow, logRow, memoryPluginState, pluginRow, ruleCheckRows, ruleCount, rulesFileRow, scriptRow, transientInstall } from "../src/hooks/hook-doctor.mjs";
 import { hookLog, hookLogTail } from "../src/hooks/hook-log.mjs";
 import { HOOK_PATH } from "../src/hooks/routes.mjs";
 
@@ -111,22 +111,42 @@ test("the hook script: a dead path, a copy that may go, and the exec form on an 
   }
 });
 
-test("fail-closed mode: advisory with no rules, flagged with rules, and the Claude Code version onFailure needs", () => {
-  const advisory = [{ name: "u", hooks: { PreToolUse: [route("tool.before", "Bash")] } }];
-  const [cc, cx] = failClosedRows({ sources: advisory, rules: 0 });
+test("rules check mode: installed and fail-open with or without rules; recent failures flag it; a 3.2.0 block names repair", async () => {
+  const open = [{ name: "u", hooks: { PreToolUse: [route("tool.before", "Bash")] } }];
+  const [cc, cx] = ruleCheckRows({ sources: open, rules: 0 });
   assert.equal(cc.ok, true);
-  assert.match(cc.note, /advisory: no rules yet/);
+  assert.match(cc.note, /installed, fails open.*\(no rules yet\)/);
   assert.match(cx.note, /Codex runs the tool when a hook fails/);
-  assert.equal(failClosedRows({ sources: advisory, rules: 2 })[0].ok, false, "rules exist but a crash lets the tool run");
-  const closed = [{ name: "u", hooks: { PreToolUse: [route("tool.before", "Bash", { onFailure: "block" })] } }];
-  assert.equal(failClosedRows({ sources: closed, rules: 2, claudeVersion: "2.1.314" }).at(-1).ok, true);
-  assert.equal(failClosedRows({ sources: closed, rules: 2, claudeVersion: "2.1.295" }).at(-1).ok, true);
-  const old = failClosedRows({ sources: closed, rules: 2, claudeVersion: "2.1.200" }).at(-1);
-  assert.equal(old.ok, false);
-  assert.match(old.note, /needs 2\.1\.295/);
-  assert.equal(failClosedRows({ sources: closed, rules: 2, claudeVersion: null }).at(-1).ok, false, "an unknown version isn't assumed new enough");
-  assert.deepEqual(failClosedRows({ sources: [], rules: 0 }), [], "no rules check route: nothing to say (the presence row covers it)");
-  // Paused rules count (L7 D13: the check stays fail-closed through a pause), global ones too.
+  assert.equal(ruleCheckRows({ sources: open, rules: 2 })[0].ok, true, "rules don't change the mode");
+  const failed = ruleCheckRows({ sources: open, rules: 2, failures: 3 })[0];
+  assert.equal(failed.ok, false);
+  assert.match(failed.note, /failed 3 time\(s\) in the last 24 h.*hook log/);
+  const legacy = ruleCheckRows({ sources: [{ name: "u", hooks: { PreToolUse: [route("tool.before", "Bash", { onFailure: "block" })] } }], rules: 2 })[0];
+  assert.equal(legacy.ok, false);
+  assert.match(legacy.note, /3\.2\.0.*run repair/);
+  assert.deepEqual(ruleCheckRows({ sources: [], rules: 0 }), [], "no rules check route: nothing to say (the presence row covers it)");
+  // The hook log's tool.before failures in the last 24 h: crashes, unreadable calls, timeouts.
+  const { recentCheckFailures, hookLog } = await import("../src/hooks/hook-log.mjs");
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "ad-hooklog-"));
+  try {
+    const now = Date.parse("2026-11-28T12:00:00Z");
+    const at = (h) => ({ root, now: new Date(now - h * 3_600_000) });
+    hookLog("tool.before", "failed: boom", at(1));
+    hookLog("tool.before", "couldn't check a call against the rules: x", at(2));
+    hookLog("tool.before", "timed out: the rules check was still running after 4.5 s", at(3));
+    hookLog("tool.before", "couldn't record a tmux session: x", at(1));
+    hookLog("prompt.submit", "failed: other event", at(1));
+    hookLog("tool.before", "failed: too old", at(30));
+    // A long error (a module path on macOS or Windows) is cut at 300 characters: the kind and
+    // "ran unchecked" come first, so they survive the cut.
+    hookLog("tool.before", `tool.before failed (it ran unchecked): Cannot find module '${"/very/long/temp/folder".repeat(20)}/tool-before.mjs'`, at(1));
+    assert.match(fs.readFileSync(path.join(root, "hooks", "hook.log"), "utf8"), /tool\.before tool\.before failed \(it ran unchecked\): Cannot find/);
+    assert.equal(recentCheckFailures({ root, now }), 4);
+    assert.equal(recentCheckFailures({ root: path.join(root, "none"), now }), 0, "no log: none");
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+  // Paused rules count, global ones too.
   assert.equal(ruleCount({ projects: { a: { rules: [1, 2] }, b: { rules: [3], paused: true }, c: {} } }), 3);
 });
 
@@ -185,7 +205,7 @@ test("spawned ad doctor: hook rows for duplicates, mode and the log", () => {
     const r = spawnSync(process.execPath, [CLI, "doctor", "--cwd", home], { env, encoding: "utf8", timeout: 120_000 });
     const out = r.stdout + r.stderr;
     assert.match(out, /Hook routes.*run twice: user-prompt-extract/);
-    assert.match(out, /Rules check mode \(Claude Code\).*advisory: no rules yet/);
+    assert.match(out, /Rules check mode \(Claude Code\).*fails open.*no rules yet/);
     assert.match(out, /Hook log.*couldn't check a call/);
     assert.match(out, /Hook dispatcher.*1 hook entry loads the whole CLI/);
   } finally {

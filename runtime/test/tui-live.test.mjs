@@ -587,6 +587,10 @@ test("Part 5 live: a background terminal outlives the turn; /ps lists it and /st
       return false;
     }
   };
+  // The engine's Linux sandbox once left an empty /tmp/.git here (a writable /tmp
+  // root); the mock home now excludes /tmp, and this run must not make one.
+  const strayGit = "/tmp/.git";
+  const strayBefore = process.platform === "linux" && existsSync(strayGit);
   let t;
   let pid = null;
   try {
@@ -627,6 +631,7 @@ test("Part 5 live: a background terminal outlives the turn; /ps lists it and /st
     await settle(200);
     t.type("\x03");
     assert.equal((await t.exit).exitCode, 0);
+    if (process.platform === "linux" && !strayBefore) assert.equal(existsSync(strayGit), false, "the run left a stray /tmp/.git");
   } catch (err) {
     err.message += `\n--- model requests ---\n${mock.requests.map((r) => JSON.stringify(r.text)).join("\n")}`;
     throw err;

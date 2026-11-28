@@ -10,14 +10,16 @@
 
 import { randomUUID } from "node:crypto";
 import { mkdirSync, readdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
-import { homedir, tmpdir, userInfo } from "node:os";
+import { homedir, userInfo } from "node:os";
 import { basename, dirname, join } from "node:path";
+import { testScratchDir } from "./test-scratch.mjs";
 import { classifyHolder, identityOf as osIdentityOf, selfIdentity } from "./process-identity.mjs";
 
 /**
  * ~/.agent-daemon/locks, computed at call time (a test that fakes HOME after
  * import gets its own folder). Under `node --test` with the real home, a
- * per-process temp folder instead, so no test ever writes the user's locks.
+ * per-process temp folder instead, so no test ever writes the user's locks;
+ * the process removes it when it exits (test-scratch.mjs).
  */
 export function defaultLockDir() {
   const home = homedir();
@@ -28,7 +30,7 @@ export function defaultLockDir() {
     } catch {
       // no passwd entry: treat as faked
     }
-    if (real && real === home) return join(tmpdir(), `ad-test-locks-${process.pid}`);
+    if (real && real === home) return testScratchDir("ad-test-locks");
   }
   return join(home, ".agent-daemon", "locks");
 }

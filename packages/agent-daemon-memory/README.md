@@ -26,6 +26,7 @@ prints the `setup` command to finish with.
 | `install [--host <id>] [--yes] [--dry-run] [--capture auto\|hooks\|tools] [--no-plugin] [--no-setup]` | add the server to the hosts it finds (backup first), then run `setup` |
 | `setup [--host claude-code\|codex] [--no-plugin] [--dry-run]` | add the memory hooks to Codex, and to Claude Code with the plugin or `--no-plugin` (in your own terminal) |
 | `doctor [--json]` | check each host's entry and talk to the server the way the host does; in Codex, whether you trusted the hooks; a Readiness section per host says what works there and what's left to do |
+| `accept --host claude-code\|codex [--surface cli\|desktop\|vscode] [--recall passed\|failed] [--out <file>]` | for beta testers: check the activation path on your host and write one acceptance record (JSON) to attach to a [beta acceptance issue](https://github.com/pankaj-mahaur/Agent-Daemon/issues/new?template=beta-acceptance.yml); it never changes your memory |
 | `repair [--host <id>]` | put back an entry the installer owns |
 | `status [--json]` | what is installed where |
 | `uninstall [--host <id>] [--purge-data]` | remove exactly what it and `setup` added, keep what you changed, and list both; memory data stays unless you ask |

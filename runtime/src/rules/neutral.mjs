@@ -4,10 +4,10 @@
 // service) and again when the hook renders it (a snapshot written by an older writer).
 // Pure, no dependencies: the hook path imports it.
 
-import { PRODUCT, LEGACY_NAMES } from "../product.mjs";
+import { PRODUCT, RETIRED_NAMES } from "../product.mjs";
 
 /** Every command word that runs ad: its CLI, the package bin, the decided name and every alias. */
-export const ENTRY_NAMES = [...new Set(["ad", "agent-daemon", "teachonce", PRODUCT.bin, PRODUCT.package, ...LEGACY_NAMES])];
+export const ENTRY_NAMES = [...new Set(["ad", "agent-daemon", "teachonce", PRODUCT.bin, PRODUCT.package, ...RETIRED_NAMES])];
 const esc = (x) => x.replace(/[.*+?^${}()|[\]\\]/g, (c) => "\\" + c);
 
 // Each token has one way to match (no nested alternatives over the same text), so hostile

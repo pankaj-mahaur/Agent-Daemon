@@ -32,3 +32,30 @@ check, the date) and link it in the Evidence column.
 The memory server needs Node 22.16 or newer (built-in SQLite with full-text
 search). CI runs the memory tests on Windows, macOS and Linux with Node 22.16
 and 24.
+
+## How to file an acceptance record
+
+On the host you want to record, with ad's memory set up the way you normally
+use it, run this in a terminal or in the agent's own shell (it needs no
+review token):
+
+```sh
+npx -y agent-daemon-memory@beta accept --host claude-code --surface cli   # or desktop, vscode
+npx -y agent-daemon-memory@beta accept --host codex
+```
+
+From ad's clone, `ad memory accept --host <host>` does the same. It writes one
+JSON file (in `~/.agent-daemon/acceptance/`, or `--out <file>`) with the fields
+above, reusing `doctor`'s checks: host and version, the Claude Code surface (a
+separate row each for the CLI, the desktop app and VS Code chat; read from the
+agent's shell when you don't pass `--surface`), OS, route, install command,
+the tools the installed entry lists, whether it binds to a project, the capture
+path, a recall probe, the date, and for Codex the `/hooks` trust status. The
+server probe uses a throw-away store and project folder, removed afterwards, so
+your memory is never changed. What it can't check from outside a live session
+is listed under `manualSteps`: confirm the tools in the host's `/mcp`, see the
+"saved for review" notice after a correction, and check that a new session
+recalls an accepted learning, then rerun with `--recall passed` (or `failed`).
+
+Attach the file to a [beta acceptance issue](https://github.com/pankaj-mahaur/Agent-Daemon/issues/new?template=beta-acceptance.yml).
+A row moves to tested live only from a passing record on the host itself.

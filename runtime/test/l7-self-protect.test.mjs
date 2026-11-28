@@ -162,7 +162,7 @@ test("tool.before: self-protection first, deny wins either way, an ask on Codex 
   assert.equal(run("ad rules resume --all").permissionDecision, "deny");
 });
 
-test("a self-protection check that breaks stops a call naming ad itself, even with no rules", () => {
+test("a self-protection check that breaks lets the call run (fail-open) and logs it, even for a call naming ad itself", () => {
   const tree = fs.mkdtempSync(path.join(TMP, "tree-"));
   for (const rel of closure(["bin/hook.mjs"]).files) {
     fs.mkdirSync(path.dirname(path.join(tree, rel)), { recursive: true });
@@ -176,12 +176,11 @@ test("a self-protection check that breaks stops a call naming ad itself, even wi
     assert.equal(r.status, 0, r.stderr);
     return r.stdout.trim() ? JSON.parse(r.stdout).hookSpecificOutput : null;
   };
-  assert.equal(run("ad remember x").permissionDecision, "deny");
-  assert.equal(run("node ~/.agent-daemon/memory/launch/run.mjs hook x").permissionDecision, "deny");
-  // A weak trigger only (no ad name, no ad state): asked, as the check had something to look at.
-  assert.equal(run("tmux new -d 'npm run dev'").permissionDecision, "ask");
-  // Nothing for self-protection at all: nothing to stop.
-  assert.equal(run("npm test"), null);
+  for (const command of ["ad remember x", "node ~/.agent-daemon/memory/launch/run.mjs hook x", "tmux new -d 'npm run dev'", "npm test"]) {
+    assert.equal(run(command)?.permissionDecision, undefined, command);
+  }
+  const log = path.join(home, ".agent-daemon", "hooks", "hook.log");
+  assert.match(fs.readFileSync(log, "utf8"), /tool\.before couldn't check a call against the rules \(it ran unchecked\): planted/);
 });
 
 test("every reviewToken( call site maps to verbs self-protection keeps from the agent's shell", () => {

@@ -2,15 +2,23 @@
 // API the memory store uses, so the memory package needs no native build.
 // Every case runs on each driver that loads here.
 
-import { test } from "node:test";
+import { after, test } from "node:test";
+import { removeTempDirs } from "../testkit/temp-cleanup.mjs";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { availableDrivers, hasFts5, openDatabase, wrapNodeSqlite } from "../src/memory/driver.mjs";
 
+// Every temp folder this file makes goes when its tests are done (FINAL-PLAN W7).
+const madeTemp = [];
+const track = (dir) => (madeTemp.push(dir), dir);
+after(async () => {
+  await removeTempDirs(madeTemp);
+});
+
 const drivers = await availableDrivers();
-const tmp = () => path.join(fs.mkdtempSync(path.join(os.tmpdir(), "ad-driver-")), "t.db");
+const tmp = () => path.join(track(fs.mkdtempSync(path.join(os.tmpdir(), "ad-driver-"))), "t.db");
 const env = (d) => ({ AD_SQLITE_DRIVER: d });
 
 test("node:sqlite is available on this Node (the memory package's driver)", () => {

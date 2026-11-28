@@ -41,9 +41,8 @@ export function claudeSettingsFile(ctx) {
 /** One route's handler through the launcher (exec form: no shell). */
 export function launcherHandler(launcher, route, host = "claude-code") {
   const h = { type: "command", command: "node", args: [launcher, "hook", route.event, "--host", host], timeout: route.timeout };
-  // A tool.before that can't run never blocks a tool call by default (02 §3); while rules
-  // exist the switch raises it to "block" (L7 D13), and setup carries a "block" from an
-  // entry of ad's own it takes over (D10).
+  // A tool.before that can't run never blocks a tool call (02 §3): ad's rules check fails
+  // open, with or without rules, and nothing of ad's writes "block" (28 Nov 2026).
   if (route.event === "tool.before") h.onFailure = "continue";
   return h;
 }
@@ -352,10 +351,9 @@ export function planClaudeSetup(text, { launcher, routes, marker = true, owned =
       }));
     }
   }
-  // Taking an entry over never lowers the check (S1): "block" and the longest timeout carry.
+  // Taking an entry over keeps the longest timeout; never an onFailure "block" (fail-open).
   const raise = (h) => {
     const next = { ...h };
-    if (adopt.some((a) => a.handler.onFailure === "block")) next.onFailure = "block";
     const longest = Math.max(0, ...adopt.map((a) => (Number.isFinite(a.handler.timeout) ? a.handler.timeout : 0)));
     if (longest > (next.timeout ?? 0)) next.timeout = longest;
     return next;
@@ -385,10 +383,10 @@ export function planClaudeSetup(text, { launcher, routes, marker = true, owned =
       continue;
     }
     const live = found[0].handler;
-    // onFailure and timeout are ad's to change later (the review service): a difference
-    // there alone is not a new version of the entry, and is never undone here.
+    // onFailure and timeout are ad's to change later (the rule switch puts back what 3.2.0
+    // raised): a difference there alone is not a new version of the entry.
     if (canonicalSha256(live, { kind: "hook" }) === canonicalSha256(want, { kind: "hook" })) {
-      // A live entry below what it takes over is raised to it (never lowered).
+      // A live entry with a shorter timeout than what it takes over gets the longer one.
       const raised = guardRoute ? raise(live) : live;
       if (raised.onFailure !== live.onFailure || raised.timeout !== live.timeout) {
         push({ path: ["hooks", route.hostEvent, found[0].gi, "hooks", found[0].hi], value: raised });
@@ -404,7 +402,6 @@ export function planClaudeSetup(text, { launcher, routes, marker = true, owned =
       results.push({ kind: "hook", event: route.event, action: "same", item: { ...item, value: live } });
     } else if (mine && canonicalSha256(live, { kind: "hook" }) === mine.canonicalSha256) {
       const next = { ...want };
-      if (live.onFailure === "block") next.onFailure = "block";
       if (Number.isFinite(live.timeout) && live.timeout > next.timeout) next.timeout = live.timeout;
       push({ path: ["hooks", route.hostEvent, found[0].gi, "hooks", found[0].hi], value: next });
       results.push({ kind: "hook", event: route.event, action: "update", item: { ...item, value: next } });
@@ -878,12 +875,13 @@ export async function setup(opts = {}) {
         // Set up again: its entries capture again (uninstall turned the host off).
         if (!opts.dryRun && r.code !== 1) setHostDisabled(distsFile(ctx.root), id, false);
       }
-      // L7 D13: an entry written while rules exist fails closed from the start (a raise: no
-      // token needed, and setup never lowers it).
+      // L7 D13: an entry written while an .env rule exists covers Read from the start (no
+      // token needed to add it), and 3.2.0's fail-closed raise goes back (fail-open).
       if (!opts.dryRun && works.some(([id, w]) => id === "claude-code" && w && !w.none)) {
         const { switchLocked } = await import("./rule-switch.mjs");
         const s = await switchLocked({ ctx });
-        if (s.changed && s.active) out("✓ rules exist, so ad's rules check fails closed (a failed check blocks the tool call)");
+        if (s.restored) out("✓ ad's rules check fails open again: the onFailure and timeout it had before 3.2.0 raised them are back");
+        if (s.changed && s.readMatcher) out("✓ an .env rule exists, so ad's rules check covers the Read tool too");
         if (s.why) out(`! ${s.why}`);
       }
     });
@@ -903,17 +901,29 @@ export async function setup(opts = {}) {
 const GATED = (item) => (item.kind === "hook" && item.locator?.event === "tool.before") || item.kind === "env";
 
 /**
- * The ops that put back what the rule switch raised in one located handler (L7 D13): a field
- * still at the raised value returns to orig (absence included); one changed since stays.
+ * The ops that put back what 3.2.0's rule switch raised in one located handler (onFailure
+ * "block", the 10 s timeout): a field still at the raised value returns to orig (absence
+ * included); one changed since stays. Fail-open since 28 Nov 2026: nothing raises it now.
+ */
+export function legacyRaiseOps(item, loc, { blockTimeout = 10 } = {}) {
+  const o = item.orig;
+  const h = loc.handler;
+  const at = ["hooks", item.locator.hostEvent, loc.gi, "hooks", loc.hi];
+  const ops = [];
+  if (!o?.had || !("onFailure" in o.had || "timeout" in o.had)) return ops;
+  if (h.onFailure === "block" && !(o.had.onFailure && o.onFailure === "block")) ops.push({ path: [...at, "onFailure"], value: o.had.onFailure ? o.onFailure : undefined });
+  if (h.timeout === blockTimeout && !(o.had.timeout && o.timeout === blockTimeout)) ops.push({ path: [...at, "timeout"], value: o.had.timeout ? o.timeout : undefined });
+  return ops;
+}
+
+/**
+ * The ops that put back everything the rule switch changed in one located handler: 3.2.0's
+ * raise (legacyRaiseOps) and Read, only when ad added it.
  */
 export function restoreOps(item, loc, { blockTimeout = 10 } = {}) {
   const o = item.orig;
-  const h = loc.handler;
-  const at = ["hooks", item.locator.hostEvent, loc.gi];
-  const ops = [];
-  if (h.onFailure === "block" && !(o.had?.onFailure && o.onFailure === "block")) ops.push({ path: [...at, "hooks", loc.hi, "onFailure"], value: o.had?.onFailure ? o.onFailure : undefined });
-  if (h.timeout === blockTimeout && !(o.had?.timeout && o.timeout === blockTimeout)) ops.push({ path: [...at, "hooks", loc.hi, "timeout"], value: o.had?.timeout ? o.timeout : undefined });
-  if (o.readAdded && String(loc.matcher ?? "").split("|").includes("Read")) ops.push({ path: [...at, "matcher"], value: String(loc.matcher).split("|").filter((x) => x !== "Read").join("|") });
+  const ops = legacyRaiseOps(item, loc, { blockTimeout });
+  if (o.readAdded && String(loc.matcher ?? "").split("|").includes("Read")) ops.push({ path: ["hooks", item.locator.hostEvent, loc.gi, "matcher"], value: String(loc.matcher).split("|").filter((x) => x !== "Read").join("|") });
   return ops;
 }
 
@@ -981,7 +991,7 @@ export async function removeSettingsItems(ctx, file, items, gate) {
         continue;
       }
       ops.push(...back);
-      r.why += c.item.orig ? "; it has the values it had before ad's rules made it fail closed" : '; it now has onFailure "continue", so it can\'t block a tool call';
+      r.why += c.item.orig ? "; it has the values it had before ad's rules changed it" : '; it now has onFailure "continue", so it can\'t block a tool call';
     }
     const hookRemovals = removals.filter((r) => r.item.kind === "hook").sort((a, b) => b.loc.gi - a.loc.gi || b.loc.hi - a.loc.hi);
     const notes = [];

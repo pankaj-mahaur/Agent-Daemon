@@ -287,7 +287,7 @@ test("a handle shared by two stops is resolved by the user's pick", async () => 
   assert.match(rules.findAllowable({ root: w.root, rule: w.rules.npm, pick: String(b.number) }).view, /install b/);
 });
 
-test("a rebuild that can't write the snapshot puts the sentinel back; a snapshot without a store id fails closed", async () => {
+test("a rebuild that can't write the snapshot puts the sentinel back; a snapshot without a store id fails open with a notice", async () => {
   const w = await world();
   const sentinel = fs.readFileSync(activePath(w.root), "utf8");
   const g = guardsPath(w.root);
@@ -303,7 +303,9 @@ test("a rebuild that can't write the snapshot puts the sentinel back; a snapshot
   const s = JSON.parse(saved);
   delete s.store_id;
   fs.writeFileSync(g, JSON.stringify(s));
-  assert.equal(decision(decide(w, bash("ls", w.project))), "ask", "the sentinel names a store the file doesn't");
+  const out = decide(w, bash("ls", w.project));
+  assert.equal(decision(out), null, "the sentinel names a store the file doesn't: the call runs");
+  assert.match(out?.systemMessage ?? "", /can't trust the rules file.*ran unchecked/);
 });
 
 test("spawned: a rebuild racing a hook never revives a consumed token", async () => {

@@ -12,6 +12,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpath
 import { homedir, tmpdir, userInfo } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { ownEngineHomeDefaultRefusal, ownEngineHomeStartRefusal, envConflictRefusal } from "../attribution.mjs";
+import { testScratchDir } from "../../test-scratch.mjs";
 import { engineError } from "./errors.mjs";
 import { createLegacyLink, defaultRoot, entryKind, OLD_HOME_NAME, resolveHomeState } from "./home-resolve.mjs";
 
@@ -320,7 +321,7 @@ export function defaultLaunchRoot() {
     } catch {
       // no passwd entry: treat as faked
     }
-    if (real && real === home) return join(tmpdir(), `ad-test-launch-${process.pid}`);
+    if (real && real === home) return testScratchDir("ad-test-launch");
   }
   return defaultRoot();
 }

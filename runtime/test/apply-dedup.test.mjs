@@ -10,7 +10,8 @@
 // uniqueness in the episodic store, but appendToMemory just appended blindly.
 // These tests pin the new dedup behavior.
 
-import { test } from "node:test";
+import { after, test } from "node:test";
+import { removeTempDirs } from "../testkit/temp-cleanup.mjs";
 import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import path from "node:path";
@@ -18,15 +19,23 @@ import os from "node:os";
 import { applyLearnings as applyToStore } from "../src/digest/apply.mjs";
 import { appendToMemory } from "../src/digest/proposals.mjs";
 
+// Every temp folder this file makes goes when its tests are done (FINAL-PLAN W7).
+const madeTemp = [];
+const track = (dir) => (madeTemp.push(dir), dir);
+after(async () => {
+  (await import("../src/memory/episodic.mjs")).closeDb(); // Windows can't delete an open database
+  await removeTempDirs(madeTemp);
+});
+
 // Isolation: the drain and apply write the episodic DB (and user.md) under
 // HOME; point it at a temp folder so the real ~/.agent-daemon is never touched.
-const FAKE_HOME = await fs.mkdtemp(path.join(os.tmpdir(), "ad-test-home-"));
+const FAKE_HOME = track(await fs.mkdtemp(path.join(os.tmpdir(), "ad-test-home-")));
 process.env.HOME = FAKE_HOME;
 process.env.USERPROFILE = FAKE_HOME;
 delete process.env.AD_ROOT;
 
 async function makeTmp() {
-  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "ad-apply-dedup-"));
+  const dir = track(await fs.mkdtemp(path.join(os.tmpdir(), "ad-apply-dedup-")));
   await fs.mkdir(path.join(dir, ".agent-daemon", "memory"), { recursive: true });
   await fs.writeFile(path.join(dir, ".agent-daemon", "memory", "activeContext.md"), "# Active context\n\n", "utf8");
   return dir;

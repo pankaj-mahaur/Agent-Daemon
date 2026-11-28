@@ -213,6 +213,13 @@ export function writeMockCodexHome(home, { url, approvalPolicy = "on-request", s
     `apps = false`,
     `shell_snapshot = false`,
     ``,
+    // The project folder is the only writable root: on Linux the sandbox mounts each
+    // root's .git read-only, which for /tmp leaves an empty /tmp/.git behind, and
+    // then every test under /tmp looks like it is inside a repository.
+    `[sandbox_workspace_write]`,
+    `exclude_slash_tmp = true`,
+    `exclude_tmpdir_env_var = true`,
+    ``,
     `[model_providers.mock]`,
     `name = "mock"`,
     `base_url = "${url}"`,

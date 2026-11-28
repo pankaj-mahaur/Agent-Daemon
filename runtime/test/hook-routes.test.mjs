@@ -4,7 +4,8 @@
 // the dispatcher events that took over the older `ad hook …` entries.
 // Temp homes and AD_ROOT only; no host runs.
 
-import { test } from "node:test";
+import { after, test } from "node:test";
+import { removeTempDirs } from "../testkit/temp-cleanup.mjs";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
@@ -14,8 +15,16 @@ import { fileURLToPath } from "node:url";
 import { EVENTS, HOOK_PATH, ROUTES, claudeGroup, classifyHandler, duplicateSteps, entryAlive, installedSteps, planClaudeHooks, routesFor } from "../src/hooks/routes.mjs";
 import { resolveProfile } from "../src/profiles.mjs";
 
+// Every temp folder this file makes goes when its tests are done (FINAL-PLAN W7).
+const madeTemp = [];
+const track = (dir) => (madeTemp.push(dir), dir);
+// The hooks here start detached jobs that may recreate a folder after its test: wait until it stays gone.
+after(async () => {
+  await removeTempDirs(madeTemp, { stableMs: 2000 });
+});
+
 const CLI = fileURLToPath(new URL("../src/cli.mjs", import.meta.url));
-const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), "ad-routes-"));
+const tmp = () => track(fs.mkdtempSync(path.join(os.tmpdir(), "ad-routes-")));
 const stepsOf = async (profile) => (await resolveProfile(profile)).hooks.map((h) => h.id);
 const key = (r) => `${r.hostEvent}:${r.event}`;
 
@@ -123,7 +132,7 @@ test("planClaudeHooks keeps the user's settings on ad's entries it replaces; the
   assert.equal(planClaudeHooks(shell.hooks, { steps, hookPath, form: "exec" }).changed, true);
 });
 
-test("planClaudeHooks: older entries become routes; the user's hooks, a guard and onFailure stay; a second run changes nothing", async () => {
+test("planClaudeHooks: older entries become routes; the user's hooks and a guard stay, a \"block\" doesn't; a second run changes nothing", async () => {
   const hookPath = "/opt/ad/runtime/bin/hook.mjs";
   const mine = { type: "command", command: "my-formatter --check", timeout: 2 };
   const before = {
@@ -140,7 +149,7 @@ test("planClaudeHooks: older entries become routes; the user's hooks, a guard an
   assert.ok(ours.every((x) => x.info.kind === "dispatcher" && x.h.command === "node" && x.h.args[0] === hookPath), "every entry of ad's is a dispatcher route at this install's path");
   assert.equal(new Set(ours.map((x) => `${x.ev}:${x.info.event}`)).size, ours.length, "one route per host event and dispatcher event");
   assert.ok(ours.some((x) => x.info.event === "bash.guard"), "a guard the user had stays, though the profile doesn't name it");
-  assert.equal(ours.find((x) => x.info.event === "tool.before").h.onFailure, "block", "fail-closed set by the review service is kept");
+  assert.notEqual(ours.find((x) => x.info.event === "tool.before").h.onFailure, "block", "a 3.2.0 \"block\" is never carried: ad's rules check fails open");
   assert.deepEqual(plan.hooks.Notification, before.Notification, "another event's hooks are untouched");
   assert.ok(plan.hooks.UserPromptSubmit.some((g) => g.hooks.includes(mine) || g.hooks.some((h) => h.command === mine.command)), "the user's own hook in a shared group stays");
   assert.equal(plan.removed.filter((o) => o.info.kind === "legacy").length, 4);
