@@ -19,7 +19,7 @@ subagent-model-env: unset
 subagent-model-force: unset
 profile: default saved=none
 caps: wave=3 saved=none
-prove: typed
+prove: typed saved=none
 checks: count=0
 bindings: count=0
 repo-skills: count=0 unsafe=0

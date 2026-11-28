@@ -4,23 +4,31 @@
 //                                     (printed only: status runs read-only git and changes nothing)
 //   flows profile [set <name>]        default | quality | budget | inherit
 //   flows caps [set [wave|--wave] <n>]  the wave cap, 1–3
+//   flows prove [auto|typed]          whether /flow:prove may start on its own (O19: typed by default)
+//   flows status --allow [--mode acceptEdits]   the allow-rule paste block (v15.2, paste-block.mjs)
 //   flows helpers                     at most 3 suggestions (gh, Playwright CLI, Context7,
 //                                     Serena, Chrome DevTools); installs nothing
 //   flows context [--project <dir>] [--section prove]   the injected block (F1a's grammar)
-// The set verbs are the user's (F1s): refused from the agent's shell (the marker, or no
-// terminal), then the review token from their own terminal, like `rules`. The user config
+// The set verbs (profile set, caps set, prove auto|typed) are the user's (F1s): refused from the
+// agent's shell (the marker, or no terminal), then refused while the installed plugin and memory
+// differ in version (03 §9: the one command that fixes it is printed), then the review token from
+// their own terminal, like `rules`. The user config
 // is <ad root>/flows/config.json in F1a's format: { profile: {value, saved}, caps: {wave,
 // saved}, prove, checks, bindings }; saved is an ISO date-time, context shows its day.
-// F1b's `--run`, `--verify` and `--allow` live in the plugin's server.
+// F1b's `--run` and `--verify` live in the plugin's server; `--allow` is served here and there.
 
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { adRoot } from "../ad-root.mjs";
 import { computeContext, gitRunner, readinessFacts } from "./context.mjs";
+import { pasteBlock } from "./paste-block.mjs";
+import { installedFlows } from "./replacements.mjs";
+import { PRODUCT } from "../product.mjs";
 
 export const PROFILES = Object.freeze(["default", "quality", "budget", "inherit"]);
 const WAVES = [1, 2, 3];
+export const PROVE = Object.freeze(["typed", "auto"]);
 const DAY = 86400e3;
 // After a successful Apply, refs other than pre-apply-* and applied-* may go after 14 days (03 §2.1).
 const KEEP_DAYS = 14;
@@ -30,6 +38,8 @@ const USAGE = (name) => `${name} flows: the flows preview's settings (presets ru
   flows status                      settings, setup gaps, runs, kept undo points, clean-up commands
   flows profile [set <${PROFILES.join("|")}>]
   flows caps [set wave <1-3>]
+  flows prove [auto|typed]          may /flow:prove start on its own (typed: only when you type it)
+  flows status --allow [--mode acceptEdits]   the allow rules to paste (fewer prompts in a run)
   flows helpers                     tools that help the presets (installs nothing)
   flows context [--project <dir>]   the block the presets read
 Changes (set) are yours, made in your own terminal.`;
@@ -105,24 +115,29 @@ export async function flowsMain(argv = [], o = {}) {
   if (verb === "context") return contextVerb(rest, { out, env, home, root, cwd, git: o.git });
   if (verb === "helpers") return helpersVerb(rest, { out, env, home, cwd, which: o.which, mcpNames: o.mcpNames });
   if (verb === "status") return statusVerb(rest, { out, env, home, root, cwd, now, git: o.git });
-  if (verb !== "profile" && verb !== "caps") {
+  if (verb !== "profile" && verb !== "caps" && verb !== "prove") {
     out(USAGE(name));
     return 1;
   }
 
   const cfg = readConfig(root);
   const c = cfg.state === "ok" ? cfg.value : {};
+  if (verb === "prove" && rest.length === 0) {
+    out(`prove: ${c.prove?.value === "auto" ? "auto" : "typed"} (${savedText(c.prove?.saved, c.prove !== undefined)})`);
+    if (cfg.state === "unreadable") out(`(the flows config can't be read: ${configPath(root)})`);
+    return 0;
+  }
   if (rest.length === 0) {
     if (verb === "profile") out(`profile: ${PROFILES.includes(c.profile?.value) ? c.profile.value : "default"} (${savedText(c.profile?.saved, c.profile !== undefined)})`);
     else out(`caps: wave=${WAVES.includes(c.caps?.wave) ? c.caps.wave : 3} (${savedText(c.caps?.saved, c.caps !== undefined)})`);
     if (cfg.state === "unreadable") out(`(the flows config can't be read: ${configPath(root)})`);
     return 0;
   }
-  if (rest[0] !== "set") {
+  if (verb !== "prove" && rest[0] !== "set") {
     out(USAGE(name));
     return 1;
   }
-  const want = parseSet(rest, verb);
+  const want = verb === "prove" ? (rest.length === 1 && PROVE.includes(rest[0]) ? { prove: rest[0] } : { error: "flows prove takes auto or typed" }) : parseSet(rest, verb);
   if (want.error) {
     out(want.error);
     return 1;
@@ -130,6 +145,12 @@ export async function flowsMain(argv = [], o = {}) {
   // F1s: the agent's shell never changes these (no command named to it).
   if (env.AD_TOOL_SHELL === "1" || !isTTY()) {
     out("flows settings are changed by the user, in their own terminal. Nothing changed.");
+    return 1;
+  }
+  // 03 §9: with the plugin and memory at different versions, the write verbs refuse.
+  const v = versionsGate({ root, home, env });
+  if (v) {
+    out(`the flows plugin (${v.plugin}) and ${PRODUCT.package} (${v.memory}) differ in version: run \`${v.fix}\` first. Nothing changed.`);
     return 1;
   }
   const rs = await import("../memory/review-service.mjs");
@@ -144,10 +165,40 @@ export async function flowsMain(argv = [], o = {}) {
     return 1;
   }
   const saved = now.toISOString();
-  const next = { ...c, ...(verb === "profile" ? { profile: { value: want.value, saved } } : { caps: { wave: want.wave, saved } }) };
+  const next = { ...c, ...(verb === "profile" ? { profile: { value: want.value, saved } } : verb === "prove" ? { prove: { value: want.prove, saved } } : { caps: { wave: want.wave, saved } }) };
   writeConfig(root, next);
-  out(verb === "profile" ? `profile: ${want.value} (saved ${saved.slice(0, 10)})` : `caps: wave=${want.wave} (saved ${saved.slice(0, 10)})`);
+  out(verb === "profile" ? `profile: ${want.value} (saved ${saved.slice(0, 10)})` : verb === "prove" ? `prove: ${want.prove} (saved ${saved.slice(0, 10)})` : `caps: wave=${want.wave} (saved ${saved.slice(0, 10)})`);
   return 0;
+}
+
+const vparts = (s) => String(s).split(/[.-]/).slice(0, 3).map(Number);
+const older = (a, b) => {
+  const [x, y] = [vparts(a), vparts(b)];
+  for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] < y[i];
+  return false;
+};
+
+/**
+ * `versions: differ` as `flows context` reads it (the installed plugin's stamped version against
+ * memory's Claude Code install), with the one command that fixes it; null when they match or
+ * either side is unknown (nothing to refuse on).
+ */
+export function versionsGate({ root, home, env }) {
+  const flows = installedFlows({ home, env });
+  if (!flows) return null;
+  const r = readinessFacts({ project: home, top: null, env, home, root, serverDir: path.join(flows.installPath, "server") });
+  if (r.versions !== "differ") return null;
+  let plugin = null;
+  try {
+    plugin = JSON.parse(fs.readFileSync(path.join(flows.installPath, ".claude-plugin", "plugin.json"), "utf8")).version;
+  } catch {}
+  let memory = null;
+  try {
+    memory = JSON.parse(fs.readFileSync(path.join(root, "memory", "install-ledger.json"), "utf8")).hosts["claude-code"].version;
+  } catch {}
+  if (typeof plugin !== "string" || typeof memory !== "string") return null;
+  const fix = older(plugin, memory) ? `claude plugin update ${flows.id}` : `npx -y ${PRODUCT.package}@${plugin} install --host claude-code`;
+  return { plugin, memory, fix };
 }
 
 function contextVerb(rest, { out, env, home, root, cwd, git }) {
@@ -342,9 +393,22 @@ function runStates(root) {
 }
 
 function statusVerb(rest, { out, env, home, root, cwd, now, git: gitOpt }) {
-  if (rest.length) return usageErr(out);
+  const allow = rest[0] === "--allow";
+  const mode = allow && rest.length === 3 && rest[1] === "--mode" && ["default", "acceptEdits"].includes(rest[2]) ? rest[2] : allow && rest.length === 1 ? "default" : null;
+  if (rest.length && !mode) return usageErr(out);
   const git = gitOpt ?? gitRunner(cwd, { env });
   const dirs = gitDirs(git);
+  if (allow) {
+    const cfg = readConfig(root);
+    const checks = cfg.state === "ok" && Array.isArray(cfg.value.checks?.items) ? cfg.value.checks.items : [];
+    try {
+      out(pasteBlock({ T: dirs?.top ?? cwd, mode, root, checks }).text);
+    } catch (e) {
+      out(`flows status --allow: ${e.message}`);
+      return 1;
+    }
+    return 0;
+  }
   const r = readinessFacts({ project: cwd, top: dirs?.top ?? null, env, home, root });
   const cfg = readConfig(root);
   const c = cfg.state === "ok" ? cfg.value : {};
@@ -356,8 +420,8 @@ function statusVerb(rest, { out, env, home, root, cwd, now, git: gitOpt }) {
 
   const gaps = [];
   if (r.memory !== "installed") gaps.push("memory isn't set up for Claude Code here (self-protection and recall need it)");
-  if (r.allowRules !== "ok") gaps.push(`allow rules: ${r.allowRules} (flows status --allow prints them, from the plugin)`);
-  if (r.denyCoversNode) gaps.push("a deny rule covers node: the presets abort before they start; add a narrow exception for the plugin's server");
+  if (r.allowRules !== "ok") gaps.push(`allow rules: ${r.allowRules} (flows status --allow prints them)`);
+  if (r.denyCoversNode) gaps.push("a deny rule covers node: the presets abort before they start; narrow that deny rule so it no longer matches the plugin's server (in Claude Code a deny beats any allow)");
   if (r.subagentEnv || r.subagentForce) gaps.push("CLAUDE_CODE_SUBAGENT_MODEL is set: it overrides the presets' model tiers");
   out(gaps.length ? "  setup gaps:" : "  setup gaps: none");
   for (const g of gaps) out(`    - ${g}`);
