@@ -4,6 +4,17 @@ All notable changes to agent-daemon. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+### Changed
+- **The memory release ships under its final name with no flag.** The owner kept `agent-daemon-memory` (28 Nov 2026), so `release-memory.yml` no longer has the `legacy_name` input. The name gate now fails only on a retired name (`teachonce`) or a half-done rename in `runtime/src/product.mjs`, on every run, dry runs included.
+
+### Added
+- **F1r, the flows release check.** `runtime/scripts/release-flows-check.mjs` reads every artifact a release build leaves (the trees, the npm tarball, every zip) and fails a beta, RC or launch build that holds anything of the flows layer: `src/flows/`, a `flows` verb or command, or flows' self-protection entries. `release-memory.yml` runs it after the build, before the upload. After the launch tag, `LAUNCH_VERSION` in the script puts later minors out of its scope.
+- **A temp-folder leak check for the test suite.** `node runtime/scripts/check-temp-leaks.mjs` runs `npm test` (or the command after `--`) with an empty TMPDIR and a scratch HOME, and lists what the run left there; it fails on any `ad-*` or `agent-daemon-*` folder.
+
+### Fixed
+- **Test runs no longer leave folders in the temp folder.** A full run used to leave about 50 (`ad-uph`, `ad-apply-dedup`, `ad-journal`, `agent-daemon-launch`, `ad-drain`, `ad-tmux` and others), and hundreds with the real home (one `ad-test-locks-<pid>` and `ad-test-launch-<pid>` per test process). Those per-process folders are now removed when the process exits; the engine removes its temp launch folder when it exits; and each leaking test file removes its folders when done.
+- **The real-engine terminal UI test no longer leaves an empty `/tmp/.git`.** The engine's Linux sandbox mounted a read-only `.git` inside its writable `/tmp` root, and while that folder existed 5 other tests failed. The test engine home now keeps `/tmp` and `$TMPDIR` out of the sandbox's writable roots.
+
 ## [3.2.0] — 2026-11-16
 
 ### Added
