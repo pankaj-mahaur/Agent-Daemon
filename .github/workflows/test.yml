@@ -267,16 +267,18 @@ jobs:
     # git's global config point into its scratch folder). "sandboxed" runs the same script through
     # Claude Code's Bash tool with the sandbox on (Seatbelt on macOS), main thread and workflow
     # agent, against the spike's local mock of the Messages API: a fake key, no secrets, no model.
-    # Separate from the main matrix (docs/testing.md). macOS plain is the blocking leg; the
-    # others are informational (continue-on-error per matrix entry) until flows part F1b
-    # meets these requirements:
-    #   - macOS sandboxed: Claude Code's sandbox (Seatbelt) denies writes to .git/config even
-    #     inside the project ("could not lock config file ... Operation not permitted"), so a
-    #     sandboxed run can't `git config` or `git init` a repo that writes config: pass
-    #     settings with -c / GIT_CONFIG_* instead.
-    #   - Windows "base: symlink stored as link": core.symlinks=false checks a symlink out as a
-    #     plain file, so the snapshot stores it as a blob (100644), not a link (120000).
-    #   - Windows "round: mode change in run.diff": core.filemode=false drops a run's chmod +x.
+    # Separate from the main matrix (docs/testing.md). Every leg blocks since flows part F1b
+    # (28 Nov 2026), which met the requirements the first CI runs found:
+    #   - macOS sandboxed: Claude Code's sandbox (Seatbelt) denies writes to .git/config and
+    #     .git/hooks even inside the project. The fixture repos are the user's own setup, so the
+    #     scenario prepares them outside the sandbox (`s-run.sh --prepare`); inside it runs only
+    #     the flows mechanics (`--run`), which pass settings with -c and never write config.
+    #   - Windows "base: symlink stored as link": Git Bash's `ln -s` made a copy, so the fixture
+    #     never had a link. It now records a 120000 entry with update-index; with
+    #     core.symlinks=false checkout writes a plain file and `git add` keeps the link mode.
+    #   - Windows "round: mode change in run.diff": core.filemode=false can't see a chmod; on such
+    #     hosts the check is that run diffs carry no mode change (flows states it).
+    # If a leg fails on a new host wall, set its `informational: true` again and name the wall here.
     name: flows run / ${{ matrix.os }} ${{ matrix.mode }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
@@ -286,8 +288,8 @@ jobs:
       matrix:
         include:
           - { os: macos-latest, mode: plain, informational: false }
-          - { os: macos-latest, mode: sandboxed, informational: true }
-          - { os: windows-latest, mode: plain, informational: true }
+          - { os: macos-latest, mode: sandboxed, informational: false }
+          - { os: windows-latest, mode: plain, informational: false }
 
     steps:
       - name: Checkout
