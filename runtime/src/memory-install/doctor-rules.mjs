@@ -20,12 +20,13 @@ const live = (p, now) => Boolean(p && typeof p === "object" && typeof p.at === "
 const until = (p) => (p.until === null ? "until resumed" : `until ${at(p.until)}`);
 
 /** The store's rules side: { count, orphaned, ids, storeId } or null (no store, no rules table). */
-async function storeSide(root, openStore) {
+async function storeSide(root, openStore, readOnly = false) {
   const file = path.join(root, "episodic.db");
   if (!openStore && !fs.existsSync(file)) return null;
   let h = null;
   try {
-    h = openStore ? await openStore() : await (await import("../memory/sqlite.mjs")).open({ dbPath: file });
+    // readOnly (accept): a read-only handle, so nothing (schema, migrations) writes the store.
+    h = openStore ? await openStore() : readOnly ? await (await import("../memory/recall-doctor.mjs")).readOnlyStore(file) : await (await import("../memory/sqlite.mjs")).open({ dbPath: file });
     if (!h) return null;
     const rows = h.all("SELECT id, orphaned_at FROM rules");
     let storeId = null;
@@ -46,7 +47,7 @@ async function storeSide(root, openStore) {
   }
 }
 
-export async function rulesChecks(ctx, { now = Date.now(), platform = ctx.platform ?? process.platform, openStore } = {}) {
+export async function rulesChecks(ctx, { now = Date.now(), platform = ctx.platform ?? process.platform, openStore, readOnly = false } = {}) {
   const rows = [];
   const add = (code, ok, note, host) => rows.push({ code, ok, note, ...(host ? { host } : {}) });
   const root = ctx.root;
@@ -66,7 +67,7 @@ export async function rulesChecks(ctx, { now = Date.now(), platform = ctx.platfo
   } else add("rules.count", true, sentinel ? "the rules file can't be read (see Rules file)" : "no rules");
 
   // The snapshot against the store: the store's id and rules the snapshot holds but the store lacks.
-  const store = await storeSide(root, openStore);
+  const store = await storeSide(root, openStore, readOnly);
   if (store) {
     const orphaned = store.orphaned ? `; ${store.orphaned} whose learning is gone (each waits for your review to be removed)` : "";
     if (snapshot && source === "current") {

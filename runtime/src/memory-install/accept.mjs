@@ -135,7 +135,7 @@ export async function buildRecord(opts = {}) {
   // Doctor's rows, as `doctor --json` prints them (one builder; nothing re-implemented here).
   const lines = [];
   const doctorCtx = { ...ctx, out: (l) => lines.push(String(l)) };
-  await doctor({ ...opts, ctx: doctorCtx, json: true });
+  await doctor({ ...opts, ctx: doctorCtx, json: true, readOnly: true });
   let rows = [];
   try {
     rows = JSON.parse(lines.at(-1) ?? "[]");

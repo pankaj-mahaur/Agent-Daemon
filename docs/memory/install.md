@@ -247,7 +247,8 @@ npx agent-daemon-memory accept --host codex
 attach to a beta acceptance issue: host and version, OS, route, install
 command, tools visible, project bound, capture path, a recall check and the
 date (the fields in the [support matrix](../support-matrix.md#how-to-file-an-acceptance-record)).
-It runs `doctor`'s checks and starts the installed server against a
+It runs `doctor`'s checks with your store opened read-only (no schema
+upgrade, no server started on it) and starts the installed server against a
 throw-away store and project folder, removed afterwards: your memory is never
 changed and nothing goes over the network. It can run from the agent's own
 shell. Steps it can't check from outside a live session are listed as
