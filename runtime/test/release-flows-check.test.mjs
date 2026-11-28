@@ -4,9 +4,10 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { crc32, deflateRawSync, gzipSync } from "node:zlib";
 import { checkRelease, flowsHits, inLaunchLine, LAUNCH_VERSION, readTgz, readZip } from "../scripts/release-flows-check.mjs";
 import { build as buildHosts } from "../scripts/build-host-packages.mjs";
@@ -191,7 +192,15 @@ test("F1b's plugin paths and its guard hook fail a launch-line build", () => {
   }
 });
 
-test("a real `--target flows` build fails the check; the memory targets' build passes it", () => {
+// The memory build is branch-aware (option b, 28 Nov 2026): on main it carries nothing of flows
+// and passes; on the held flows/preview branch (where runtime/src/flows/ exists) F1s's
+// self-protection entries ship in memory's tool.before on purpose (03 §1: live for every memory
+// user from the minor that carries flows), so a launch-line memory build from that branch must
+// FAIL: that failure is what stops a memory release from the preview branch. After the launch
+// tag (LAUNCH_VERSION set), the same build at a later minor is out of scope and passes.
+const FLOWS_BRANCH = existsSync(join(dirname(fileURLToPath(import.meta.url)), "..", "src", "flows"));
+
+test("a real `--target flows` build fails the check; the memory targets' build passes it on main and fails it on the preview branch", () => {
   const out = mkdtempSync(join(tmpdir(), "flows-build-f1r-"));
   try {
     buildHosts({ out: join(out, "hosts"), targets: ["flows"] });
@@ -200,8 +209,12 @@ test("a real `--target flows` build fails the check; the memory targets' build p
     for (const why of ["the flows server entry", "a flows bin command", "a flows workflow script", "the flows plugin", "the flows run guard hook", "the flows source folder"]) assert.ok(r.hits.some((h) => h.why === why), why);
     rmSync(join(out, "hosts"), { recursive: true, force: true });
     buildHosts({ out: join(out, "hosts") });
-    const clean = run(out, { version: "3.2.1" });
-    assert.equal(clean.ok, true, JSON.stringify(clean.hits.slice(0, 5)));
+    const mem = run(out, { version: "3.2.1" });
+    if (FLOWS_BRANCH) {
+      assert.equal(mem.ok, false, "a launch-line memory build from the preview branch must fail F1r");
+      assert.ok(mem.hits.every((h) => /(?:^|\/)src\/(?:hooks|memory-install|flows)\//.test(h.where.replaceAll("\\", "/"))), `only flows code in shared modules: ${JSON.stringify(mem.hits.slice(0, 5))}`);
+      assert.equal(run(out, { version: "3.3.0", launchVersion: "3.2.9" }).ok, true, "a minor after the launch is out of scope");
+    } else assert.equal(mem.ok, true, JSON.stringify(mem.hits.slice(0, 5)));
   } finally {
     rmSync(out, { recursive: true, force: true });
   }
