@@ -66,4 +66,5 @@ afterwards. Details and every option: [install](install.md).
 | [starter safety policy](security.md#starter-safety-policy-off-by-default) | `safety on` / `status` / `off`: ask before four kinds of catastrophic commands (off by default) |
 | [metrics](metrics.md) | `ad memory report`: is memory working here? `view` writes the same numbers, your learnings and your rules as one read-only HTML page |
 | [FAQ](faq.md) | Common questions |
+| [flows (preview)](flows.md) | Typed presets that plan, build and review a change in a git workspace, then apply it per file with undo. A preview plugin, not in the current release |
 | [support matrix](../support-matrix.md) | Which hosts are tested live |
