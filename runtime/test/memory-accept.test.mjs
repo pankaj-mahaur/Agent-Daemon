@@ -210,3 +210,43 @@ test("ad's clone routes `ad memory accept` to the package CLI", () => {
   const r = spawnSync(process.execPath, [path.join(HERE, "..", "src", "cli.mjs"), "memory", "accept", "--host", "nope"], { env, encoding: "utf8", timeout: 60_000 });
   assert.match(`${r.stdout}${r.stderr}`, /--host must be claude-code or codex/);
 });
+
+test("cleanup never fails accept: a held probe folder is reported, with retries asked for", async () => {
+  const { removeProbe } = await import("../src/memory-install/accept.mjs");
+  const calls = [];
+  const busy = (dir, o) => {
+    calls.push(o);
+    throw Object.assign(new Error(`EBUSY: resource busy or locked, rmdir '${dir}'`), { code: "EBUSY" });
+  };
+  assert.equal(removeProbe("/x/ad-accept-1", busy), "/x/ad-accept-1");
+  assert.deepEqual(calls[0], { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+  assert.equal(removeProbe("/x/ad-accept-2", () => {}), null);
+
+  const t = await home({ codex: true });
+  const before = snapshot(t.env.AD_ROOT);
+  const file = path.join(t.h, "held.json");
+  let held = null;
+  const code = await accept(["--host", "codex", "--out", file], { ctx: t.ctx, cwd: t.h, out: (l) => t.lines.push(l), rmProbe: (dir, o) => ((held = dir), busy(dir, o)) });
+  const rec = JSON.parse(fs.readFileSync(file, "utf8"));
+  assertEveryField(rec);
+  assert.equal(rec.toolsVisible.ok, true);
+  assert.deepEqual(rec.failed, ["hooksTrust"], "a cleanup failure is not a failed check");
+  assert.equal(code, 1);
+  assert.ok(rec.probeLeftover && held && rec.probeLeftover.endsWith(path.basename(held)), JSON.stringify(rec.probeLeftover));
+  assert.ok(t.lines.some((l) => /couldn't remove the throw-away probe folder/.test(l)));
+  fs.rmSync(held, { recursive: true, force: true });
+  assert.deepEqual(snapshot(t.env.AD_ROOT), before);
+});
+
+test("smoke resolves only after the server has exited (Windows keeps a live child's folder locked)", async () => {
+  const { smoke } = await import("../src/memory-install/doctor.mjs");
+  const dir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), "ad-accept-smoke-")));
+  made.push(dir);
+  const pidFile = path.join(dir, "pid");
+  // Answers id 1, then keeps running (and ignores stdin closing) until it is killed.
+  const script = `require("fs").writeFileSync(${JSON.stringify(pidFile)}, String(process.pid)); process.stdout.write(JSON.stringify({ jsonrpc: "2.0", id: 1, result: {} }) + "\\n"); setInterval(() => {}, 1000);`;
+  const r = await smoke({ command: process.execPath, args: ["-e", script] }, [{ id: 1, method: "ping" }], { cwd: dir, timeoutMs: 10000 });
+  assert.ok(r.got[1]);
+  const pid = Number(fs.readFileSync(pidFile, "utf8"));
+  assert.throws(() => process.kill(pid, 0), /ESRCH/, "the child is still running after smoke resolved");
+});
