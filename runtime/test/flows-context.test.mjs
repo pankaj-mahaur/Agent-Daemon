@@ -11,7 +11,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { assertGolden } from "../testkit/golden.mjs";
-import { computeContext, denyCoversNode, gitRunner, LINE_PATTERNS, offGrammar, parseStatus, READ_ONLY_GIT } from "../src/flows/context.mjs";
+import { computeContext, denyCoversNode, readinessFacts, gitRunner, LINE_PATTERNS, offGrammar, parseStatus, READ_ONLY_GIT } from "../src/flows/context.mjs";
 import { main, parseArgs } from "../src/flows/server.mjs";
 import TIERS from "../src/flows/tiers-data.mjs";
 import { resolveCall } from "../src/flows/tiers.mjs";
@@ -272,4 +272,15 @@ test("context leaves the repo byte-identical (no index refresh, no lock files)",
   const before = snap();
   ctx(dir);
   assert.deepEqual(snap(), before);
+});
+
+test("repo skills: the same folder spelled twice (a link, macOS /var → /private/var) counts once", { skip: process.platform === "win32" }, () => {
+  const dir = repo("twice");
+  fs.mkdirSync(path.join(dir, ".claude", "skills", "Bad name"), { recursive: true });
+  fs.writeFileSync(path.join(dir, ".claude", "skills", "Bad name", "SKILL.md"), "x");
+  const alias = path.join(tmp, "twice-link");
+  fs.symlinkSync(dir, alias);
+  const h = homes("twice");
+  const r = readinessFacts({ project: alias, top: dir, env: { ...ENV, AD_ROOT: h.root, HOME: h.home }, home: h.home, root: h.root });
+  assert.equal(r.unsafeSkills, 1);
 });
