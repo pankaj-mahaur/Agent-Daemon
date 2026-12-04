@@ -92,6 +92,10 @@ first commit, no git, or is mid-merge, mid-rebase, mid-cherry-pick, has
 unmerged entries or a sparse checkout. A dirty tree is fine: the run works
 from a snapshot of it.
 
+## Packs (preview)
+
+Four optional plugins in their own preview marketplace (`--target flows-packs`), separate from the `flow` plugin: `flow-engineering`, `flow-security`, `flow-release`, `flow-frontend`. Presets and workflows in a pack are typed commands (`/flow-<pack>:<name>`, nothing in the host's listing); skills are listed within a small per-pack budget (200 characters each, 1,200 per pack). They are written procedures, not run-guarded scripts: no workspace, no run state. Anything that ships work prints the push command for you to run. Each pack's NOTICE records where every item came from and its licence (MIT or Apache-2.0 only). The release pack's preset is `ship-it` because the host bundles `/ship`.
+
 ## Roles
 
 Nine subagents, each spawned as `flow:<role>`: `scout`, `planner`,

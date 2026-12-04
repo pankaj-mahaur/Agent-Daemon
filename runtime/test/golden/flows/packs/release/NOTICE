@@ -1,0 +1,8 @@
+agent-daemon-memory flows: the release pack
+Copyright (c) test. MIT License (LICENSE).
+Built from https://example.invalid/repo (version 0.0.0). It bundles no code: its skills are Markdown.
+
+Provenance of each item (written in this product's voice; nothing is copied verbatim from a third party):
+- preset ship-it: the project's own work; from the project's own writing, 2026 (presets/ship-it); MIT; rewritten in this product's voice; renamed from ship because the host bundles /ship
+- workflow docs-update: the project's own work; from the project's own writing, 2026 (workflows/docs-update); MIT; rewritten in this product's voice
+- skill session-docs-sync: the project's own work; from the project's own writing, 2026 (skills/session-docs-sync); MIT; rewritten in this product's voice

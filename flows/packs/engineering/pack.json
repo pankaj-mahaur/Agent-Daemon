@@ -1,0 +1,86 @@
+{
+  "name": "engineering",
+  "plugin": "flow-engineering",
+  "description": "Everyday engineering habits: audit sweeps, refactors and clean-ups as typed recipes, plus skills for safe git, worktrees, scripted edits, Windows shells and a final review.",
+  "keywords": [
+    "engineering",
+    "refactor",
+    "git",
+    "review",
+    "worktree"
+  ],
+  "items": [
+    {
+      "id": "refactor",
+      "kind": "preset",
+      "from": "the project's own writing, 2026 (presets/refactor)",
+      "origin": "own",
+      "license": "MIT",
+      "note": "rewritten in this product's voice"
+    },
+    {
+      "id": "git-etiquette",
+      "kind": "skill",
+      "from": "the project's own writing, 2026 (skills/git-etiquette)",
+      "origin": "own",
+      "license": "MIT",
+      "note": "rewritten in this product's voice"
+    },
+    {
+      "id": "audit-sweep",
+      "kind": "preset",
+      "from": "the project's own writing, 2026 (presets/audit-sweep)",
+      "origin": "own",
+      "license": "MIT",
+      "note": "rewritten in this product's voice"
+    },
+    {
+      "id": "tidy",
+      "kind": "preset",
+      "from": "the project's own writing, 2026 (presets/tidy)",
+      "origin": "own",
+      "license": "MIT",
+      "note": "rewritten in this product's voice"
+    },
+    {
+      "id": "git-accident-recovery",
+      "kind": "skill",
+      "from": "the project's own writing, 2026 (skills/git-accident-recovery)",
+      "origin": "own",
+      "license": "MIT",
+      "note": "rewritten in this product's voice"
+    },
+    {
+      "id": "worktree-lifecycle",
+      "kind": "skill",
+      "from": "the project's own writing, 2026 (skills/worktree-lifecycle)",
+      "origin": "own",
+      "license": "MIT",
+      "note": "rewritten in this product's voice"
+    },
+    {
+      "id": "safe-scripted-edits",
+      "kind": "skill",
+      "from": "the project's own writing, 2026 (skills/safe-scripted-edits)",
+      "origin": "own",
+      "license": "MIT",
+      "note": "rewritten in this product's voice"
+    },
+    {
+      "id": "windows-safe-commands",
+      "kind": "skill",
+      "from": "the project's own writing, 2026 (skills/windows-safe-commands)",
+      "origin": "own",
+      "license": "MIT",
+      "note": "rewritten in this product's voice"
+    },
+    {
+      "id": "final-review",
+      "kind": "skill",
+      "from": "the project's own writing, 2026 (skills/final-review)",
+      "origin": "own",
+      "license": "MIT",
+      "note": "rewritten in this product's voice"
+    }
+  ]
+}

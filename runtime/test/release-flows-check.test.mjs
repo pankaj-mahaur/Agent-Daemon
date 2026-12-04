@@ -192,6 +192,26 @@ test("F1b's plugin paths and its guard hook fail a launch-line build", () => {
   }
 });
 
+test("F1g: a pack plugin or the packs' source folder in any artifact fails a launch-line build", () => {
+  const cases = [
+    [{ files: { "hosts/flows-packs/plugins/flow-security/skills/server-ops-safety/SKILL.md": "---\nname: x\n---\n" } }, "a flows pack plugin (F1g)"],
+    [{ zip: [{ name: "x/plugins/flow-engineering/NOTICE", data: "x" }] }, "a flows pack plugin (F1g)"],
+    [{ tgz: [{ name: "package/flows/packs/release/pack.json", data: "{}" }] }, "the flows packs' source folder (F1g)"],
+  ];
+  for (const [extra, why] of cases) {
+    const out = fixture(extra);
+    try {
+      for (const version of ["3.2.1", "3.3.0-beta.1", "3.4.0-rc.1"]) {
+        const r = run(out, { version });
+        assert.equal(r.ok, false, `${version}: ${why}`);
+        assert.ok(r.hits.some((h) => h.why === why), `${why}: ${JSON.stringify(r.hits)}`);
+      }
+    } finally {
+      rmSync(out, { recursive: true, force: true });
+    }
+  }
+});
+
 // The memory build is branch-aware (option b, 28 Nov 2026): on main it carries nothing of flows
 // and passes; on the held flows/preview branch (where runtime/src/flows/ exists) F1s's
 // self-protection entries ship in memory's tool.before on purpose (03 §1: live for every memory

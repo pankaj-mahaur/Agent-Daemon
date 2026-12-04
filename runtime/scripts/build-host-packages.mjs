@@ -44,6 +44,7 @@ import { EXEC_FORM_MIN_VERSION } from "../src/hooks/routes.mjs";
 import { iconPng } from "./plugin-icon.mjs";
 import { loadSources } from "../src/flows/sources.mjs";
 import { renderClaude } from "../src/flows/render-claude.mjs";
+import { buildFlowsPacks } from "./build-flows-packs.mjs";
 
 const RUNTIME = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const REPO = path.resolve(RUNTIME, "..");
@@ -499,6 +500,12 @@ function buildFlows(out, version) {
   return root;
 }
 
+// F1g: the four packs, each its own plugin, in their own preview marketplace (built alone).
+export const FLOWS_PACKS_TARGET = "flows-packs";
+export const FLOWS_PACKS_MARKETPLACE = `${PRODUCT.marketplace}-flows-packs-preview`;
+const buildPacks = (out, version) =>
+  buildFlowsPacks(out, version, { writeJson, author: AUTHOR, repository: REPOSITORY, marketplace: FLOWS_PACKS_MARKETPLACE, listed: FLOWS_LISTED, product: PRODUCT, iconPng, license: path.join(REPO, "LICENSE") });
+
 const BUILDERS = {
   "claude-code": (out, version, o) => buildClaudeCode(out, version, { hookForm: o.hookForm }),
   // The product repository (D24): the same marketplace, with the product's front page.
@@ -509,6 +516,7 @@ const BUILDERS = {
   registry: buildRegistry,
   // never in TARGETS: only an explicit --target flows builds it (release-flows-preview.yml)
   [FLOWS_TARGET]: (out, version) => buildFlows(out, version),
+  [FLOWS_PACKS_TARGET]: (out, version) => buildPacks(out, version),
 };
 
 // A folder this script made: only such a folder (or an empty one) is ever emptied.
@@ -538,8 +546,8 @@ export function build({ out, targets = TARGETS, hookForm = "exec", productRepo =
   fs.writeFileSync(path.join(out, BUILD_MARK), "Made by runtime/scripts/build-host-packages.mjs; the next build empties this folder.\n");
   const built = {};
   for (const t of targets) {
-    if (!BUILDERS[t]) throw new Error(`unknown target "${t}" (${[...TARGETS, FLOWS_TARGET].join(", ")})`);
-    if (t === FLOWS_TARGET && targets.length > 1) throw new Error(`the ${FLOWS_TARGET} target builds alone (its own preview release)`);
+    if (!BUILDERS[t]) throw new Error(`unknown target "${t}" (${[...TARGETS, FLOWS_TARGET, FLOWS_PACKS_TARGET].join(", ")})`);
+    if ((t === FLOWS_TARGET || t === FLOWS_PACKS_TARGET) && targets.length > 1) throw new Error(`the ${t} target builds alone (its own preview release)`);
     built[t] = BUILDERS[t](out, version, { hookForm, productRepo });
   }
   return { version, built };

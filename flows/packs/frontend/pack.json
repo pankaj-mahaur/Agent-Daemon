@@ -1,0 +1,39 @@
+{
+  "name": "frontend",
+  "plugin": "flow-frontend",
+  "description": "Build pages and components that are checked in a real browser at several widths, including matching a Figma design section by section, plus a skill for preparing a preview you can share safely.",
+  "keywords": [
+    "frontend",
+    "ui",
+    "figma",
+    "responsive",
+    "accessibility",
+    "preview"
+  ],
+  "items": [
+    {
+      "id": "ui-build",
+      "kind": "preset",
+      "from": "the project's own writing, 2026 (presets/ui-build)",
+      "origin": "own",
+      "license": "MIT",
+      "note": "rewritten in this product's voice"
+    },
+    {
+      "id": "figma-page",
+      "kind": "preset",
+      "from": "the project's own writing, 2026 (presets/figma-page)",
+      "origin": "own",
+      "license": "MIT",
+      "note": "rewritten in this product's voice"
+    },
+    {
+      "id": "preview-share",
+      "kind": "skill",
+      "from": "the project's own writing, 2026 (skills/preview-share)",
+      "origin": "own",
+      "license": "MIT",
+      "note": "rewritten in this product's voice"
+    }
+  ]
+}
