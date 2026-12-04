@@ -25,6 +25,7 @@ import { computeContext, gitRunner, readinessFacts } from "./context.mjs";
 import { pasteBlock } from "./paste-block.mjs";
 import { installedFlows } from "./replacements.mjs";
 import { PRODUCT } from "../product.mjs";
+import { HOSTS } from "./codex-host.mjs";
 
 export const PROFILES = Object.freeze(["default", "quality", "budget", "inherit"]);
 const WAVES = [1, 2, 3];
@@ -32,7 +33,7 @@ export const PROVE = Object.freeze(["typed", "auto"]);
 const DAY = 86400e3;
 // After a successful Apply, refs other than pre-apply-* and applied-* may go after 14 days (03 §2.1).
 const KEEP_DAYS = 14;
-const FULL_VERBS = new Set(["setup", "uninstall", "checks", "bind"]);
+const FULL_VERBS = new Set(["checks", "bind"]);
 
 const USAGE = (name) => `${name} flows: the flows preview's settings (presets run in Claude Code).
   flows status                      settings, setup gaps, runs, kept undo points, clean-up commands
@@ -42,6 +43,8 @@ const USAGE = (name) => `${name} flows: the flows preview's settings (presets ru
   flows status --allow [--mode acceptEdits]   the allow rules to paste (fewer prompts in a run)
   flows helpers                     tools that help the presets (installs nothing)
   flows context [--project <dir>]   the block the presets read
+  flows setup|uninstall|allow       the second host's presets and the allow rules (run one alone for its usage)
+  flows inplace begin|end|undo      in-place runs: undo restores only the files the plan owned
 Changes (set) are yours, made in your own terminal.`;
 
 export const configPath = (root) => path.join(root, "flows", "config.json");
@@ -115,6 +118,9 @@ export async function flowsMain(argv = [], o = {}) {
   if (verb === "context") return contextVerb(rest, { out, env, home, root, cwd, git: o.git });
   if (verb === "helpers") return helpersVerb(rest, { out, env, home, cwd, which: o.which, mcpNames: o.mcpNames });
   if (verb === "status") return statusVerb(rest, { out, env, home, root, cwd, now, git: o.git });
+  // F1e/F1j: host setup, uninstall and allow --write (./codex-host.mjs), in-place undo (inplace.mjs).
+  if (verb === "setup" || verb === "uninstall" || verb === "allow") return (await import("./codex-host.mjs")).hostVerbs(verb, rest, { ...o, out, env, isTTY, home, root, cwd, now });
+  if (verb === "inplace") return (await import("./inplace.mjs")).inplaceMain(rest, { out, root, now });
   if (verb !== "profile" && verb !== "caps" && verb !== "prove") {
     out(USAGE(name));
     return 1;
@@ -204,14 +210,16 @@ export function versionsGate({ root, home, env }) {
 function contextVerb(rest, { out, env, home, root, cwd, git }) {
   let project = cwd;
   let section = null;
+  let host = "claude-code";
   for (let i = 0; i < rest.length; i += 2) {
     const [k, v] = [rest[i], rest[i + 1]];
     if (typeof v !== "string") return usageErr(out);
     if (k === "--project") project = path.resolve(cwd, v);
+    else if (k === "--host" && HOSTS.includes(v)) host = v;
     else if (k === "--section" && v === "prove") section = v;
     else return usageErr(out);
   }
-  const { lines } = computeContext({ project, host: "claude-code", section, env, home, root, ...(git ? { git } : {}) });
+  const { lines } = computeContext({ project, host, section, env, home, root, ...(git ? { git } : {}) });
   out(lines.join("\n"));
   return 0;
 }
