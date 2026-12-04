@@ -107,7 +107,11 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.ENGINE_UPGRADE_TOKEN || secrets.CODEX_UPGRADE_TOKEN || github.token }}
           TARGET: ${{ steps.ver.outputs.target }}
+          CURRENT: ${{ steps.ver.outputs.current }}
         run: |
+          # The pin named in the Apache headers of the files that reproduce upstream text, and in
+          # THIRD_PARTY_NOTICES.md (test/attribution + test/notices). Re-stamped, not re-verified.
+          node scripts/codex-restamp.mjs --from "$CURRENT" --to "$TARGET"
           # ad's own slash commands must not collide with new upstream ones (test/tui-resilience).
           node scripts/codex-slash.mjs || echo "::warning::could not regenerate upstream-commands.json; the collision test runs on the old list"
           # protocol-notifications.json: every server notification, so the events
@@ -160,7 +164,7 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git switch -c "$BRANCH"
-          git add runtime/package.json runtime/package-lock.json runtime/src/engine/codex/protocol-snapshot.json runtime/src/engine/codex/upstream-commands.json runtime/src/engine/codex/protocol-notifications.json runtime/src/engine/codex/compat.json
+          git add runtime/package.json runtime/package-lock.json runtime/src/engine/codex/protocol-snapshot.json runtime/src/engine/codex/upstream-commands.json runtime/src/engine/codex/protocol-notifications.json runtime/src/engine/codex/compat.json runtime/src/tui/init-prompt.mjs runtime/src/tui/recap.mjs THIRD_PARTY_NOTICES.md
           git commit -m "chore(engine): bump @openai/codex $CURRENT -> $TARGET"
           git push --force origin "$BRANCH"
           {
@@ -176,6 +180,8 @@ jobs:
             fi
             echo
             echo "- \`compat.json\`: write the user-facing \"what changed\" note for $TARGET (its test fails until then)."
+            echo
+            echo "- Apache headers (\`init-prompt.mjs\`, \`recap.mjs\`) and \`THIRD_PARTY_NOTICES.md\` were re-stamped to $TARGET, not re-verified: diff the upstream \`/init\` and \`/recap\` texts at \`rust-v$TARGET\` before merging."
             echo
             cat "$RUNNER_TEMP/protocol-diff.md"
             echo
