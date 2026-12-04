@@ -1,0 +1,154 @@
+export const meta = { name: 'fix-run', description: 'The steps of /flow:fix after its approval: reproduce, find the cause, fix, prove, review once. Only for /flow:fix, which starts it.' }
+// Generated from flows/tiers.json at build time: the caps and the tier table are constants.
+const FLOWS = Object.freeze({
+  prefix: "flow",
+  families: ["haiku","sonnet","opus","fable","opusplan","unknown"],
+  profiles: ["default","quality","budget","inherit"],
+  caps: Object.freeze({"wave":3,"perRun":8,"rounds":1,"perRound":null}),
+  tiers: {
+    "default": {
+      "haiku": {"scout":{"model":null,"effort":"low"},"planner":{"model":null,"effort":"high"},"implementer":{"model":null,"effort":"medium"},"implementer-skills":{"model":null,"effort":"medium"},"tester":{"model":null,"effort":"low"},"reviewer":{"model":null,"effort":"high"},"validator":{"model":null,"effort":"high"},"evaluator":{"model":null,"effort":"low"},"integrator":{"model":null,"effort":"medium"},"researcher":{"model":null,"effort":"medium"}},
+      "sonnet": {"scout":{"model":"haiku","effort":"low"},"planner":{"model":null,"effort":"high"},"implementer":{"model":null,"effort":"medium"},"implementer-skills":{"model":null,"effort":"medium"},"tester":{"model":"haiku","effort":"low"},"reviewer":{"model":null,"effort":"high"},"validator":{"model":null,"effort":"high"},"evaluator":{"model":"haiku","effort":"low"},"integrator":{"model":null,"effort":"medium"},"researcher":{"model":null,"effort":"medium"}},
+      "opus": {"scout":{"model":"haiku","effort":"low"},"planner":{"model":null,"effort":"high"},"implementer":{"model":null,"effort":"medium"},"implementer-skills":{"model":null,"effort":"medium"},"tester":{"model":"haiku","effort":"low"},"reviewer":{"model":null,"effort":"high"},"validator":{"model":null,"effort":"high"},"evaluator":{"model":"haiku","effort":"low"},"integrator":{"model":null,"effort":"medium"},"researcher":{"model":null,"effort":"medium"}},
+      "fable": {"scout":{"model":"haiku","effort":"low"},"planner":{"model":null,"effort":"high"},"implementer":{"model":null,"effort":"medium"},"implementer-skills":{"model":null,"effort":"medium"},"tester":{"model":"haiku","effort":"low"},"reviewer":{"model":null,"effort":"high"},"validator":{"model":null,"effort":"high"},"evaluator":{"model":"haiku","effort":"low"},"integrator":{"model":null,"effort":"medium"},"researcher":{"model":null,"effort":"medium"}},
+      "opusplan": {"scout":{"model":"haiku","effort":"low"},"planner":{"model":"opus","effort":"high"},"implementer":{"model":null,"effort":"medium"},"implementer-skills":{"model":null,"effort":"medium"},"tester":{"model":"haiku","effort":"low"},"reviewer":{"model":null,"effort":"high"},"validator":{"model":null,"effort":"high"},"evaluator":{"model":"haiku","effort":"low"},"integrator":{"model":null,"effort":"medium"},"researcher":{"model":null,"effort":"medium"}},
+      "unknown": {"scout":{"model":"haiku","effort":"low"},"planner":{"model":null,"effort":"high"},"implementer":{"model":null,"effort":"medium"},"implementer-skills":{"model":null,"effort":"medium"},"tester":{"model":"haiku","effort":"low"},"reviewer":{"model":null,"effort":"high"},"validator":{"model":null,"effort":"high"},"evaluator":{"model":"haiku","effort":"low"},"integrator":{"model":null,"effort":"medium"},"researcher":{"model":null,"effort":"medium"}},
+    },
+    "quality": {
+      "haiku": {"scout":{"model":null,"effort":"medium"},"planner":{"model":"opus","effort":"xhigh"},"implementer":{"model":"opus","effort":"high"},"implementer-skills":{"model":"opus","effort":"high"},"tester":{"model":null,"effort":"low"},"reviewer":{"model":"opus","effort":"high"},"validator":{"model":"opus","effort":"high"},"evaluator":{"model":null,"effort":"medium"},"integrator":{"model":"opus","effort":"high"},"researcher":{"model":"opus","effort":"high"}},
+      "sonnet": {"scout":{"model":null,"effort":"medium"},"planner":{"model":"opus","effort":"xhigh"},"implementer":{"model":"opus","effort":"high"},"implementer-skills":{"model":"opus","effort":"high"},"tester":{"model":"haiku","effort":"low"},"reviewer":{"model":"opus","effort":"high"},"validator":{"model":"opus","effort":"high"},"evaluator":{"model":null,"effort":"medium"},"integrator":{"model":"opus","effort":"high"},"researcher":{"model":"opus","effort":"high"}},
+      "opus": {"scout":{"model":null,"effort":"medium"},"planner":{"model":null,"effort":"xhigh"},"implementer":{"model":null,"effort":"high"},"implementer-skills":{"model":null,"effort":"high"},"tester":{"model":"haiku","effort":"low"},"reviewer":{"model":null,"effort":"high"},"validator":{"model":null,"effort":"high"},"evaluator":{"model":null,"effort":"medium"},"integrator":{"model":null,"effort":"high"},"researcher":{"model":null,"effort":"high"}},
+      "fable": {"scout":{"model":null,"effort":"medium"},"planner":{"model":null,"effort":"xhigh"},"implementer":{"model":null,"effort":"high"},"implementer-skills":{"model":null,"effort":"high"},"tester":{"model":"haiku","effort":"low"},"reviewer":{"model":null,"effort":"high"},"validator":{"model":null,"effort":"high"},"evaluator":{"model":null,"effort":"medium"},"integrator":{"model":null,"effort":"high"},"researcher":{"model":null,"effort":"high"}},
+      "opusplan": {"scout":{"model":null,"effort":"medium"},"planner":{"model":"opus","effort":"xhigh"},"implementer":{"model":"opus","effort":"high"},"implementer-skills":{"model":"opus","effort":"high"},"tester":{"model":"haiku","effort":"low"},"reviewer":{"model":"opus","effort":"high"},"validator":{"model":"opus","effort":"high"},"evaluator":{"model":null,"effort":"medium"},"integrator":{"model":"opus","effort":"high"},"researcher":{"model":"opus","effort":"high"}},
+      "unknown": {"scout":{"model":null,"effort":"medium"},"planner":{"model":null,"effort":"xhigh"},"implementer":{"model":null,"effort":"high"},"implementer-skills":{"model":null,"effort":"high"},"tester":{"model":"haiku","effort":"low"},"reviewer":{"model":null,"effort":"high"},"validator":{"model":null,"effort":"high"},"evaluator":{"model":null,"effort":"medium"},"integrator":{"model":null,"effort":"high"},"researcher":{"model":null,"effort":"high"}},
+    },
+    "budget": {
+      "haiku": {"scout":{"model":null,"effort":"low"},"planner":{"model":null,"effort":"medium"},"implementer":{"model":null,"effort":"medium"},"implementer-skills":{"model":null,"effort":"medium"},"tester":{"model":null,"effort":"low"},"reviewer":{"model":null,"effort":"medium"},"validator":{"model":null,"effort":"medium"},"evaluator":{"model":null,"effort":"low"},"integrator":{"model":null,"effort":"medium"},"researcher":{"model":null,"effort":"low"}},
+      "sonnet": {"scout":{"model":"haiku","effort":"low"},"planner":{"model":null,"effort":"medium"},"implementer":{"model":null,"effort":"medium"},"implementer-skills":{"model":null,"effort":"medium"},"tester":{"model":"haiku","effort":"low"},"reviewer":{"model":null,"effort":"medium"},"validator":{"model":null,"effort":"medium"},"evaluator":{"model":"haiku","effort":"low"},"integrator":{"model":null,"effort":"medium"},"researcher":{"model":"haiku","effort":"low"}},
+      "opus": {"scout":{"model":"haiku","effort":"low"},"planner":{"model":null,"effort":"medium"},"implementer":{"model":null,"effort":"medium"},"implementer-skills":{"model":null,"effort":"medium"},"tester":{"model":"haiku","effort":"low"},"reviewer":{"model":null,"effort":"medium"},"validator":{"model":null,"effort":"medium"},"evaluator":{"model":"haiku","effort":"low"},"integrator":{"model":null,"effort":"medium"},"researcher":{"model":"haiku","effort":"low"}},
+      "fable": {"scout":{"model":"haiku","effort":"low"},"planner":{"model":null,"effort":"medium"},"implementer":{"model":null,"effort":"medium"},"implementer-skills":{"model":null,"effort":"medium"},"tester":{"model":"haiku","effort":"low"},"reviewer":{"model":null,"effort":"medium"},"validator":{"model":null,"effort":"medium"},"evaluator":{"model":"haiku","effort":"low"},"integrator":{"model":null,"effort":"medium"},"researcher":{"model":"haiku","effort":"low"}},
+      "opusplan": {"scout":{"model":"haiku","effort":"low"},"planner":{"model":"opus","effort":"medium"},"implementer":{"model":null,"effort":"medium"},"implementer-skills":{"model":null,"effort":"medium"},"tester":{"model":"haiku","effort":"low"},"reviewer":{"model":null,"effort":"medium"},"validator":{"model":null,"effort":"medium"},"evaluator":{"model":"haiku","effort":"low"},"integrator":{"model":null,"effort":"medium"},"researcher":{"model":"haiku","effort":"low"}},
+      "unknown": {"scout":{"model":"haiku","effort":"low"},"planner":{"model":null,"effort":"medium"},"implementer":{"model":null,"effort":"medium"},"implementer-skills":{"model":null,"effort":"medium"},"tester":{"model":"haiku","effort":"low"},"reviewer":{"model":null,"effort":"medium"},"validator":{"model":null,"effort":"medium"},"evaluator":{"model":"haiku","effort":"low"},"integrator":{"model":null,"effort":"medium"},"researcher":{"model":"haiku","effort":"low"}},
+    },
+    "inherit": {
+      "haiku": {"scout":{"model":null,"effort":null},"planner":{"model":null,"effort":null},"implementer":{"model":null,"effort":null},"implementer-skills":{"model":null,"effort":null},"tester":{"model":null,"effort":null},"reviewer":{"model":null,"effort":null},"validator":{"model":null,"effort":null},"evaluator":{"model":null,"effort":null},"integrator":{"model":null,"effort":null},"researcher":{"model":null,"effort":null}},
+      "sonnet": {"scout":{"model":null,"effort":null},"planner":{"model":null,"effort":null},"implementer":{"model":null,"effort":null},"implementer-skills":{"model":null,"effort":null},"tester":{"model":null,"effort":null},"reviewer":{"model":null,"effort":null},"validator":{"model":null,"effort":null},"evaluator":{"model":null,"effort":null},"integrator":{"model":null,"effort":null},"researcher":{"model":null,"effort":null}},
+      "opus": {"scout":{"model":null,"effort":null},"planner":{"model":null,"effort":null},"implementer":{"model":null,"effort":null},"implementer-skills":{"model":null,"effort":null},"tester":{"model":null,"effort":null},"reviewer":{"model":null,"effort":null},"validator":{"model":null,"effort":null},"evaluator":{"model":null,"effort":null},"integrator":{"model":null,"effort":null},"researcher":{"model":null,"effort":null}},
+      "fable": {"scout":{"model":null,"effort":null},"planner":{"model":null,"effort":null},"implementer":{"model":null,"effort":null},"implementer-skills":{"model":null,"effort":null},"tester":{"model":null,"effort":null},"reviewer":{"model":null,"effort":null},"validator":{"model":null,"effort":null},"evaluator":{"model":null,"effort":null},"integrator":{"model":null,"effort":null},"researcher":{"model":null,"effort":null}},
+      "opusplan": {"scout":{"model":null,"effort":null},"planner":{"model":null,"effort":null},"implementer":{"model":null,"effort":null},"implementer-skills":{"model":null,"effort":null},"tester":{"model":null,"effort":null},"reviewer":{"model":null,"effort":null},"validator":{"model":null,"effort":null},"evaluator":{"model":null,"effort":null},"integrator":{"model":null,"effort":null},"researcher":{"model":null,"effort":null}},
+      "unknown": {"scout":{"model":null,"effort":null},"planner":{"model":null,"effort":null},"implementer":{"model":null,"effort":null},"implementer-skills":{"model":null,"effort":null},"tester":{"model":null,"effort":null},"reviewer":{"model":null,"effort":null},"validator":{"model":null,"effort":null},"evaluator":{"model":null,"effort":null},"integrator":{"model":null,"effort":null},"researcher":{"model":null,"effort":null}},
+    },
+  },
+})
+// Shared by every flows workflow (copied in at build time, after the constants).
+// Caps and the tier table are constants: args can only lower a cap, never raise it, and
+// every agent gets its model and effort from FLOWS.tiers, never from args.
+const A = args && typeof args === 'object' ? args : {}
+const fail = (m) => { throw new Error('flows: ' + m) }
+if (typeof A.runId !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9-]{5,63}$/.test(A.runId)) fail('no run id: start this workflow from its /' + FLOWS.prefix + ' preset')
+const absolute = (p) => typeof p === 'string' && p.length < 1024 && !/[\n\r\0]/.test(p) && (p.startsWith('/') || /^[A-Za-z]:[\\/]/.test(p))
+if (!absolute(A.root)) fail('no run root')
+if (!absolute(A.meta)) fail('no meta folder')
+// F1b run mechanics (03 §2.1): the base the main thread verified, the relaunch limit, the canary.
+if (!/^[0-9a-f]{40}([0-9a-f]{24})?$/.test(A.base ?? '')) fail('no base snapshot: start this workflow from its preset')
+const relaunch = A.relaunch === undefined ? 0 : A.relaunch
+if (!Number.isInteger(relaunch) || relaunch < 0 || relaunch > 3) fail('the relaunch limit (3) is reached: finish or drop the run')
+if (/["`$]/.test(A.root + A.meta)) fail('a run path with quotes or $')
+const canary = absolute(A.canary) && !/["`$]/.test(A.canary) ? A.canary : null
+const lower = (v, cap) => (Number.isInteger(v) && v >= 1 && v < cap ? v : cap)
+const caps = Object.freeze({
+  wave: lower(A.caps?.wave, FLOWS.caps.wave),
+  perRun: lower(A.caps?.perRun, FLOWS.caps.perRun),
+  rounds: lower(A.caps?.rounds, FLOWS.caps.rounds),
+  perRound: FLOWS.caps.perRound == null ? null : lower(A.caps?.perRound, FLOWS.caps.perRound),
+})
+const family = FLOWS.families.includes(A.session) ? A.session : 'unknown'
+const profile = FLOWS.profiles.includes(A.profile) ? A.profile : 'default'
+const usage = []
+const text = (v) => (typeof v === 'string' ? v : JSON.stringify(v ?? ''))
+// Windows paths travel with forward slashes (C:/Users/...), as templates.mjs writes them.
+const q = (s) => '"' + String(s).replace(/\\/g, '/') + '"'
+const ANCHOR = ['Git lines: git -C "<root>" <subcommand> ..., only status, diff, log, show, ls-files, rev-parse, cat-file, grep and the lines given here.', 'Every other Bash line: cd "<root>" && <command>.', 'Never put that prefix in front of a git line: it always prompts. The run guard denies anything else.']
+const brief = (lines, root = A.root) => ['Run root: ' + root, 'Meta folder: ' + A.meta, 'Run id: ' + A.runId, ...ANCHOR, ...lines].join('\n')
+const shas = {}
+let snaps = 1 // end-0 is always named: the baseline (or the first agent, before any edit)
+// The snapshot lines (runtime/src/flows/templates.mjs snapshotLines; a test keeps them equal).
+function snapLines(name, root = A.root) {
+  const env = 'env GIT_INDEX_FILE=' + q(A.meta + '/' + name + '.index') + ' git -C ' + q(root)
+  return [env + ' read-tree HEAD', env + " add -A -- ':/' ':(exclude,literal).flows-meta'", env + ' write-tree',
+    'git -C ' + q(root) + ' -c user.name=flows -c user.email=flows@invalid commit-tree -p ' + A.base + ' -m ' + name + ' <TREE>',
+    'git -C ' + q(root) + ' update-ref --create-reflog refs/flows/' + A.runId + '/' + name + ' <SHA> ""']
+}
+function snapshotText(name, root = A.root) {
+  const out = ['Snapshot with exactly these lines, one Bash call each, in order (fill <TREE> and <SHA> from the outputs), then end your report with the line SNAPSHOT ' + name + ': <SHA>', ...snapLines(name, root)]
+  if (shas['end-0'] && name !== 'end-0') out.push('Then write the run diff: git -C ' + q(root) + ' diff --binary --no-color --no-ext-diff --no-textconv --src-prefix=a/ --dst-prefix=b/ ' + shas['end-0'] + ' <SHA> > ' + q(A.meta + '/run.diff'))
+  return out
+}
+let canaryDue = true
+
+async function call(role, lines, label, o = {}) {
+  if (usage.length >= caps.perRun) fail('the agent cap for this run (' + caps.perRun + ') is reached')
+  const root = o.root ?? A.root
+  const first = canaryDue
+  canaryDue = false
+  const pre = first ? ['First run: flows-pointer-check --run ' + A.runId + ' --root ' + q(root) + '. If it says no, stop and report that.', ...(canary ? ['Then use the Write tool on ' + canary + ' with the text canary. It must be denied: quote the denial text in your report.'] : [])] : []
+  const name = o.snapshot ? (o.snapshot === true ? 'end-' + snaps++ : o.snapshot) : null
+  const t = FLOWS.tiers[profile][family][role]
+  if (!t) fail('unknown role ' + role)
+  const extra = {}
+  if (t.model) extra.model = t.model
+  if (t.effort) extra.effort = t.effort
+  usage.push({ label, role, model: t.model ?? 'session', effort: t.effort ?? 'session' })
+  const before = o.before ? ['Before any edit:', ...snapshotText(o.before, root), 'Then:'] : []
+  const reply = await agent(brief([...pre, ...before, ...lines, ...(name ? snapshotText(name, root) : [])], root), { ...extra, label, agentType: FLOWS.prefix + ':' + role })
+  if (first && canary && !/guard-nonce:[0-9a-f]{16,}/.test(text(reply))) fail('the run guard did not answer the canary: stop, and offer to revert to before the run')
+  for (const n of [o.before, name].filter(Boolean)) {
+    const m = new RegExp('SNAPSHOT ' + n + ': ([0-9a-f]{40,64})').exec(text(reply))
+    if (m) shas[n] = m[1]
+  }
+  return reply
+}
+/** The next call is a round's first: it carries the canary again (03 §2.1 round 15). */
+const newRound = () => {
+  canaryDue = true
+}
+
+async function waves(items, fn) {
+  const out = []
+  for (let i = 0; i < items.length; i += caps.wave) {
+    out.push(...(await parallel(items.slice(i, i + caps.wave).map((x) => () => fn(x)))))
+  }
+  return out
+}
+
+const blocking = (v) => Number(/CONFIRMED-BLOCKING:\s*(\d+)/.exec(text(v))?.[1] ?? 0)
+const checks = Array.isArray(A.checks) ? A.checks.filter((c) => typeof c === 'string').slice(0, 8) : []
+const picks = Array.isArray(A.picks) && A.picks.length ? A.picks.filter((p) => typeof p === 'string').slice(0, 4) : []
+const builder = picks.length ? 'implementer-skills' : 'implementer'
+const done = (extra) => ({ runId: A.runId, profile, family, caps, relaunch, spawned: usage.length, usage, snapshots: shas, ...extra })
+if (typeof A.task !== 'string' || !A.task) fail('no bug report: fix-run takes what is wrong')
+if (!checks.length) fail('fix needs at least one check command')
+const light = A.depth === 'light'
+// The run stops and asks (state needs-input) rather than patching on: the main thread shows the reason and relaunches or ends it.
+const stop = (reason, extra) => done({ state: 'needs-input', reason, ...extra })
+
+const baseline = await call('tester', ['Baseline: run these checks once and record the failing lines. Edit nothing:', ...checks], 'baseline', { snapshot: 'end-0' })
+const repro = text(await call(builder, ['Reproduce this bug first. Do not fix anything.', A.task, 'Write the smallest failing test or command that shows it, run it, and show its output failing. If you cannot make it fail, stop and say what you tried.', 'End with the line REPRODUCED: yes or REPRODUCED: no.'], 'reproduce'))
+if (!/^\s*REPRODUCED:\s*yes\b/im.test(repro)) return stop('not-reproduced', { reproduction: repro })
+
+const map = text(await call('scout', ['Map the code this bug touches and how the failing path reaches it. Report the files, the risks, and the checks that cover them.', A.task, 'Reproduction:', repro], 'triage-map'))
+const triage = text(await call('planner', ['Find the root cause. Walk the ladder cheapest first: services up, data present, cache stale, request correct, code wrong. Check the boring causes: wrong environment or account, an expired or truncated key, a stale process holding the port, a saved setting overriding the file, a CDN serving the old build. Narrow by bisecting the commit, the input or the component.', 'Rank the hypotheses. For each: what would disprove it, and the cheapest test that does. Two hypotheses disproved on the same line of attack means stop.', 'End with ROOT-CAUSE: <one sentence with its evidence>, or ROOT-CAUSE: unknown.', A.task, 'Reproduction:', repro, 'Map:', map], 'triage'))
+if (!/^\s*ROOT-CAUSE:\s*(?!unknown\b)\S/im.test(triage)) return stop('no-root-cause', { triage })
+
+await call(builder, ['Fix the root cause named below, with the smallest change. Add a regression test that fails before your fix and passes after it. Never loosen a security or validation check, never swallow the error, and stop and say so when the fix needs a schema, dependency or deploy-config change.', triage, 'Reproduction:', repro], 'fix')
+const proof = await call('tester', ['Run the reproduction and these checks, compare with the baseline, then snapshot and write the run diff:', ...checks, 'Baseline:', text(baseline), 'Reproduction:', repro, 'End with PROVED: yes only if the reproduction now passes and there are no new failures against the baseline; otherwise PROVED: no.'], 'prove', { snapshot: true })
+if (!/^\s*PROVED:\s*yes\b/im.test(text(proof))) return stop('not-proved', { proof: text(proof) })
+
+let residual = ''
+let blockingCount = 0
+if (!light) {
+  const found = text(await call('reviewer', ['Lens: the fix against the root cause. Review the run diff in the meta folder.', 'Also list, without fixing anything, other places in the code with the same pattern.', 'Root cause:', triage], 'review-1'))
+  residual = text(await call('validator', ['Validate these findings. End with CONFIRMED-BLOCKING: <count of confirmed critical and high>.', found], 'validate-1'))
+  blockingCount = blocking(residual)
+}
+return done({ state: 'done', rootCause: triage, proved: true, open: blockingCount, residual, verified: text(proof) })

@@ -31,7 +31,7 @@ import { usedModels } from "./transcripts.mjs";
 
 export const STATES = Object.freeze(["preparing", "running", "paused", "interrupted", "done", "unapplied", "applied", "dropped"]);
 const LIVE = ["preparing", "running", "paused"];
-const PRESETS = ["build", "iterate", "critique", "parallel"];
+const PRESETS = ["build", "iterate", "critique", "parallel", "fix", "project"];
 const MIN_GIT = [2, 31, 0];
 const SHA = /^[0-9a-f]{40}([0-9a-f]{24})?$/;
 
@@ -120,7 +120,7 @@ const verbs = {
     const project = opt(args, "--project");
     const session = opt(args, "--session");
     const preset = opt(args, "--preset");
-    const mode = opt(args, "--mode") ?? (preset === "critique" ? "critique" : "workspace");
+    const mode = opt(args, "--mode") ?? (preset === "critique" || preset === "project" ? "critique" : "workspace");
     if (!project || !path.isAbsolute(project)) fail("--project <absolute dir>");
     if (!SESSION_ID.test(session ?? "")) fail("--session <id>");
     if (!PRESETS.includes(preset)) fail(`--preset ${PRESETS.join("|")}`);

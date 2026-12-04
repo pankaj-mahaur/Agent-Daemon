@@ -67,6 +67,8 @@ the bare `/build` goes to whichever plugin loaded first.
 | `/flow:iterate <task> [--plan]` | build in rounds until the checks pass the exit bar you pick; `--plan` takes the plan from `/flow:plan` | 26 (5 per round) | 5 |
 | `/flow:critique [working \| branch <name> \| pr <number>] [--fix]` | a second opinion: one reviewer per lens (your learnings and rules, correctness, security, tests), each finding validated; reads only | 9 | 1 |
 | `/flow:parallel <task>` | plan independent parts (at most 6), build them in parallel worktrees, integrate, review | 18 | 2 |
+| `/flow:fix <what is wrong>` | reproduce a bug, find its root cause, fix it with a regression test, prove it, one light review; in a workspace | 8 | 1 |
+| `/flow:project <goal> [--continue]` | research, a plan in parts, review rounds until the plan holds, then each part as an `iterate` run; the planning stage reads only | 24 before building, then 26 per part | 5 plan-review rounds |
 
 The smaller commands:
 
@@ -87,6 +89,81 @@ then the approval: the plan, a summary of at most 6 lines with the cost line
 **Run**, **Revise** or **Cancel**. Only the skills you tick run; a repo's own
 skills are marked "from this repo" and are never pre-selected.
 
+### `fix`
+
+`fix` goes from a bug report to a proven fix. It needs one check: the command
+whose failing output shows the bug, or your test command. A bug report that is
+mostly terminal output is read first, and the run says in one line whether it
+looks good, bad or alarming. The steps:
+
+1. **Baseline:** the checks run once.
+2. **Reproduce:** the smallest failing test or command that shows the bug, run
+   and shown failing, before anything is fixed. A bug that can't be reproduced
+   stops the run with what was tried; it is never reported as fixed.
+3. **Find the cause:** a fixed order, cheapest first: services up, data
+   present, cache stale, request correct, code wrong. The boring causes get
+   checked (wrong environment or account, an expired key, a stale process
+   holding the port, a saved setting overriding the file, a CDN serving the
+   old build), then the cause is narrowed by bisecting, one hypothesis at a
+   time. The root cause is named in one sentence, with evidence, before a fix
+   is written.
+4. **Fix:** the smallest change at the root cause, with a regression test that
+   fails before it and passes after. It never loosens a security or validation
+   check, never swallows the error, and stops and asks when the fix needs a
+   schema, dependency or deploy-config change.
+5. **Prove:** the reproduction passes and there are no new failures against the
+   baseline.
+6. **Review once** (full depth): one reviewer and one validator look at the fix
+   and list other places with the same pattern, as a list and never as edits.
+   Confirmed critical or high findings are shown as left for you; `/flow:iterate`
+   can take them from there.
+
+The run stops and asks (state `needs-input`) when it can't reproduce the bug,
+names no root cause, or can't prove its fix; it doesn't patch again on its own.
+If production is down for users right now, stabilise first by hand (roll back,
+restart the one failing service, back up before any write); `fix` works in a
+workspace and never touches a live system.
+
+### `project`
+
+`project` is for work with several parts and real unknowns: a new subsystem, a
+front end, a rewrite, a migration. If one `/flow:build` would finish it, it
+says so.
+
+1. **Clarify** (the main thread): the goal and how you will know it is met, what
+   is out of scope, the constraints, and the decisions that are matters of taste,
+   which stay yours. Then the research questions, at most three sets, each one
+   answerable.
+2. **Where documents go:** a folder you name, or nowhere (they stay in the
+   conversation). Run agents write no documents; the main thread writes the
+   plan and research notes there, in its own words.
+3. **Research:** up to three `researcher` agents in parallel, every claim marked
+   `VERIFIED` (read on the source's own page) or `UNVERIFIED`; the claims the
+   plan will rest on are opened at their source before the plan is written.
+4. **Plan v1** in parts: each part small enough for one `iterate` loop, with
+   owned files, dependencies and a **Done-when** that ends in the command that
+   checks it where one exists.
+5. **Review rounds** (at most 5): fresh reviewers in two lenses at once,
+   technical (every claim checked against the code and the docs) and product
+   (the ask, the first-use path, the order of delivery, what is yours to
+   decide), then one validator that tries to disprove their findings. The
+   planner applies each confirmed finding or declines it in writing. The plan
+   is **final** at the first round with no confirmed critical or high finding;
+   a critical still open in the last round means the plan has a structural
+   problem, and the run shows it instead of patching further.
+6. **You approve the final plan** (or revise it once more, or cancel). Each
+   unknown it still names can be a spike: a small, time-boxed `/flow:build` run
+   whose code is never applied.
+7. **Build, part by part:** each part is its own `/flow:iterate` run with the
+   part's Done-when as its exit checks, its own workspace and its own end
+   dialog; apply a part before the next one starts. Without `--continue` it
+   stops after each part; with `--continue` it moves on by itself when a part
+   ends clean and stops at anything else (a part that ends "as good as it
+   got", a real decision, a usage limit, the end of the plan).
+
+The planning stage runs read-only on a snapshot of your tree, like `critique`.
+Its cost line is at most 24 agents; each part then costs what `iterate` costs.
+
 A preset refuses, with the reason in one line, when the repository has no
 first commit, no git, or is mid-merge, mid-rebase, mid-cherry-pick, has
 unmerged entries or a sparse checkout. A dirty tree is fine: the run works
@@ -94,12 +171,14 @@ from a snapshot of it.
 
 ## Roles
 
-Nine subagents, each spawned as `flow:<role>`: `scout`, `planner`,
+Ten subagents, each spawned as `flow:<role>`: `scout`, `planner`,
 `implementer` (and `implementer-skills`, the variant that runs implementation
-skills you ticked), `tester`, `reviewer`, `validator`, `evaluator` (decides
-whether an `iterate` run stops) and `integrator` (applies `parallel`'s parts
-into the run's workspace). A role refuses to run outside a preset: its brief
-must name a run root.
+skills you ticked), `tester`, `reviewer` (reviews a run's diff, or, in
+`project`, a plan), `validator`, `evaluator` (decides whether an `iterate` run
+stops), `integrator` (applies `parallel`'s parts into the run's workspace) and
+`researcher` (`project`'s research: reads, searches and fetches the web, never
+edits or runs a shell, keeps your name and project out of its search queries).
+A role refuses to run outside a preset: its brief must name a run root.
 
 ## Profiles and model tiers
 
@@ -117,6 +196,7 @@ model at medium effort; `deep` is your session's model at high effort; `max`
 | reviewer, validator | deep | deep | balanced | session |
 | evaluator | fast | balanced | fast | session |
 | integrator | balanced | deep | balanced | session |
+| researcher | balanced | deep | fast | session |
 | escalation ceiling | deep | max | balanced | session |
 
 - **No role runs above your session's model** in `default`, `budget` or
@@ -348,18 +428,32 @@ npx agent-daemon-memory flows status         # settings, setup gaps, runs, kept 
 npx agent-daemon-memory flows profile set quality   # default | quality | budget | inherit
 npx agent-daemon-memory flows caps set wave 2
 npx agent-daemon-memory flows prove auto     # auto | typed (default): may /flow:prove start on its own
+npx agent-daemon-memory flows checks set "npm test" "npx tsc --noEmit"   # your exit checks, one line each (no argument clears them)
+npx agent-daemon-memory flows bind plan superpowers:writing-plans         # a skill you pick for a slot, by name only
 npx agent-daemon-memory flows status --allow # the allow rules to paste (fewer prompts during a run)
 npx agent-daemon-memory flows helpers        # up to 3 tools that help the presets; installs nothing
 npx agent-daemon-memory flows context        # the facts block the presets read
 ```
 
-These verbs exist only in the preview's package. `setup`, `uninstall`,
-`checks` and `bind` print "not in this preview". With the full `ad` runtime,
-`ad doctor` lists where one of ad's own skills overlaps a flows preset.
+These verbs exist only in the preview's package. `setup` and `uninstall` print
+"not in this preview". `flows checks` and `flows bind` with no argument list
+what is saved, verbatim, with its date; `set` and the slot forms change it, in
+your own terminal only (the same gate as `profile set`). A saved check is one
+line with no control characters, at most 200 characters, at most 8 of them. A
+binding is a slot (`clarify`, `plan`, `tdd`, `debug`, `review`, `verify`,
+`research`, `finish`) and a skill's name, nothing else: it is offered in a
+preset's dialog, never pre-selected, and a name that is also a skill of the
+repository is flagged "from this repo" and never re-ticked. `flows context`
+shows saved checks and bindings as a count, a hash and a date, and bound names
+as `slot=name`; it never prints a check's text. With the full `ad` runtime,
+`ad doctor` lists where one of ad's own skills overlaps a flows preset. ad's
+`bug-flow` and `big-feature-flow` trigger on their own, so they stay installed
+next to the typed `/flow:fix` and `/flow:project`; `debug-triage` has no flows
+counterpart and stays too (`flows bind debug debug-triage` offers it to `fix`).
 
 ## Where things live
 
-- `~/.agent-daemon/flows/config.json`: your saved profile and caps.
+- `~/.agent-daemon/flows/config.json`: your saved profile, caps, checks and bindings.
 - `~/.agent-daemon/flows/runs/<repo-id>/<run-id>/`: each run's state, the
   guard's log, the leak check and backups of `.git/config` and `.git/hooks`
   for comparison.

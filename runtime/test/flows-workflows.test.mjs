@@ -39,6 +39,8 @@ const ARGS = {
   "build-run": base({ plan: "the plan" }),
   "iterate-run": base({ task: "make it pass" }),
   "critique-run": base({}),
+  "fix-run": base({ task: "the bug" }),
+  "project-run": base({ goal: "the goal", questions: ["q1", "q2", "q3"] }),
   "parallel-run": base({ plan: "the plan", parts: [1, 2, 3, 4, 5, 6].map((i) => ({ id: `p${i}`, root: `${ROOT}-p${i}`, wave: i <= 3 ? 1 : 2, files: [`f${i}`] })) }),
 };
 
@@ -76,6 +78,8 @@ test("models come only from the tier table: none above a Sonnet or Haiku session
       const { calls } = await run(name, { ...args, session });
       for (const c of calls) {
         if (!c.opts.model) continue;
+        // opusplan's planner runs on Opus: the user's own choice for planning, not an upgrade (02 §1.1).
+        if (session === "opusplan" && c.opts.agentType === "flow:planner" && c.opts.model === "opus") continue;
         assert.equal(c.opts.model, "haiku", `${name}/${session}: ${c.opts.agentType} got ${c.opts.model}`);
         if (session in RANK) assert.ok(RANK[c.opts.model] < RANK[session], `${name}/${session}: ${c.opts.model} not below the session`);
       }

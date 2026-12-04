@@ -24,12 +24,12 @@ build({ out, targets: ["flows"] });
 const PLUGIN = path.join(out, "flows", "plugins", FLOWS_PLUGIN);
 const ls = (d) => fs.readdirSync(path.join(PLUGIN, d)).sort();
 
-test("the plugin tree: skills, 9 agents, 4 workflows, hooks, server, bin, README, LICENSE, NOTICE", () => {
+test("the plugin tree: skills, 10 agents, 6 workflows, hooks, server, bin, README, LICENSE, NOTICE", () => {
   assert.equal(FLOWS_PLUGIN, PREFIX);
   assert.equal(PASTE_PREFIX, PREFIX);
-  assert.deepEqual(ls("agents").length, 9);
-  assert.deepEqual(ls("workflows"), ["build-run.js", "critique-run.js", "iterate-run.js", "parallel-run.js"]);
-  assert.deepEqual(ls("skills"), ["apply", "build", "critique", "iterate", "next", "parallel", "plan", "prove", "retro", "undo"]);
+  assert.deepEqual(ls("agents").length, 10);
+  assert.deepEqual(ls("workflows"), ["build-run.js", "critique-run.js", "fix-run.js", "iterate-run.js", "parallel-run.js", "project-run.js"]);
+  assert.deepEqual(ls("skills"), ["apply", "build", "critique", "fix", "iterate", "next", "parallel", "plan", "project", "prove", "retro", "undo"]);
   assert.deepEqual(ls("bin"), ["flows-apply", "flows-pointer-check"]);
   for (const f of ["README.md", "LICENSE", "NOTICE", ".claude-plugin/plugin.json", ".claude-plugin/icon.png", "hooks/hooks.json", "server/flows.mjs", "server/package.json"]) assert.ok(fs.existsSync(path.join(PLUGIN, f)), f);
   const pj = JSON.parse(fs.readFileSync(path.join(PLUGIN, ".claude-plugin", "plugin.json"), "utf8"));
@@ -101,7 +101,7 @@ test("the paste block (v15.2): -C wildcard templates, the default-mode Edit/Writ
   const r = d.rules;
   assert.ok(r.includes('Bash(git -C "/home/u/proj/.claude/worktrees/flows-*" status --porcelain)'));
   assert.ok(r.includes("Edit(//home/u/proj/.claude/worktrees/**)") && r.includes("Write(//home/u/proj/.claude/worktrees/**)"));
-  for (const p of ["build", "iterate", "critique", "parallel"]) assert.ok(r.includes(`Workflow(flow:${p}-run)`), p);
+  for (const p of ["build", "iterate", "critique", "parallel", "fix", "project"]) assert.ok(r.includes(`Workflow(flow:${p}-run)`), p);
   assert.ok(r.includes("Bash(flows-pointer-check:*)"));
   assert.ok(!r.some((x) => /flows-apply/.test(x)), "flows-apply is never pre-approved");
   assert.ok(!r.some((x) => /^Bash\(cd [^)]*&& git/.test(x)), "never cd … && git");

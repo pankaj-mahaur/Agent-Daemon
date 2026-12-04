@@ -3,6 +3,7 @@ agents/implementer-skills.md
 agents/implementer.md
 agents/integrator.md
 agents/planner.md
+agents/researcher.md
 agents/reviewer.md
 agents/scout.md
 agents/tester.md
@@ -10,14 +11,18 @@ agents/validator.md
 skills/apply/SKILL.md
 skills/build/SKILL.md
 skills/critique/SKILL.md
+skills/fix/SKILL.md
 skills/iterate/SKILL.md
 skills/next/SKILL.md
 skills/parallel/SKILL.md
 skills/plan/SKILL.md
+skills/project/SKILL.md
 skills/prove/SKILL.md
 skills/retro/SKILL.md
 skills/undo/SKILL.md
 workflows/build-run.js
 workflows/critique-run.js
+workflows/fix-run.js
 workflows/iterate-run.js
 workflows/parallel-run.js
+workflows/project-run.js

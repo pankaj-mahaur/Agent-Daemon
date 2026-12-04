@@ -4,7 +4,7 @@
 // agent() call with an agentType. Pure: { path: text } in, findings out.
 
 import { parseFrontmatter } from "./sources.mjs";
-import { HOST_BUNDLED, MODEL_SKILLS, PRESETS, READ_ONLY_ROLES, READ_TOOLS, SKILL_ROLE, TYPED_BLOCKS } from "./catalog.mjs";
+import { HOST_BUNDLED, MODEL_SKILLS, PRESETS, READ_ONLY_ROLES, READ_TOOLS, SKILL_ROLE, TYPED_BLOCKS, WEB_ROLES, WEB_TOOLS } from "./catalog.mjs";
 import { CONTEXT_ALLOWED_TOOLS } from "./render-claude.mjs";
 
 const META = /^export const meta = \{ name: '([a-z][a-z0-9-]*)', description: '([^'\\\n]*)' \}$/;
@@ -47,7 +47,7 @@ export function validateTree(tree) {
       const typed = front["disable-model-invocation"] === true;
       if ((PRESETS.includes(dir) || TYPED_BLOCKS.includes(dir)) && !typed) add(file, "typed", "a preset or typed block must carry disable-model-invocation: true (0 listing cost, main thread stays on the user's model)");
       if (MODEL_SKILLS.includes(dir) && typed) add(file, "typed", `${dir} is self-triggering: it must not be typed only`);
-      if (![...PRESETS, ...TYPED_BLOCKS, ...MODEL_SKILLS].includes(dir)) add(file, "catalog", `${dir} isn't in the F1-lite catalog`);
+      if (![...PRESETS, ...TYPED_BLOCKS, ...MODEL_SKILLS].includes(dir)) add(file, "catalog", `${dir} isn't in the catalog`);
       const injects = /!`[^`\n]*`/.test(text.replace(/^---\n[\s\S]*?\n---\n/, ""));
       if ("allowed-tools" in front && front["allowed-tools"] !== CONTEXT_ALLOWED_TOOLS) add(file, "allowed-tools", `allowed-tools must be exactly ${CONTEXT_ALLOWED_TOOLS}`);
       if (injects && front["allowed-tools"] !== CONTEXT_ALLOWED_TOOLS) add(file, "allowed-tools", "an injected command needs the scoped allowed-tools entry (else the preset aborts where the session can't prompt)");
@@ -61,8 +61,11 @@ export function validateTree(tree) {
       const tools = String(front.tools ?? "").split(",").map((t) => t.trim()).filter(Boolean);
       if (!tools.length) add(file, "tools", "a role lists its tools");
       if (READ_ONLY_ROLES.includes(role)) {
-        const extra = tools.filter((t) => !READ_TOOLS.includes(t));
-        if (extra.length) add(file, "read-only", `a read-only role gets only ${READ_TOOLS.join(", ")}, not ${extra.join(", ")}`);
+        const allowed = WEB_ROLES.includes(role) ? [...READ_TOOLS, ...WEB_TOOLS] : READ_TOOLS;
+        const extra = tools.filter((t) => !allowed.includes(t));
+        if (extra.length) add(file, "read-only", `a read-only role gets only ${allowed.join(", ")}, not ${extra.join(", ")}`);
+      } else if (tools.some((t) => WEB_TOOLS.includes(t))) {
+        add(file, "web-tools", `only ${WEB_ROLES.join(", ")} gets web tools`);
       }
       if (tools.includes("Skill") && role !== SKILL_ROLE) add(file, "skill-tool", `only ${SKILL_ROLE} has the Skill tool`);
       if (role === SKILL_ROLE && !tools.includes("Skill")) add(file, "skill-tool", `${SKILL_ROLE} needs the Skill tool`);

@@ -24,6 +24,7 @@ import { adRoot } from "../ad-root.mjs";
 import { computeContext, gitRunner, readinessFacts } from "./context.mjs";
 import { pasteBlock } from "./paste-block.mjs";
 import { installedFlows } from "./replacements.mjs";
+import { writeVerb } from "./write-verbs.mjs";
 import { PRODUCT } from "../product.mjs";
 
 export const PROFILES = Object.freeze(["default", "quality", "budget", "inherit"]);
@@ -32,13 +33,15 @@ export const PROVE = Object.freeze(["typed", "auto"]);
 const DAY = 86400e3;
 // After a successful Apply, refs other than pre-apply-* and applied-* may go after 14 days (03 §2.1).
 const KEEP_DAYS = 14;
-const FULL_VERBS = new Set(["setup", "uninstall", "checks", "bind"]);
+const FULL_VERBS = new Set(["setup", "uninstall"]);
 
 const USAGE = (name) => `${name} flows: the flows preview's settings (presets run in Claude Code).
   flows status                      settings, setup gaps, runs, kept undo points, clean-up commands
   flows profile [set <${PROFILES.join("|")}>]
   flows caps [set wave <1-3>]
   flows prove [auto|typed]          may /flow:prove start on its own (typed: only when you type it)
+  flows checks [set "<cmd>" …]      the exit checks you saved (set with none clears them)
+  flows bind [<slot> <skill>|<slot> --clear]   a skill you pick for a slot, by name
   flows status --allow [--mode acceptEdits]   the allow rules to paste (fewer prompts in a run)
   flows helpers                     tools that help the presets (installs nothing)
   flows context [--project <dir>]   the block the presets read
@@ -112,6 +115,7 @@ export async function flowsMain(argv = [], o = {}) {
     out(`flows ${verb} is not in this preview (it comes with the full release). Nothing changed.`);
     return 1;
   }
+  if (verb === "checks" || verb === "bind") return writeVerb(verb, rest, { out, env, isTTY, home, root, now, name, o, readConfig, writeConfig, versionsGate, askLine, configPath, packageName: PRODUCT.package });
   if (verb === "context") return contextVerb(rest, { out, env, home, root, cwd, git: o.git });
   if (verb === "helpers") return helpersVerb(rest, { out, env, home, cwd, which: o.which, mcpNames: o.mcpNames });
   if (verb === "status") return statusVerb(rest, { out, env, home, root, cwd, now, git: o.git });

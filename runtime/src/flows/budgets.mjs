@@ -1,12 +1,12 @@
 // Context budgets of the flows plugin (plugin-skills-workflows 03 §4), test-enforced: typed
-// skills cost 0 in the host's listing; `next` + `prove` ≤ 600 characters; lite ≤ 9 agent
-// files of ≤ 150 characters; lite ≤ 4 workflow scripts of ≤ 200 characters (workflows are
-// listed as skills, S-PLUGIN). The listing shows each item's description, so that is what
+// skills cost 0 in the host's listing; `next` + `prove` ≤ 600 characters; full ≤ 10 agent
+// files of ≤ 150 characters; full ≤ 6 workflow scripts of ≤ 200 characters (workflows are
+// listed as skills, S-PLUGIN; 03 §4: lite ≤ 9 and ≤ 4). The listing shows each item's description, so that is what
 // counts.
 
 import { parseFrontmatter } from "./sources.mjs";
 
-export const BUDGETS = Object.freeze({ modelSkillsChars: 600, agents: 9, agentChars: 150, workflows: 4, workflowChars: 200 });
+export const BUDGETS = Object.freeze({ modelSkillsChars: 600, agents: 10, agentChars: 150, workflows: 6, workflowChars: 200 });
 
 const META_DESC = /^export const meta = \{ name: '[^']*', description: '([^']*)' \}/;
 
