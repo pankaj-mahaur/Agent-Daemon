@@ -5,7 +5,10 @@
 //   item = { id, host, kind, file, locator, value, canonicalSha256, preExisted,
 //            installedAt, updatedAt, version, source? }
 //   kind:    "mcp" (the MCP server entry), "hook" (one hook handler), "env" (one
-//            variable, e.g. the agent-shell marker), "skill-dir" (a skill folder)
+//            variable, e.g. the agent-shell marker), "skill-dir" (a skill folder);
+//            flows' own ledger file (plugin-skills-workflows D31 extension) adds
+//            "agent-file" (one agent file, marker on its first line) and "allow-rule"
+//            (one permissions.allow entry in the user's Claude Code settings)
 //   locator: what finds the item by content, never by position:
 //            mcp {key, scope?} · hook {event, step, script} · env {path: [...keys]} · skill-dir {name}
 //   source:  "v1" while the item mirrors a v1 record; a direct write clears it.
@@ -87,8 +90,7 @@ export const readLedger2 = (root) => ({ schemaVersion: 2, items: readItems(root)
  * newer version's file is never written by this one.
  * → { ledger, note? } or { refuse }
  */
-export function openLedger2ForWrite(root, { now = new Date() } = {}) {
-  const file = ledger2Path(root);
+export function openLedger2ForWrite(root, { now = new Date(), file = ledger2Path(root) } = {}) {
   let text;
   try {
     text = fs.readFileSync(file, "utf8");
@@ -108,9 +110,10 @@ export function openLedger2ForWrite(root, { now = new Date() } = {}) {
   return { ledger: emptyLedger(), note: `${file} couldn't be read; it was moved to ${aside} and started again` };
 }
 
-export async function writeLedger2(root, ledger) {
-  fs.mkdirSync(path.dirname(ledger2Path(root)), { recursive: true });
-  await writeFileAtomic(ledger2Path(root), JSON.stringify({ schemaVersion: 2, items: ledger.items }, null, 2) + "\n");
+// `file`: another ledger file with the same shape (flows keeps its own, so memory's uninstall never sees flows' items).
+export async function writeLedger2(root, ledger, { file = ledger2Path(root) } = {}) {
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  await writeFileAtomic(file, JSON.stringify({ schemaVersion: 2, items: ledger.items }, null, 2) + "\n");
 }
 
 const validDate = (d) => (d instanceof Date && !Number.isNaN(d.getTime()) ? d : new Date(0));
@@ -240,6 +243,11 @@ export function carriesIdentity(item, live) {
     const name = item.locator?.name;
     return SKILL_NAME.test(String(name)) && path.basename(String(item.file ?? "")) === name && live.marker === true;
   }
+  if (item.kind === "agent-file") {
+    const name = item.locator?.name;
+    return SKILL_NAME.test(String(name)) && path.basename(String(item.file ?? "")) === `${name}.toml` && live.marker === true;
+  }
+  if (item.kind === "allow-rule") return typeof item.locator?.rule === "string" && live === item.locator.rule;
   // One separator however it was written: JSON doubles a Windows path's backslashes.
   const text = slashes(typeof live === "string" ? live : JSON.stringify(live));
   if (item.kind === "mcp") return item.locator?.key === PRODUCT.mcpServerKey && AD_PATHS.some((re) => re.test(text));
@@ -255,7 +263,7 @@ export function carriesIdentity(item, live) {
 export function removalDecision(item, live, { skillRoots = [] } = {}) {
   if (live === undefined) return { action: "gone" };
   if (item.preExisted) return { action: "keep", why: "you had it before" };
-  if (item.kind === "skill-dir") {
+  if (item.kind === "skill-dir" || item.kind === "agent-file") {
     const p = path.resolve(item.file ?? "");
     const inside = skillRoots.some((r) => {
       const rel = path.relative(path.resolve(r), p);
@@ -264,7 +272,7 @@ export function removalDecision(item, live, { skillRoots = [] } = {}) {
     if (!inside) return { action: "keep", why: "it isn't in a host's skills folder" };
   }
   if (!carriesIdentity(item, live)) return { action: "keep", why: "it isn't ad's (none of ad's paths or values in it)" };
-  const compared = item.kind === "skill-dir" ? { sha256: live.sha256 } : live;
+  const compared = item.kind === "skill-dir" || item.kind === "agent-file" ? { sha256: live.sha256 } : live;
   if (canonicalSha256(compared, { kind: item.kind }) !== item.canonicalSha256) return { action: "keep", why: "you changed it" };
   return { action: "remove" };
 }
