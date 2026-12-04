@@ -430,6 +430,11 @@
       "reason": "flows F1e: the flows CLI routes `--host codex` (the user's own Codex CLI) to its module"
     },
     {
+      "path": "docs/memory/flows.md",
+      "rules": ["A"],
+      "reason": "flows F1e: the docs tell users how to set flows up in their own Codex CLI (the --host codex verb, CODEX_HOME folders)"
+    },
+    {
       "path": "runtime/test/flows-codex*.test.mjs",
       "rules": ["A"],
       "reason": "flows F1e tests render for and install into a fake Codex home"
