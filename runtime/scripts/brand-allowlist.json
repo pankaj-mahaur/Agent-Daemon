@@ -419,6 +419,37 @@
       "reason": "the --host id a user passes for that host; the exact value is the instruction"
     },
     {
+      "path": "runtime/src/flows/*codex*.mjs",
+      "rules": ["A", "C"],
+      "reason": "flows F1e: the flows presets rendered for and installed into the user's own Codex CLI (CODEX_HOME skill folders and agent files), like memory-install; not ad's engine"
+    },
+    {
+      "path": "runtime/src/flows/cli.mjs",
+      "rules": ["A"],
+      "match": "\\./codex-host\\.mjs|--host codex",
+      "reason": "flows F1e: the flows CLI routes `--host codex` (the user's own Codex CLI) to its module"
+    },
+    {
+      "path": "runtime/test/flows-codex*.test.mjs",
+      "rules": ["A"],
+      "reason": "flows F1e tests render for and install into a fake Codex home"
+    },
+    {
+      "path": "runtime/test/golden/flows/codex*/**",
+      "rules": ["A"],
+      "reason": "flows F1e goldens: the Codex rendering of the presets"
+    },
+    {
+      "path": "flows/parts/codex/",
+      "rules": ["A"],
+      "reason": "flows F1e: the parts that replace the Claude Code ones when rendering for the user's own Codex CLI"
+    },
+    {
+      "path": "tools/spikes/flows/s-codex.mjs",
+      "rules": ["A"],
+      "reason": "flows S-CODEX: drives the user's own Codex CLI against a mock server to test the workspace guard"
+    },
+    {
       "path": "runtime/src/memory-install/**",
       "rules": ["A", "C"],
       "reason": "the memory installer adds ad's memory server to the user's own Codex CLI as one of three hosts: it must name that host, its config file and CODEX_HOME. This is the user's separate install, not ad's engine"
