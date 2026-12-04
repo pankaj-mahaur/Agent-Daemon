@@ -15,14 +15,31 @@ import path from "node:path";
 
 const ID = /^ip-\d{8}T\d{6}-[0-9a-f]{6}$/;
 const sha = (b) => crypto.createHash("sha256").update(b).digest("hex");
-const shaOf = (file) => (fs.existsSync(file) ? sha(fs.readFileSync(file)) : null);
+const shaOf = (file) => {
+  try {
+    return fs.existsSync(file) ? sha(fs.readFileSync(file)) : null;
+  } catch {
+    return "unreadable";
+  }
+};
 const dirOf = (root, id) => path.join(root, "flows", "inplace", id);
 
 function inside(project, rel) {
   const abs = path.resolve(project, rel);
   const r = path.relative(project, abs);
   if (!r || r.startsWith("..") || path.isAbsolute(r)) return null;
-  if (r.split(path.sep)[0] === ".git") return null;
+  if (r.split(path.sep)[0].toLowerCase() === ".git") return null;
+  // No symlink on the way out of the project: the real parent must sit inside the real project.
+  try {
+    const realProject = fs.realpathSync(project);
+    let parent = path.dirname(abs);
+    while (!fs.existsSync(parent)) parent = path.dirname(parent);
+    const rp = path.relative(realProject, fs.realpathSync(parent));
+    if (rp.startsWith("..") || path.isAbsolute(rp)) return null;
+    if (fs.existsSync(abs) && (fs.lstatSync(abs).isSymbolicLink() || !fs.statSync(abs).isFile())) return null;
+  } catch {
+    return null;
+  }
   return abs;
 }
 
@@ -74,7 +91,11 @@ export function undo({ root, id }) {
   const restored = [];
   const kept = [];
   for (const f of rec.files) {
-    const abs = path.join(rec.project, f.path);
+    const abs = inside(rec.project, f.path);
+    if (!abs) {
+      kept.push({ path: f.path, why: "it isn't a plain file inside the project now, so it was left as it is" });
+      continue;
+    }
     const now = shaOf(abs);
     if (now === f.before) continue;
     if (rec.ended && now !== f.after) {
@@ -97,8 +118,14 @@ export function inplaceMain(rest, { out, root, now = new Date() }) {
   const opt = (n) => (args.includes(n) ? args[args.indexOf(n) + 1] : undefined);
   let r;
   if (sub === "begin") {
-    const i = args.indexOf("--own");
-    r = begin({ root, project: opt("--project"), own: i >= 0 ? args.slice(i + 1).filter((a) => !a.startsWith("--")) : [], now });
+    const own = [];
+    let project;
+    for (let i = 0; i < args.length; i++) {
+      if (args[i] === "--project") project = args[++i];
+      else if (args[i] === "--own") while (i + 1 < args.length && !args[i + 1].startsWith("--")) own.push(args[++i]);
+      else own.push(Symbol("bad"));
+    }
+    r = own.some((x) => typeof x !== "string") ? { error: "begin --project <dir> --own <file>…" } : begin({ root, project, own, now });
     if (r.id) out(`inplace: ${r.id}`);
   } else if (sub === "end") {
     r = end({ root, id: opt("--id"), now });

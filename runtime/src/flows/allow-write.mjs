@@ -7,6 +7,7 @@
 // flows created it and nothing else is left in it. The ledger lives under <ad root>/flows/,
 // which self-protection already covers (self-protect-state.mjs: flows/**).
 
+import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { writeFileAtomic } from "../atomic-write.mjs";
@@ -15,6 +16,17 @@ import { pasteBlock } from "./paste-block.mjs";
 
 export const flowsLedgerFile = (root) => path.join(root, "flows", "ledger.json");
 export const settingsFile = (project) => path.join(project, ".claude", "settings.local.json");
+
+// The file's bytes before flows' first write and right after its last one, so remove can put the
+// original back exactly when nobody touched the file since (else it edits the JSON).
+const origFile = (root, file) => path.join(root, "flows", "allow-orig", `${crypto.createHash("sha256").update(path.resolve(file)).digest("hex").slice(0, 16)}.json`);
+const readOrig = (root, file) => {
+  try {
+    return JSON.parse(fs.readFileSync(origFile(root, file), "utf8"));
+  } catch {
+    return null;
+  }
+};
 
 function readSettings(file) {
   let text;
@@ -63,12 +75,23 @@ export async function writeAllowRules({ project, root, mode = "default", checks 
     }
     upsertItem(ledger, { host: "claude-code", kind: "allow-rule", file, locator: { rule }, value: rule, preExisted: had && !prev, fileCreated, created, now });
   }
-  if (added) await writeSettings(file, { ...settings, permissions: { ...(settings.permissions ?? {}), allow } });
+  // The ledger first: if the settings write then fails, its items read as "gone", never as the user's.
   await writeLedger2(root, ledger, { file: flowsLedgerFile(root) });
+  if (added) {
+    const prev = readOrig(root, file);
+    const original = prev ? prev.original : s.state === "none" ? null : fs.readFileSync(file, "utf8");
+    const text = JSON.stringify({ ...settings, permissions: { ...(settings.permissions ?? {}), allow } }, null, 2) + "\n";
+    fs.mkdirSync(path.dirname(origFile(root, file)), { recursive: true });
+    await writeFileAtomic(origFile(root, file), JSON.stringify({ file, original, written: text }) + "\n");
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    await writeFileAtomic(file, text);
+  }
   return { code: 0, lines: [`allow rules: ${added} added to ${file} (${rules.length - added} already there). \`flows allow --remove\` or \`flows uninstall\` takes back exactly these.`] };
 }
 
 /** Remove flows' allow rules (all projects, or one). → { code, lines } */
+const allowHad = (s, item) => Array.isArray(s.value.permissions?.allow) && s.value.permissions.allow.includes(item.locator.rule) && !item.preExisted;
+
 export async function removeAllowRules({ root, project = null, now = new Date() }) {
   const opened = openLedger2ForWrite(root, { now, file: flowsLedgerFile(root) });
   if (opened.refuse) return { code: 2, lines: [opened.refuse] };
@@ -93,7 +116,14 @@ export async function removeAllowRules({ root, project = null, now = new Date() 
       }
       dropItem(ledger, item.id);
     }
-    if (s.state === "none") continue;
+    const orig = readOrig(root, file);
+    fs.rmSync(origFile(root, file), { force: true });
+    if (s.state === "none" || !mine.some((i) => allowHad(s, i))) continue;
+    // Untouched since flows' write: the original bytes come back exactly.
+    if (orig && orig.original !== null && fs.readFileSync(file, "utf8") === orig.written) {
+      await writeFileAtomic(file, orig.original);
+      continue;
+    }
     const next = { ...s.value, permissions: { ...(s.value.permissions ?? {}), allow } };
     if (allow.length === 0) delete next.permissions.allow;
     if (Object.keys(next.permissions).length === 0) delete next.permissions;

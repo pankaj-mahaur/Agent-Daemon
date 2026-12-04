@@ -249,3 +249,46 @@ test("in place: owned paths must be inside the project, never .git", () => {
   for (const own of [["../x"], [".git/config"], []]) assert.ok(begin({ root: t.root, project: t.project, own, now: NOW }).error, JSON.stringify(own));
   assert.ok(undo({ root: t.root, id: "../../etc" }).error);
 });
+
+// ---- review round 1 -------------------------------------------------------------------------
+
+test("setup, allow --write, setup, setup, uninstall: the Codex home still comes back identical", async () => {
+  const t = setup();
+  fs.rmSync(t.codex, { recursive: true });
+  await run(["setup", "--host", "codex"], t);
+  await run(["allow", "--write"], t);
+  await run(["setup", "--host", "codex"], t);
+  await run(["setup", "--host", "codex"], t);
+  await run(["uninstall"], t);
+  assert.equal(fs.existsSync(t.codex), false);
+  assert.deepEqual(snapshot(t.project), {});
+});
+
+test("allow round trip keeps a settings file's own formatting byte for byte", async () => {
+  const t = setup();
+  const file = path.join(t.project, ".claude", "settings.local.json");
+  fs.mkdirSync(path.dirname(file));
+  const text = '{"permissions":{"allow":[]},"x":1}';
+  fs.writeFileSync(file, text);
+  await run(["allow", "--write"], t);
+  assert.notEqual(fs.readFileSync(file, "utf8"), text);
+  await run(["allow", "--remove"], t);
+  assert.equal(fs.readFileSync(file, "utf8"), text);
+});
+
+test("allow --project must be an existing folder, not a flag", async () => {
+  const t = setup();
+  assert.equal((await run(["allow", "--write", "--project", "--mode"], t)).code, 1);
+  assert.equal((await run(["allow", "--write", "--project", "nope"], t)).code, 1);
+  assert.deepEqual(snapshot(t.project), {});
+});
+
+test("in place: a symlink or a folder can't be owned", () => {
+  const t = setup();
+  const outside = path.join(t.dir, "shared");
+  fs.mkdirSync(outside);
+  fs.writeFileSync(path.join(outside, "a.md"), "x");
+  fs.symlinkSync(outside, path.join(t.project, "docs"));
+  fs.mkdirSync(path.join(t.project, "src"));
+  for (const own of [["docs/a.md"], ["src"], [".GIT/config"]]) assert.ok(begin({ root: t.root, project: t.project, own, now: NOW }).error, JSON.stringify(own));
+});

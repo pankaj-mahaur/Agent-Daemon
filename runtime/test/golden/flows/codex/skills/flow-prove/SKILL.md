@@ -5,7 +5,7 @@ description: "Before saying a change is done: run the cheapest check that shows 
 # $flow-prove
 
 ```flows-context
-node "<flows-server>" context --host codex --project "$PWD" --section prove
+<flows-cli> context --host codex --project "$PWD" --section prove
 ```
 
 If you started this skill yourself (the user did not type `$flow-prove`) and the block above does not say `prove: auto`, stop here and say nothing about it. Stand down too when another verification skill is installed and the user didn't type this one.

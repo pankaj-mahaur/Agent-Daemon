@@ -106,8 +106,8 @@ export async function setupCodex(ctx, { now = new Date() } = {}) {
   const cfg = readConfig(ctx.root);
   const profile = cfg.state === "ok" && PROFILES.includes(cfg.value?.profile?.value) ? cfg.value.profile.value : "default";
   const plan = planCodex({ ...ctx, ledger }, { profile });
-  const created = [skillsRoot(ctx), agentsRoot(ctx)].filter((d) => !fs.existsSync(d));
-  const prevCreated = ledger.items.find((i) => i.created?.length)?.created ?? [];
+  const created = [codexHome(ctx), skillsRoot(ctx), agentsRoot(ctx)].filter((d) => !fs.existsSync(d));
+  const prevCreated = ledger.items.filter((i) => i.host === "codex" && (i.kind === "skill-dir" || i.kind === "agent-file")).flatMap((i) => i.created ?? []);
   const createdAll = [...new Set([...prevCreated, ...created])];
   let wrote = 0;
   for (const p of plan) {
@@ -143,7 +143,12 @@ export async function uninstallCodex(ctx, { now = new Date() } = {}) {
   let removed = 0;
   for (const item of ledger.items.filter((i) => i.host === "codex" && (i.kind === "skill-dir" || i.kind === "agent-file"))) {
     for (const d of item.created ?? []) created.add(d);
-    const d = removalDecision(item, liveItem(item.kind, item.file, item.locator?.name), { skillRoots: roots });
+    let d;
+    try {
+      d = removalDecision(item, liveItem(item.kind, item.file, item.locator?.name), { skillRoots: roots });
+    } catch (e) {
+      d = { action: "keep", why: `it couldn't be read (${e.code ?? e.message})` };
+    }
     if (d.action === "keep") {
       lines.push(`kept ${ctx.display(item.file)}: ${d.why}`);
     } else if (d.action === "remove") {
@@ -152,7 +157,8 @@ export async function uninstallCodex(ctx, { now = new Date() } = {}) {
     }
     dropItem(ledger, item.id);
   }
-  for (const d of created) {
+  // Deepest first, so the Codex home goes only after its emptied skills/ and agents/.
+  for (const d of [...created].sort((a, b) => b.length - a.length)) {
     try {
       if (fs.readdirSync(d).length === 0) fs.rmdirSync(d);
     } catch {}
@@ -189,7 +195,16 @@ export async function hostVerbs(verb, rest, o) {
       out(HOST_USAGE);
       return 1;
     }
-    const project = path.resolve(cwd, opt("--project") ?? ".");
+    const pv = opt("--project");
+    if (pv !== undefined && pv.startsWith("--")) {
+      out(HOST_USAGE);
+      return 1;
+    }
+    const project = path.resolve(cwd, pv ?? ".");
+    if (!fs.existsSync(project) || !fs.statSync(project).isDirectory()) {
+      out(`${project} isn't a folder. Nothing changed.`);
+      return 1;
+    }
     const aw = await import("./allow-write.mjs");
     run = () => (rest[0] === "--write" ? aw.writeAllowRules({ project, root, mode, now }) : aw.removeAllowRules({ root, project, now }));
   }
