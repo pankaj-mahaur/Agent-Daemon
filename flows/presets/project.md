@@ -45,11 +45,11 @@ The planning stage reads and never edits: it runs read-only, like `/{{f}}:critiq
 
 {{> workflow}}
 
-This workflow's `args` carry `goal`, `questions` (the sets, at most 3) and `scope` (the clarified scope, constraints and taste decisions) instead of a plan and check commands.
+This workflow's `args` carry `goal`, `questions` (the sets, at most 3) and `scope` (the clarified scope, constraints and taste decisions) instead of a plan and check commands; a relaunch adds `plan` and `notes`. Its result `state` is `final` or `needs-input` with a `reason` (`plan-not-final`, `validator-silent`, `cap-reached`); show the reason, and never treat a stop as a final plan.
 
 ### Approve the final plan (host dialog)
 
-Show the final plan and a three-line summary: rounds run, findings by severity per round, what was declined and why. The user's choices: **Approve and build**, **Revise** (one more round, within the caps), **Cancel**. Offer a spike for every unknown the plan still names: a small `/{{f}}:build` run with a time box, on one yes-or-no or numeric question, whose result goes into the plan and whose code is never applied. Write the plan file (with a per-part status column) only into the folder the user named.
+Show the final plan and a three-line summary: rounds run, findings by severity per round, what was declined and why. The user's choices: **Approve and build**, **Revise** (the user's changes go into a relaunch of the same run with `plan` and `notes`: research and plan v1 are skipped, the notes are applied, and review rounds continue within the caps), **Cancel**. Offer a spike for every unknown the plan still names: a small `/{{f}}:build` run with a time box, on one yes-or-no or numeric question, whose result goes into the plan and whose code is never applied. Write the plan file (with a per-part status column) only into the folder the user named.
 
 ### Build, one part at a time
 

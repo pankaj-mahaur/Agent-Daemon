@@ -200,6 +200,7 @@ test("every reviewToken( call site maps to verbs self-protection keeps from the 
     "src/tui/ad-layer.mjs": { variant: ["ad tui"] },
     // F1s: the flows preview's set verbs (held flows/preview branch).
     "src/flows/cli.mjs": { token: ["agent-daemon-memory flows profile set quality", "agent-daemon-memory flows caps set wave 2", "npx -y agent-daemon-memory flows caps set 1"] },
+    "src/flows/write-verbs.mjs": { token: ["agent-daemon-memory flows checks set 'npm test'", "agent-daemon-memory flows bind plan my-skill"] },
   };
   const DEFINITION = "src/memory/review-service.mjs";
   const files = [];

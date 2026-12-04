@@ -21,8 +21,8 @@ import { BIND_NAME, BIND_SLOTS } from "./context.mjs";
 export const CHECK_MAX_CHARS = 200;
 export const CHECK_MAX_COUNT = 8;
 
-// C0 and C1 controls, DEL, and the Unicode line and paragraph separators.
-const CONTROL = /[\u{0}-\u{1f}\u{7f}-\u{9f}\u{2028}\u{2029}]/u;
+// C0 and C1 controls, DEL, zero-width and bidirectional-control characters (a check that reads as one command and runs another), and the Unicode line and paragraph separators.
+const CONTROL = /[\u{0}-\u{1f}\u{7f}-\u{9f}\u{200b}-\u{200f}\u{2028}-\u{202e}\u{2060}-\u{2064}\u{2066}-\u{2069}\u{feff}]/u;
 
 /** → { items } or { error }. */
 export function parseChecks(words) {
@@ -51,7 +51,7 @@ export function parseBind(words) {
 const day = (v) => (typeof v === "string" && /^\d{4}-\d{2}-\d{2}(T|$)/.test(v) && !Number.isNaN(Date.parse(v)) ? v.slice(0, 10) : null);
 const savedText = (v, present) => (!present ? "not saved" : day(v) ? `saved ${day(v)}` : "saved, date unreadable");
 // A saved line is the user's own text, shown in their terminal; control characters never reach it.
-const show = (s) => String(s).replace(/[\u{0}-\u{1f}\u{7f}-\u{9f}\u{2028}\u{2029}]/gu, "?");
+const show = (s) => String(s).replace(/[\u{0}-\u{1f}\u{7f}-\u{9f}\u{200b}-\u{200f}\u{2028}-\u{202e}\u{2060}-\u{2064}\u{2066}-\u{2069}\u{feff}]/gu, "?");
 
 function listChecks(c, out) {
   const items = Array.isArray(c.checks?.items) ? c.checks.items.filter((x) => typeof x === "string") : [];
@@ -109,24 +109,27 @@ export async function writeVerb(verb, rest, d) {
     out(`nothing changed: this needs your own terminal (${t?.refused ?? "not your own terminal"}).`);
     return 1;
   }
-  if (cfg.state === "unreadable") {
+  // The token prompt can take a while: read the config again, so a change made meanwhile (another terminal's `profile set`) isn't overwritten.
+  const latest = d.readConfig(root);
+  if (cfg.state === "unreadable" || latest.state === "unreadable") {
     out(`the flows config can't be read (${d.configPath(root)}): fix or remove it first. Nothing changed.`);
     return 1;
   }
+  const c2 = latest.state === "ok" ? latest.value : {};
   const saved = now.toISOString();
   const day10 = saved.slice(0, 10);
   if (verb === "checks") {
-    const next = { ...c };
+    const next = { ...c2 };
     if (want.items.length) next.checks = { items: want.items, saved };
     else delete next.checks;
     d.writeConfig(root, next);
     out(want.items.length ? `checks: ${want.items.length} saved (saved ${day10})` : "checks: none (cleared)");
     return 0;
   }
-  const items = c.bindings?.items && typeof c.bindings.items === "object" && !Array.isArray(c.bindings.items) ? { ...c.bindings.items } : {};
+  const items = c2.bindings?.items && typeof c2.bindings.items === "object" && !Array.isArray(c2.bindings.items) ? { ...c2.bindings.items } : {};
   if (want.clear) delete items[want.slot];
   else items[want.slot] = want.name;
-  const next = { ...c };
+  const next = { ...c2 };
   if (Object.keys(items).length) next.bindings = { items, saved };
   else delete next.bindings;
   d.writeConfig(root, next);

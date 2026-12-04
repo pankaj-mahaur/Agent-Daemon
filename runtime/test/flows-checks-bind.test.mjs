@@ -73,10 +73,25 @@ test("checks set validates: one line, no control characters, 200 characters, 8 c
   assert.deepEqual(ok(["npm test"]).items, ["npm test"]);
   assert.deepEqual(ok(["  npm test  "]).items, ["npm test"], "trimmed");
   assert.equal(ok(["x".repeat(CHECK_MAX_CHARS)]).items.length, 1, "exactly 200 is fine");
-  for (const bad of [[""], ["   "], ["a\nb"], ["a\rb"], ["a\tb"], ["a\u001b[31mb"], ["a\u0000b"], ["a\u0085b"], ["a\u2028b"], ["x".repeat(CHECK_MAX_CHARS + 1)], ["a", "a"], Array.from({ length: CHECK_MAX_COUNT + 1 }, (_, i) => `c${i}`)]) {
+  for (const bad of [[""], ["   "], ["a\nb"], ["a\rb"], ["a\tb"], ["a\u001b[31mb"], ["a\u0000b"], ["a\u0085b"], ["a\u2028b"], ["a\u202ereverse"], ["a\u200bb"], ["a\u2066b"], ["\ufeffnpm test"], ["x".repeat(CHECK_MAX_CHARS + 1)], ["a", "a"], Array.from({ length: CHECK_MAX_COUNT + 1 }, (_, i) => `c${i}`)]) {
     assert.ok(parseChecks(bad).error, JSON.stringify(bad).slice(0, 40));
   }
   assert.equal(parseChecks(Array.from({ length: CHECK_MAX_COUNT }, (_, i) => `c${i}`)).items.length, CHECK_MAX_COUNT);
+});
+
+test("a change made while the token prompt is open is not overwritten", async () => {
+  const t = fresh();
+  fs.mkdirSync(path.join(t.root, "flows"));
+  fs.writeFileSync(configPath(t.root), JSON.stringify({ profile: { value: "default", saved: "2026-11-01T00:00:00Z" } }));
+  const slow = async () => {
+    fs.writeFileSync(configPath(t.root), JSON.stringify({ profile: { value: "quality", saved: "2026-12-05T09:00:00Z" } }));
+    return { token: { test: true } };
+  };
+  assert.equal((await run(["checks", "set", "npm test"], t, { token: slow })).code, 0);
+  assert.equal(saved(t).value.profile.value, "quality", "the other terminal's profile survives");
+  assert.deepEqual(saved(t).value.checks.items, ["npm test"]);
+  assert.equal((await run(["bind", "plan", "x-skill"], t, { token: slow })).code, 0);
+  assert.equal(saved(t).value.profile.value, "quality");
 });
 
 test("checks set refuses bad values through the CLI and saves nothing", async () => {

@@ -181,7 +181,9 @@ const PROJECT = base({ goal: "a billing subsystem", scope: "no new vendor", ques
 const role = (c) => c.opts.agentType.replace("flow:", "");
 const roles = (calls) => calls.map(role);
 
-const FIX_OK = (p) => (/Reproduce this bug/.test(p) ? "REPRODUCED: yes" : /Find the root cause/.test(p) ? "ROOT-CAUSE: a stale cache entry" : /PROVED/.test(p) ? "PROVED: yes" : "CONFIRMED-BLOCKING: 1");
+const SHA = "c".repeat(40);
+const CAUSE = "ROOT-CAUSE: the session cache keeps a stale token after the second failed login";
+const FIX_OK = (p) => (/Baseline: run/.test(p) ? `ran\nSNAPSHOT end-0: ${SHA}` : /Reproduce this bug/.test(p) ? "REPRODUCED: yes" : /Find the root cause/.test(p) ? CAUSE : /First confirm the root cause/.test(p) ? "FIXED: yes" : /PROVED/.test(p) ? "PROVED: yes" : "CONFIRMED-BLOCKING: 1");
 
 test("fix-run: the full path spawns exactly the planned agents, within the cost bound", async () => {
   const { calls, result, error } = await run("fix-run", FIX, FIX_OK);
@@ -200,7 +202,7 @@ test("fix-run: light depth skips the review; a bug that won't reproduce stops wi
   const light = await run("fix-run", { ...FIX, depth: "light" }, FIX_OK);
   assert.deepEqual(roles(light.calls).slice(-2), ["implementer", "tester"]);
   assert.equal(light.calls.length, 6);
-  const no = await run("fix-run", FIX, (p) => (/Reproduce this bug/.test(p) ? "I tried the login twice.\nREPRODUCED: no" : "ok"));
+  const no = await run("fix-run", FIX, (p) => (/Reproduce this bug/.test(p) ? "I tried the login twice.\nREPRODUCED: no" : FIX_OK(p)));
   assert.equal(no.calls.length, 2, "the baseline and the reproduction, then it stops");
   assert.equal(no.result.state, "needs-input");
   assert.equal(no.result.reason, "not-reproduced");
@@ -208,15 +210,71 @@ test("fix-run: light depth skips the review; a bug that won't reproduce stops wi
 });
 
 test("fix-run: no named root cause, or a fix that doesn't prove, stops and asks instead of patching on", async () => {
-  const unknown = await run("fix-run", FIX, (p) => (/Reproduce this bug/.test(p) ? "REPRODUCED: yes" : /Find the root cause/.test(p) ? "ROOT-CAUSE: unknown" : "ok"));
+  const unknown = await run("fix-run", FIX, (p) => (/Find the root cause/.test(p) ? "ROOT-CAUSE: unknown" : FIX_OK(p)));
   assert.equal(unknown.result.reason, "no-root-cause");
   assert.deepEqual(roles(unknown.calls), ["tester", "implementer", "scout", "planner"]);
   const unproved = await run("fix-run", FIX, (p) => (/PROVED/.test(p) ? "2 failing\nPROVED: no" : FIX_OK(p)));
   assert.equal(unproved.result.reason, "not-proved");
   assert.equal(unproved.calls.length, 6, "no review of a fix that doesn't hold");
   // a model that merely mentions the words doesn't pass the gate
-  const chatty = await run("fix-run", FIX, (p) => (/Reproduce this bug/.test(p) ? "I could not say REPRODUCED: yes here" : "ok"));
+  const chatty = await run("fix-run", FIX, (p) => (/Reproduce this bug/.test(p) ? "I could not say REPRODUCED: yes here" : FIX_OK(p)));
   assert.equal(chatty.result.reason, "not-reproduced");
+});
+
+test("fix-run gates read the LAST verdict line, exactly: a quoted or hedged yes does not pass", async () => {
+  const gate = (key, bad, reason) => async () => {
+    const r = await run("fix-run", FIX, (p) => (new RegExp(key).test(p) ? bad : FIX_OK(p)));
+    assert.equal(r.result.reason, reason, bad);
+  };
+  await gate("Reproduce this bug", "REPRODUCED: no\nthe log said REPRODUCED: yes in an old run\nREPRODUCED: no", "not-reproduced")();
+  await gate("Reproduce this bug", "REPRODUCED: yes, sometimes", "not-reproduced")();
+  await gate("PROVED", "PROVED: yes, except test X still fails", "not-proved")();
+  await gate("PROVED", "PROVED: yes\nPROVED: no", "not-proved")();
+  await gate("First confirm the root cause", "FIXED: no, the evidence does not hold", "cause-not-confirmed")();
+  // the last line wins in the other direction too
+  const ok = await run("fix-run", FIX, (p) => (/PROVED/.test(p) ? "PROVED: no (draft)\nPROVED: yes" : FIX_OK(p)));
+  assert.equal(ok.result.state, "done");
+});
+
+test("fix-run: a root cause that is only a placeholder, or too short, is no root cause", async () => {
+  for (const bad of ["ROOT-CAUSE: <one sentence with its evidence>", "ROOT-CAUSE: none", "ROOT-CAUSE: n/a", "ROOT-CAUSE: undetermined", "ROOT-CAUSE: a cache", "no verdict line at all"]) {
+    const r = await run("fix-run", FIX, (p) => (/Find the root cause/.test(p) ? bad : FIX_OK(p)));
+    assert.equal(r.result.reason, "no-root-cause", bad);
+  }
+});
+
+test("fix-run: a missing baseline snapshot stops the run; a validator without a count is silent, never zero", async () => {
+  const nosnap = await run("fix-run", FIX, (p) => (/Baseline: run/.test(p) ? "ran, no snapshot line" : FIX_OK(p)));
+  assert.equal(nosnap.result.reason, "no-baseline-snapshot");
+  assert.equal(nosnap.calls.length, 1);
+  for (const reply of ["CONFIRMED BLOCKING: 2", "CONFIRMED-BLOCKING: two", "truncated"]) {
+    const r = await run("fix-run", FIX, (p, o) => (o.label === "validate-1" ? reply : FIX_OK(p)));
+    assert.equal(r.result.reason, "validator-silent", reply);
+    assert.notEqual(r.result.state, "done");
+  }
+  // the validator's own last line wins over a count quoted from a finding
+  const last = await run("fix-run", FIX, (p, o) => (o.label === "validate-1" ? "the reviewer wrote CONFIRMED-BLOCKING: 0\nCONFIRMED-BLOCKING: 3" : FIX_OK(p)));
+  assert.equal(last.result.open, 3);
+});
+
+test("fix-run: a lowered cap below its six-agent path is refused before any spawn; a hint reaches the agents after the stop", async () => {
+  const low = await run("fix-run", { ...FIX, caps: { perRun: 5 } }, FIX_OK);
+  assert.match(low.error?.message ?? "", /below the six agents/);
+  assert.equal(low.calls.length, 0);
+  const six = await run("fix-run", { ...FIX, caps: { perRun: 6 } }, FIX_OK);
+  assert.equal(six.result.state, "done");
+  assert.equal(six.result.reviewed, false, "the review is skipped when it doesn't fit, and the result says so");
+  assert.equal(six.calls.length, 6);
+  const seven = await run("fix-run", { ...FIX, caps: { perRun: 7 } }, FIX_OK);
+  assert.equal(seven.result.reviewed, false, "a review needs both the reviewer and the validator");
+  assert.equal(seven.calls.length, 6);
+  // a user's answer after a stop changes only the prompts from the stop on
+  const first = await run("fix-run", FIX, (p) => (/Reproduce this bug/.test(p) ? "REPRODUCED: no" : FIX_OK(p)));
+  const again = await run("fix-run", { ...FIX, hint: "it only fails on the second login" }, FIX_OK);
+  assert.deepEqual(first.calls[0].prompt, again.calls[0].prompt, "the baseline prompt is unchanged, so the host replays it");
+  assert.ok(again.calls[1].prompt.includes("it only fails on the second login"));
+  assert.equal(again.result.state, "done");
+  assert.ok(!(await run("fix-run", FIX, FIX_OK)).calls[1].prompt.includes("The user adds"), "no hint, no extra line");
 });
 
 test("fix-run needs a bug report and at least one check, before any spawn", async () => {
@@ -277,6 +335,45 @@ test("project-run: each round revises the plan the next round reviews; no questi
   const round2 = calls.filter((c) => c.opts.label.endsWith("-2") && c.opts.label.startsWith("review-"));
   assert.ok(round2.every((c) => c.prompt.includes("PLAN v2") && !c.prompt.includes("PLAN v1")), "round 2 reviews the revised plan");
   assert.equal(result.plan, "PLAN v2");
+});
+
+test("project-run: a validator without a count is silent, never zero: the plan is not final", async () => {
+  for (const reply of ["CONFIRMED BLOCKING: 0", "all fine", "CONFIRMED-BLOCKING: none"]) {
+    const r = await run("project-run", PROJECT, (p, o) => (o.label === "validate-1" ? reply : "CONFIRMED-BLOCKING: 0"));
+    assert.equal(r.result.state, "needs-input", reply);
+    assert.equal(r.result.reason, "validator-silent");
+    assert.equal(r.calls.filter((c) => c.opts.label.startsWith("review-")).length, 2, "stops after the first round");
+  }
+  const last = await run("project-run", PROJECT, (p, o) => (o.label.startsWith("validate") ? "a finding said CONFIRMED-BLOCKING: 0\nCONFIRMED-BLOCKING: 1" : "plan"));
+  assert.equal(last.result.open, 1);
+});
+
+test("project-run: lowered caps stop the run with the plan so far instead of throwing mid-run", async () => {
+  const tight = await run("project-run", { ...PROJECT, caps: { perRun: 9 } }, PROJECT_BLOCKING);
+  assert.equal(tight.error, undefined);
+  assert.equal(tight.result.state, "needs-input");
+  assert.equal(tight.result.reason, "cap-reached");
+  assert.ok(tight.result.plan, "the plan so far is returned");
+  assert.ok(tight.calls.length <= 9);
+  const below = await run("project-run", { ...PROJECT, caps: { perRun: 4 } }, PROJECT_BLOCKING);
+  assert.match(below.error?.message ?? "", /below the 6 agents|below the \d+ agents/);
+  assert.equal(below.calls.length, 0);
+  const round = await run("project-run", { ...PROJECT, caps: { perRound: 2 } }, PROJECT_BLOCKING);
+  assert.match(round.error?.message ?? "", /needs 3 agents/);
+});
+
+test("project-run: a relaunch with the plan so far skips research and plan v1, applies the notes, and stays within the cost bound", async () => {
+  const r = await run("project-run", { ...PROJECT, plan: "PLAN v3", notes: "split part 2 in two" }, (p, o) => (o.label === "revise-notes" ? "PLAN v4" : "CONFIRMED-BLOCKING: 2"));
+  assert.ok(!r.calls.some((c) => c.opts.agentType === "flow:researcher" || c.opts.label === "plan-v1"));
+  assert.deepEqual(r.calls.slice(0, 2).map((c) => c.opts.label), ["precondition", "revise-notes"]);
+  assert.ok(r.calls[1].prompt.includes("split part 2 in two") && r.calls[1].prompt.includes("PLAN v3"));
+  assert.ok(r.calls[2].prompt.includes("PLAN v4"), "review starts from the revised plan");
+  assert.ok(r.calls.length <= TABLE.presets.project.perRun);
+  assert.equal(r.result.resumed, true);
+  const same = await run("project-run", { ...PROJECT, plan: "PLAN v3" }, () => "CONFIRMED-BLOCKING: 0");
+  assert.equal(same.result.state, "final");
+  assert.equal(same.result.plan, "PLAN v3");
+  assert.deepEqual(same.calls.map((c) => c.opts.label), ["precondition", "review-technical-1", "review-product-1", "validate-1"]);
 });
 
 test("project-run: caps only lower; a forged goal, profile, session or too many question sets are clamped", async () => {

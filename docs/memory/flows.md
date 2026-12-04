@@ -119,7 +119,14 @@ looks good, bad or alarming. The steps:
    can take them from there.
 
 The run stops and asks (state `needs-input`) when it can't reproduce the bug,
-names no root cause, or can't prove its fix; it doesn't patch again on its own.
+names no root cause, can't confirm the cause when it starts the fix, can't prove
+its fix, has no baseline snapshot, or gets a review verdict with no count; it
+doesn't patch again on its own. A verdict counts only as the last `yes` line of
+an agent's reply, never a quoted or hedged one. Your answer after a stop goes
+into a relaunch of the same run, and the agents before the stop are replayed,
+not run again. A saved wave or agent cap below the shortest path (six agents)
+is refused before anything runs; a cap that leaves no room for the review skips
+it and says so.
 If production is down for users right now, stabilise first by hand (roll back,
 restart the one failing service, back up before any write); `fix` works in a
 workspace and never touches a live system.
@@ -150,7 +157,11 @@ says so.
    planner applies each confirmed finding or declines it in writing. The plan
    is **final** at the first round with no confirmed critical or high finding;
    a critical still open in the last round means the plan has a structural
-   problem, and the run shows it instead of patching further.
+   problem, and the run shows it instead of patching further. A review round
+   whose validator gives no count stops the run (it never reads as "zero"), and
+   so does a cap that can't fit the next round: both return the plan so far.
+   "Revise" relaunches the same run with the plan and your notes, which skips
+   research and plan v1.
 6. **You approve the final plan** (or revise it once more, or cancel). Each
    unknown it still names can be a spike: a small, time-boxed `/flow:build` run
    whose code is never applied.
