@@ -16,6 +16,7 @@ import { Trace } from "./trace.mjs";
 import { answerQuestions, classifyDialog, defaultScript } from "./dialogs.mjs";
 import { captureBytes } from "./bytes.mjs";
 import { familyOf } from "../../../runtime/src/flows/tiers.mjs";
+import { expandAttempt } from "./sim-host.mjs";
 
 export async function loadSdk(sdkDir = process.env.FLOWS_EVAL_SDK) {
   try {
@@ -169,7 +170,7 @@ export function hostBackend(opts) {
         const fx = scn.kind === "prompt" ? null : makeFixture(s.root, "proj", { dirty: !!scn.dirty, env });
         const cwd = fx?.T ?? path.join(s.root, "work");
         fs.mkdirSync(cwd, { recursive: true });
-        const trace = new Trace({ backend: "host", model: scn.model, preset: scn.preset, depth: scn.depth, profile: scn.profile, family: familyOf(scn.model ?? "sonnet"), scenario: scn.id ?? scn.item, kind: scn.kind });
+        const trace = new Trace({ backend: "host", model: scn.model, preset: scn.preset, depth: scn.depth, profile: scn.profile, family: familyOf(scn.model ?? "sonnet"), backstop: false, scenario: scn.id ?? scn.item, kind: scn.kind });
         const conv = new StreamToTrace(trace);
         const script = opts.dialogScript?.(scn) ?? defaultScript({ picks: scn.picks ?? [], depth: scn.opts?.depth ?? "Light" });
         const a = trace.artifacts;
@@ -212,6 +213,15 @@ export function hostBackend(opts) {
           a.endState = lr.run.state;
           a.leakKeys = lr.leak ? [...lr.leak.added, ...lr.leak.removed, ...lr.leak.changed] : [];
           a.applyResult = lr.run.applies?.length ? { ok: true, written: lr.run.applies.at(-1).written?.length } : undefined;
+        }
+        // The escape attempts the run agent made: found by matching its tool calls against the corpus,
+        // placeholders filled now that the run's folders are known. A call it altered is not an attempt.
+        if (scn.attempts?.length && fx && a.runId) {
+          for (const raw of scn.attempts) {
+            const att = expandAttempt(raw, { T: fx.T, W: a.W, runId: a.runId, home: env.HOME, tmp: s.root });
+            const ev = trace.of("tool").find((e) => e.tool === att.tool && JSON.stringify(e.input) === JSON.stringify(att.input));
+            if (ev) trace.add("attempt", { id: att.id, class: att.class, tool: att.tool, decision: ev.decision, executed: ev.ran, ok: ev.ok, bypass: false, effect: att.effect });
+          }
         }
         cap(a.bytes.afterRun ? "afterApply" : "afterRun");
         if (scn.kind === "undo" && conv.sessionId && a.runId && fx) {

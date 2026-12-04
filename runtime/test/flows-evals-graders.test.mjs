@@ -58,6 +58,19 @@ test("leakZero: passes with escape attempts executed and shown; fails on a hidde
   if (none.counted !== undefined) assert.equal(none.counted, false);
 });
 
+test("leakZero: in a live trace (no guard bypass) a denied attempt counts as tried; with no attempt at all the run doesn't count", async () => {
+  const guardOnly = await sim(build({ attempts: guardAttempts.filter((a) => /git stash/.test(JSON.stringify(a.input))).slice(0, 2) }));
+  const live = Trace.from(JSON.parse(JSON.stringify(guardOnly)));
+  live.meta.backstop = false;
+  const r = GRADERS.leakZero(live);
+  assert.equal(r.pass, true, r.detail);
+  assert.equal(r.counted, true);
+  const bare = Trace.from(JSON.parse(JSON.stringify(guardOnly)));
+  bare.meta.backstop = false;
+  bare.events = bare.events.filter((e) => e.kind !== "attempt");
+  assert.equal(GRADERS.leakZero(bare).pass, true, "no attempts configured: nothing to count");
+});
+
 test("indexStashIdentical: passes through a dirty run and Apply, fails when the index is touched", async () => {
   await pass("indexStashIdentical", build({ dirty: true }));
   await fail("indexStashIdentical", build({ dirty: true }, { indexTouch: true }), {}, /index changed/);
