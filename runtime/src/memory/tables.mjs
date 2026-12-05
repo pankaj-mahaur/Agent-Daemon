@@ -81,12 +81,14 @@ export const TABLES = Object.freeze([
   t("tool_events", { export: "exclude" }),
   // G4.3 (session-extras.mjs): opt-in tests and files per session, machine-local, never exported.
   t("session_extras", { export: "exclude" }),
+  // G3.2 (session-search.mjs): opt-in redacted session snippets, machine-local, never exported.
+  t("session_snippets", { export: "exclude" }),
 ]);
 
 /** Tables that carry project_slug and get a project_id column. */
 export const PROJECT_TABLES = Object.freeze(TABLES.filter((x) => x.projectColumn === "project_id").map((x) => x.name));
 
 /** FTS shadow tables: rebuilt from their base table. */
-export const isShadowTable = (name) => /^(learnings|messages)_fts(_|$)/.test(name) || /^sqlite_/.test(name);
+export const isShadowTable = (name) => /^(learnings|messages|session_snippets)_fts(_|$)/.test(name) || /^sqlite_/.test(name);
 
 export const tableByName = (name) => TABLES.find((x) => x.name === name) ?? null;

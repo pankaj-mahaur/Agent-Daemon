@@ -449,6 +449,16 @@
       "reason": "fixture history of the user's own two hosts, Codex one of them (CODEX_HOME, host id `codex`); not ad's engine"
     },
     {
+      "path": "runtime/src/memory/session-search.mjs",
+      "rules": ["A"],
+      "reason": "session search (G3.2) indexes the user's own Codex prompts from the same history the import reads (host id `codex`); not ad's engine"
+    },
+    {
+      "path": "runtime/test/g3-session-search.test.mjs",
+      "rules": ["A"],
+      "reason": "fixture prompts of the user's own two hosts, Codex one of them (host id `codex`); not ad's engine"
+    },
+    {
       "path": "runtime/src/memory/instruction-import.mjs",
       "rules": ["A"],
       "reason": "which of the user's own hosts already loads each instruction file (Codex reads AGENTS.md, AGENTS.override.md); not ad's engine"

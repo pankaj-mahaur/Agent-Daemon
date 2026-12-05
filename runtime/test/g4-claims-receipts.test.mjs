@@ -29,7 +29,7 @@ const BASH = (command, s = "s1") => ({ tool_name: "Bash", session_id: s, cwd: "/
 const EDIT = (file, s = "s1") => ({ tool_name: "Edit", session_id: s, cwd: "/w/app", tool_input: { file_path: file } });
 
 test("schema v7: session_extras exists, recorded once, re-open is a no-op", async () => {
-  assert.equal(SCHEMA_VERSION, 7);
+  assert.equal(SCHEMA_VERSION, 8);
   const h = await store();
   SX.migrateSessionExtras(h.raw);
   assert.ok(h.get("SELECT 1 AS x FROM sqlite_schema WHERE type = 'table' AND name = 'session_extras'"));

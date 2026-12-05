@@ -25,7 +25,7 @@ const BASH = { tool_name: "Bash", session_id: "s1", cwd: "/w/app", tool_input: {
 const EDIT = { tool_name: "Edit", session_id: "s1", cwd: "/w/app", tool_input: { file_path: "/w/app/src/billing/refund-secret-plan.ts" } };
 
 test("schema v6: the table exists, the version is recorded once, re-opening is a no-op", async () => {
-  assert.ok(SCHEMA_VERSION >= 6);
+  assert.equal(SCHEMA_VERSION, 8);
   const h = await store();
   assert.ok(h.get("SELECT 1 AS x FROM sqlite_schema WHERE type = 'table' AND name = 'tool_events'"));
   TE.migrateToolEvents(h.raw);

@@ -2728,6 +2728,10 @@ async function main(argv) {
           rl.close();
         }
       }
+      // ad memory sessions on|off|status|index|search <words…>|delete (G3.2): opt-in session search.
+      if (parsed.positionals?.[0] === "sessions") {
+        return (await import("./memory/session-search-cli.mjs")).sessionsMain(parsed.positionals.slice(1), { allProjects: parsed.values["all-projects"] || false, json: parsed.values.json || false });
+      }
       // The memory installer for other hosts (same code as npx agent-daemon-memory; P5.3).
       if (["install", "setup", "doctor", "accept", "repair", "status", "uninstall"].includes(parsed.positionals?.[0])) {
         const sub = parsed.positionals[0];

@@ -32,7 +32,7 @@ import { migrateSessionExtras } from "./session-extras.mjs";
  * migrations insert (open() below). Bump it with every new versioned migration
  * (memory-store test: a fresh store is at exactly this version).
  */
-export const SCHEMA_VERSION = 7;
+export const SCHEMA_VERSION = 8;
 
 
 /**
@@ -455,6 +455,8 @@ export async function open(opts = {}) {
       migrateToolEvents(raw);
       // G4.3: the opt-in session_extras table, schema v7 (session-extras.mjs).
       migrateSessionExtras(raw);
+      // G3.2: the opt-in session search, schema v8 (session-search.mjs).
+      migrateSessionSearch(raw);
       // L5: events and memory_settings, idempotent, no version bump (l5-tables.mjs).
       ensureL5Tables(raw);
       // L7: the rules table and its triggers, idempotent, no version bump (rules-tables.mjs).
@@ -902,4 +904,42 @@ export async function checkDriver() {
   } catch (err) {
     return { installed: false, error: err.message };
   }
+}
+
+// G3.2 (session-search.mjs): kept here so opening the store loads no search code
+// (the plugin server closure stays the same size).
+/**
+ * Schema v8 (numbered, additive, idempotent): session_snippets and its FTS5 index. Runs after v7 (session_extras).
+ * Older versions of the package ignore both.
+ * @param {any} raw
+ */
+export function migrateSessionSearch(raw) {
+  const done = () => raw.prepare("SELECT 1 FROM schema_version WHERE version = 8").get();
+  if (done()) return;
+  raw.transaction(() => {
+    if (done()) return;
+    raw.exec(`
+      CREATE TABLE IF NOT EXISTS session_snippets (
+        id         INTEGER PRIMARY KEY AUTOINCREMENT,
+        project_id TEXT NOT NULL,
+        host       TEXT NOT NULL,
+        session_id TEXT,
+        source_id  TEXT NOT NULL UNIQUE,
+        at         TEXT NOT NULL,
+        snippet    TEXT NOT NULL,
+        scope      TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_session_snippets_project ON session_snippets(project_id, at);
+      CREATE INDEX IF NOT EXISTS idx_session_snippets_at ON session_snippets(at);
+      CREATE VIRTUAL TABLE IF NOT EXISTS session_snippets_fts USING fts5(
+        snippet, scope, content='session_snippets', content_rowid='id', tokenize='unicode61'
+      );
+      CREATE TRIGGER IF NOT EXISTS session_snippets_ai AFTER INSERT ON session_snippets BEGIN
+        INSERT INTO session_snippets_fts(rowid, snippet, scope) VALUES (new.id, new.snippet, new.scope);
+      END;
+      CREATE TRIGGER IF NOT EXISTS session_snippets_ad AFTER DELETE ON session_snippets BEGIN
+        INSERT INTO session_snippets_fts(session_snippets_fts, rowid, snippet, scope) VALUES ('delete', old.id, old.snippet, old.scope);
+      END;
+      INSERT OR IGNORE INTO schema_version (version) VALUES (8);`);
+  }).immediate();
 }
