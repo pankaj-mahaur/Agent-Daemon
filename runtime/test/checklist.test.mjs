@@ -16,7 +16,7 @@ test("focus starts on the first row of group 1; movement keys never decide anyth
   assert.equal(focused(s).ids[0], 2, "group 1 (new from your prompts) first");
   const moved = keys(s, "down", "up", "j", "k", "pgdn", "pgup", "home", "end", "right", "left");
   assert.deepEqual(moved.choice, {}, "nothing chosen by moving");
-  assert.deepEqual(plan(moved), { accept: [], delete: [], forget: [], keep: [], restore: [], unmark: [] });
+  assert.deepEqual(plan(moved), { accept: [], delete: [], forget: [], keep: [], restore: [], unmark: [], reanchor: [] });
 });
 
 test("accept the 3 new rows in 3 keys: a, enter, y", () => {

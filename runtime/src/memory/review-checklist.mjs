@@ -244,7 +244,7 @@ function report(out, r) {
     return r.ended === "error" ? 1 : r.ended === "signal" ? 143 : 0;
   }
   const a = r.applied;
-  const parts = [a.accepted.length && `accepted ${a.accepted.length}`, a.deleted.length && `deleted ${a.deleted.length}`, a.forgotten.length && `forgot ${a.forgotten.length}`, a.kept.length && `kept ${a.kept.length}`, a.restored.length && `restored ${a.restored.length}`, a.unmarked.length && `kept ${a.unmarked.length} you asked to remove`].filter(Boolean);
+  const parts = [a.accepted.length && `accepted ${a.accepted.length}`, a.deleted.length && `deleted ${a.deleted.length}`, a.forgotten.length && `forgot ${a.forgotten.length}`, a.kept.length && `kept ${a.kept.length}`, a.restored.length && `restored ${a.restored.length}`, a.unmarked.length && `kept ${a.unmarked.length} you asked to remove`, a.reanchored?.length && `kept ${a.reanchored.length} whose code changed (anchored again)`].filter(Boolean);
   out(parts.length ? `Done: ${parts.join(", ")}.${a.accepted.length ? " Agents use these from your next session." : ""}` : "Nothing changed (decided elsewhere meanwhile).");
   return 0;
 }

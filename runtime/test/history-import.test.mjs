@@ -235,7 +235,7 @@ test("instruction-like text is held back, neutralised", async () => {
 });
 
 test("no schema bump: the import makes its tables; registered as project tables, never exported; a store never imported into has none", async () => {
-  assert.equal(SCHEMA_VERSION, 8);
+  assert.equal(SCHEMA_VERSION, 9);
   const h = await store();
   for (const t of PROPOSAL_TABLES) assert.equal(h.get("SELECT 1 AS x FROM sqlite_schema WHERE type = 'table' AND name = ?", [t]), undefined, t);
   assert.equal(hasProposalTables(h), false);

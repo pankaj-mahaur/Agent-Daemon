@@ -18,6 +18,21 @@ script: the same check `review` uses. Run from an agent's shell, `list` and `sho
 this project's learnings with any secret masked, a held-back learning's reason instead of
 its words, and no command that changes a learning.
 
+## Code anchors
+
+When a learning names a code file, such as `src/memory/recall.mjs` or `` `rankResults` in recall.mjs ``, ad anchors it to that code: the file path, the symbol named next to it, and a hash of the symbol's body (spaces normalised, its own name masked). A note that names a file but no symbol in it anchors on the file.
+
+After the checked-out commit changes, a background job started at session start re-checks every anchor. The hook never waits for it. It runs git read-only and offline: one rename-aware diff, then one read of the changed files. If the old commit is gone (a shallow clone or rewritten history), it scans the files at the current commit instead.
+
+| Verdict | Meaning | What you see |
+|---|---|---|
+| `valid` | Same file, same body (lines may have moved) | Nothing |
+| `relocated` | Same body under a new path or name | Nothing; the anchor follows it |
+| `changed` | The symbol is there, its body differs | Recall marks the note "the code it names changed since" |
+| `detached` | The symbol or file is gone | Recall marks the note "the code it names is gone" |
+
+A changed or gone note is flagged, never deleted. `ad review` lists it under "The code it names changed or is gone": keep it (the next pass anchors it again on the current code) or forget it. Symbols are found without a parser, for JavaScript and TypeScript, Python, Go and Rust; other code files get file-level anchors. Anchors stay on this machine: export and sync leave them out.
+
 ## Editing
 
 - An **accepted** learning keeps its place: the new words become a new accepted learning

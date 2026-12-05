@@ -26,13 +26,14 @@ import { availableDrivers, openDatabase } from "./driver.mjs";
 import { migrateProjectIds, syncProjectKeys } from "./project-db.mjs";
 import { migrateToolEvents } from "./tool-events.mjs";
 import { migrateSessionExtras } from "./session-extras.mjs";
+import { migrateLearningAnchors } from "./anchors/tables.mjs";
 
 /**
  * The schema version this code writes: the highest `schema_version` row its
  * migrations insert (open() below). Bump it with every new versioned migration
  * (memory-store test: a fresh store is at exactly this version).
  */
-export const SCHEMA_VERSION = 8;
+export const SCHEMA_VERSION = 9;
 
 
 /**
@@ -457,6 +458,8 @@ export async function open(opts = {}) {
       migrateSessionExtras(raw);
       // G3.2: the opt-in session search, schema v8 (session-search.mjs).
       migrateSessionSearch(raw);
+      // G2.2: code anchors of learnings, schema v9 (anchors/tables.mjs).
+      migrateLearningAnchors(raw);
       // L5: events and memory_settings, idempotent, no version bump (l5-tables.mjs).
       ensureL5Tables(raw);
       // L7: the rules table and its triggers, idempotent, no version bump (rules-tables.mjs).

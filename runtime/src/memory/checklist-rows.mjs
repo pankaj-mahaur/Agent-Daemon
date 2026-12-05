@@ -78,6 +78,10 @@ export function checklistRows(handle, keys, { now = Date.now() } = {}) {
       rows.push({ ...base, kind: "flagged", group: "flagged", flagged: true, secret: reason.startsWith("secret"), source: sourceWord(m.provenance), status: "flagged", flagPhrase: flag ? FLAG_PHRASES[flag] ?? flag : null });
       continue;
     }
+    if (item.kind === "code") {
+      rows.push({ ...base, kind: "code", group: "code", accepted: true, source: sourceWord(m.provenance), status: item.status, files: item.files });
+      continue;
+    }
     if (item.kind === "removed") {
       rows.push({ ...base, kind: "removed", group: "gone", accepted: true, source: sourceWord("instruction-file", { file: item.files?.[0] }), status: "left its file", files: item.files });
       continue;

@@ -13,18 +13,29 @@ import path from "node:path";
 
 export const BUDGETS = Object.freeze({
   // Measured 5 Dec 2026: 196 files, 1,984,414 bytes.
+  // 5 Dec 2026, Phase D: 228 files, 2,165,097 bytes; raised to 230. Each addition is reached from
+  // the package's own entries: G2.1 memory/regress.mjs (report read side); G1.2
+  // hooks/host-adapters.mjs (dispatcher); G4.2/G4.3 hooks/claim-check.mjs, memory/claims.mjs,
+  // memory/session-extras.mjs (the Stop route, the schema v7 migration); G1.4
+  // memory/rule-sync-cli.mjs and rules/sync.mjs (the package CLI's `rules sync`, lazy-loaded);
+  // G2.2 memory/anchors/tables.mjs (the schema v9 migration, recall's anchor flags).
   "memory-package": Object.freeze({
-    maxFiles: 225,
+    maxFiles: 230,
     maxBytes: 2_300_000,
     forbiddenPaths: [/^src\/engine\//, /^src\/harness\//, /^src\/tui\//, /^src\/cli-full\.mjs$/, /^src\/instrument\.mjs$/, /^src\/auth\//, /^src\/orchestration\//, /^src\/daemon\//],
     forbiddenBare: ["chokidar"],
   }),
   // Measured 5 Dec 2026: 124 files, 1,217,720 bytes.
-  // 5 Dec 2026, Phase D: 147 files. G2.1: the plugin's report shows the repeat-mistake rate, so
+  // 5 Dec 2026, Phase D: 151 files. G2.1: the plugin's report shows the repeat-mistake rate, so
   // memory/regress.mjs (its read side) ships; the regress command is CLI-only (regress-cli.mjs).
   // G1.2: the hook adapters (hooks/host-adapters.mjs) ship with the dispatcher.
+  // G4.2/G4.3: the Stop route runs hooks/claim-check.mjs (memory/claims.mjs), and opening the
+  // store runs the schema v7 migration (memory/session-extras.mjs); the config verbs stay CLI-only.
+  // G2.2: opening the store runs the schema v9 migration and recall reads the anchor flags
+  // (memory/anchors/tables.mjs). Measured 151 files, 1,350,509 bytes. G1.4 rule sync and G3.2
+  // session search add nothing here.
   "plugin-server": Object.freeze({
-    maxFiles: 147,
+    maxFiles: 151,
     maxBytes: 1_400_000,
     // The installer and the CLI never run inside a plugin; a plugin can't install npm packages.
     forbiddenPaths: [/^src\/engine\//, /^src\/harness\//, /^src\/tui\//, /^src\/cli-full\.mjs$/, /^src\/cli\.mjs$/, /^src\/instrument\.mjs$/, /^src\/auth\//, /^src\/orchestration\//, /^src\/daemon\//, /^src\/memory-install\//],

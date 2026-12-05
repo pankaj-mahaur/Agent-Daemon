@@ -83,6 +83,9 @@ export const TABLES = Object.freeze([
   t("session_extras", { export: "exclude" }),
   // G3.2 (session-search.mjs): opt-in redacted session snippets, machine-local, never exported.
   t("session_snippets", { export: "exclude" }),
+  // G2.2 (anchors/tables.mjs): code anchors are hints about this checkout; never exported.
+  t("learning_anchors", { export: "exclude", parents: [{ column: "learning_id", table: "learnings" }] }),
+  t("anchor_heads", { export: "exclude", pathColumns: ["repo"] }),
 ]);
 
 /** Tables that carry project_slug and get a project_id column. */

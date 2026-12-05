@@ -35,7 +35,7 @@ async function on(h) {
 }
 
 test("schema v8 (after v7 session_extras): tables exist, version recorded once, re-running is a no-op", async () => {
-  assert.equal(SCHEMA_VERSION, 8);
+  assert.equal(SCHEMA_VERSION, 9);
   const h = await store();
   for (const t of ["session_snippets", "session_snippets_fts"]) assert.ok(h.get("SELECT 1 AS x FROM sqlite_schema WHERE name = ?", [t]), t);
   S.migrateSessionSearch(h.raw);

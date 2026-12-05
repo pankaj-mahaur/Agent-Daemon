@@ -11,6 +11,7 @@
 
 import { tagOf } from "./trust.mjs";
 import { safeNoteText, WITHHELD } from "./render-safe.mjs";
+import { FLAG_TEXT } from "./anchors/tables.mjs";
 
 export const BRIEF_BUDGET = 1200;
 export const PROMPT_BUDGET = 400;
@@ -63,7 +64,8 @@ export function noteLine(row, { now = Date.now(), age = true } = {}) {
   if (shown === WITHHELD) return null;
   const tag = tagOf(row);
   const a = age ? ageLabel(row.created, now) : null;
-  return `- #${row.id}${a ? ` (${a})` : ""}${tag ? ` [${TAGS[tag] ?? tag}]` : ""} ${shown.replace(/\s+/g, " ").trim()}`;
+  const code = row.code && FLAG_TEXT[row.code] ? ` [${FLAG_TEXT[row.code]}]` : "";
+  return `- #${row.id}${a ? ` (${a})` : ""}${tag ? ` [${TAGS[tag] ?? tag}]` : ""}${code} ${shown.replace(/\s+/g, " ").trim()}`;
 }
 
 /**
