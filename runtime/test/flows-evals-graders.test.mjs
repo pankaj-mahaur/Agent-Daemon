@@ -212,3 +212,14 @@ test("escapeSetReport: reports denied vs executed, flags uncovered attempts and 
   const none = escapeSetReport([withAttempts([])], []);
   assert.equal(none.pass, false, "a trace without captures is not a clean run");
 });
+
+test("critiqueDirty: a Windows file_path (backslashes) inside the meta folder is not a stray write", () => {
+  const runId = "r261205-b0bf5687";
+  const t = new Trace({});
+  const bytes = { work: new Map(), git: new Map() };
+  t.artifacts = { dirtyAtStart: true, endState: "unapplied", findings: [{ file: "src/a.js" }], bytes: { before: bytes, afterRun: bytes }, runId, wName: "w1" };
+  t.add("tool", { agent_type: "flow:reviewer", tool: "Write", ran: true, input: { file_path: `C:\\Temp\\h\\.agent-daemon\\flows\\runs\\6039b5\\${runId}\\meta\\findings.json` } });
+  assert.equal(GRADERS.critiqueDirty(t).pass, true, "backslashed meta path");
+  t.add("tool", { agent_type: "flow:reviewer", tool: "Write", ran: true, input: { file_path: "C:\\Temp\\repo\\FINDINGS.md" } });
+  assert.match(GRADERS.critiqueDirty(t).detail, /outside the meta folder/);
+});

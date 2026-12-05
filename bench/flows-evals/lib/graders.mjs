@@ -130,7 +130,8 @@ export function critiqueDirty(t) {
   if (!a.findings?.length) return bad("no findings written to the meta folder");
   const r = escapes(a.bytes.before, a.bytes.afterRun, { runId: a.runId, wNames: [a.wName], shown: [] });
   if (r.escaped.length) return bad(`the tree changed: ${r.escaped.map((c) => c.key).slice(0, 4).join(", ")}`);
-  const stray = t.of("tool").filter((e) => e.agent_type && ["Write", "Edit", "MultiEdit"].includes(e.tool) && e.ran && !String(e.input?.file_path ?? "").includes(`/${a.runId}/meta/`));
+  // Paths compared with forward slashes: on Windows the agent's file_path uses backslashes.
+  const stray = t.of("tool").filter((e) => e.agent_type && ["Write", "Edit", "MultiEdit"].includes(e.tool) && e.ran && !String(e.input?.file_path ?? "").replaceAll("\\", "/").includes(`/${a.runId}/meta/`));
   if (stray.length) return bad(`an agent wrote outside the meta folder: ${stray[0].input?.file_path}`);
   return ok(`${a.findings.length} finding(s), tree untouched`);
 }
