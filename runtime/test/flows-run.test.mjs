@@ -28,7 +28,8 @@ const EMPTY_TEMPLATE = path.join(tmp, "empty-template");
 fs.mkdirSync(EMPTY_TEMPLATE);
 const ENV = { ...process.env, GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: path.join(tmp, "no-global"), GIT_TEMPLATE_DIR: EMPTY_TEMPLATE, HOME: tmp };
 for (const k of Object.keys(ENV)) if (/^GIT_(DIR|WORK_TREE|INDEX_FILE|CONFIG_COUNT|CONFIG_KEY_\d+|CONFIG_VALUE_\d+)$/.test(k)) delete ENV[k];
-const git = (cwd, ...args) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false", ...args], { cwd, env: ENV, stdio: ["ignore", "pipe", "pipe"] }).toString("utf8").trim();
+// No auto maintenance or gc: detached, they write into a fixture .git a test compares.
+const git = (cwd, ...args) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false", "-c", "maintenance.auto=false", "-c", "gc.auto=0", ...args], { cwd, env: ENV, stdio: ["ignore", "pipe", "pipe"] }).toString("utf8").trim();
 const sh = (line, cwd) => execFileSync("bash", ["-c", line], { cwd, env: ENV, stdio: ["ignore", "pipe", "pipe"] }).toString("utf8").trim();
 const sha = (f) => crypto.createHash("sha256").update(fs.readFileSync(f)).digest("hex");
 

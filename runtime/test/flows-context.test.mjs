@@ -25,7 +25,9 @@ const GIT_ENV = { ...process.env, GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: p
 for (const k of Object.keys(GIT_ENV)) if (/^GIT_(DIR|WORK_TREE|INDEX_FILE)$/.test(k)) delete GIT_ENV[k];
 const EMPTY_TEMPLATE = path.join(tmp, "empty-template");
 fs.mkdirSync(EMPTY_TEMPLATE);
-const git = (cwd, ...args) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false", ...args], { cwd, env: GIT_ENV, stdio: ["ignore", "pipe", "pipe"] }).toString();
+// No auto maintenance or gc: newer git runs them detached after a commit, writing
+// objects/maintenance.lock into a fixture a later snapshot is walking (macOS CI, 5 Dec 2026).
+const git = (cwd, ...args) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false", "-c", "maintenance.auto=false", "-c", "gc.auto=0", ...args], { cwd, env: GIT_ENV, stdio: ["ignore", "pipe", "pipe"] }).toString();
 
 function repo(name, { commit = true, ignoreWorktrees = true } = {}) {
   const dir = path.join(tmp, name);
