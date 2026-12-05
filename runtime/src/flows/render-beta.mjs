@@ -2,8 +2,8 @@
 // Gemini CLI and GitHub Copilot. None of them runs workflow scripts, so they take Codex's
 // no-script parts (flows/parts/codex/*.md, with the host's name in place of Codex's and no
 // `/goal`): the main thread runs the steps, writes and tests one part at a time, and the role
-// table carries each role's effort. Presets in BETA_LATER are held back (no brakes on these hosts
-// yet). Every rendered file says "beta, untested": nothing here was run in a real host.
+// table carries each role's effort. Presets in BETA_LATER are held back until a beta host is
+// checked live. Every rendered file says "beta, untested": nothing here was run in a real host.
 // Pure: sources in, a sorted { path: text } out; each host module picks paths and frontmatter.
 
 import { compose } from "./compose.mjs";
@@ -16,8 +16,8 @@ import { PRODUCT } from "../product.mjs";
 export const BETA_HOSTS = Object.freeze({ cursor: "Cursor", gemini: "Gemini CLI", copilot: "GitHub Copilot" });
 
 /** Presets the beta hosts don't get yet: the same ones Codex holds back. */
-// `project` reached Codex with F2 (its brakes run on Codex); the beta hosts have no brakes yet, so
-// they keep it held back on their own list.
+// `project` reached Codex with F2. The beta hosts get the same `flows runs` brake steps (a plain
+// shell command), but `project` stays held back on them until a beta host has been checked live.
 export const BETA_LATER = new Set(["project"]);
 
 /** The label every rendered file and listing carries. */
