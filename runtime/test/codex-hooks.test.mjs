@@ -37,7 +37,9 @@ function runNode(args, stdinObj) {
 test("hooks.json: engine events only, every hook through the dispatcher, Edit|Write matcher, ≥10 s timeouts, --host ad", async () => {
   const { hooks } = await codexHooksForProfile("developer", { launcher: null, node: "C:\\Program Files\\nodejs\\node.exe", hook: "D:\\Program Files\\ad\\runtime\\bin\\hook.mjs" });
   // PreCompact: G3.1 handoff writes a checkpoint packet before compaction (docs/memory/cross-agent-handoff.md).
-  assert.deepEqual(Object.keys(hooks).sort(), ["PostToolUse", "PreCompact", "PreToolUse", "SessionEnd", "SessionStart", "UserPromptSubmit"]);
+  // Stop: G4.2 claim check (5 Dec 2026), routed through the dispatcher as `stop`; report-only, off by default.
+  assert.deepEqual(Object.keys(hooks).sort(), ["PostToolUse", "PreCompact", "PreToolUse", "SessionEnd", "SessionStart", "Stop", "UserPromptSubmit"]);
+  assert.deepEqual(hooks.Stop.map((g) => g.hooks[0].command.split(" ").at(-3)), ["stop"]);
   const all = Object.values(hooks).flat().flatMap((g) => g.hooks);
   assert.ok(all.every((h) => h.command.includes("--host ad") && h.commandWindows.includes("--host ad")));
   assert.ok(all.every((h) => h.commandWindows.startsWith("& 'C:\\Program Files\\nodejs\\node.exe' 'D:\\Program Files\\ad\\runtime\\bin\\hook.mjs' ")));
