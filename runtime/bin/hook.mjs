@@ -5,7 +5,7 @@
 //   node <root>/runtime/bin/hook.mjs <event> [--host claude|codex|ad] [--plugin] [--memory-only]
 //
 // Events (hooks/routes.mjs maps host events to them): tool.before,
-// tool.after, prompt.submit, session.start, session.end, stop, subagent.stop,
+// tool.after, prompt.submit, session.start, session.end, stop, subagent.stop, compact.before,
 // skill.use, bash.guard, mcp.audit. Each loads only what it needs (dynamic
 // imports): the tool.before path reads the rules snapshot and the matcher,
 // never the memory store or the full CLI, to stay near node's own start-up.
@@ -352,6 +352,28 @@ async function main() {
         const a = digestArgs({ ...input, cwd: input?.cwd || projectDir(input, host) || process.cwd() });
         // The session-end digest is deterministic (no API): an LLM fallback set for other commands doesn't apply.
         if (a) spawnDetached(a, { key: `digest-${input?.session_id ?? "x"}`, env: jobEnv(process.env, ["AGENT_DAEMON_FALLBACK_LLM"]) });
+      }
+      // G3.1: a session that stopped on a usage limit leaves a handoff.v1 packet (the job checks).
+      if (event === "session.end" && !memoryOnly) {
+        await quietly(async () => {
+          const { handoffJobArgs } = await import("../src/handoff/hook-job.mjs");
+          const { spawnDetached } = await import("../src/hooks/detached.mjs");
+          const a = handoffJobArgs(input, { host, reason: "session-end", cwd: input?.cwd || projectDir(input, host) || undefined });
+          if (a) spawnDetached(a, { key: `handoff-${input?.session_id ?? "x"}` });
+        });
+      }
+      print({});
+      return 0;
+    }
+    case "compact.before": {
+      // G3.1: compaction is a checkpoint; the packet is written detached (the hook never waits).
+      if (!memoryOnly && !(await pluginSkips("handoff-precompact", host))) {
+        await quietly(async () => {
+          const { handoffJobArgs } = await import("../src/handoff/hook-job.mjs");
+          const { spawnDetached } = await import("../src/hooks/detached.mjs");
+          const a = handoffJobArgs(input, { host, reason: "precompact", cwd: input?.cwd || projectDir(input, host) || undefined });
+          if (a) spawnDetached(a, { key: `handoff-compact-${input?.session_id ?? "x"}`, windowMs: 30_000 });
+        });
       }
       print({});
       return 0;

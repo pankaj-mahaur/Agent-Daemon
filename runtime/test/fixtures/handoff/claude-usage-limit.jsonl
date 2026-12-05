@@ -1,0 +1,9 @@
+{"type":"user","sessionId":"cc-session-1","cwd":"/work/demo-app","gitBranch":"feat/login","message":{"role":"user","content":"Add rate limiting to the login route and a test for it"}}
+{"type":"assistant","sessionId":"cc-session-1","message":{"role":"assistant","model":"claude-opus-5-5","content":[{"type":"text","text":"I'll add a limiter middleware."},{"type":"tool_use","id":"t1","name":"Edit","input":{"file_path":"src/routes/login.js","old_string":"a","new_string":"b"}},{"type":"tool_use","id":"t2","name":"Write","input":{"file_path":"test/login-limit.test.js","content":"x"}}]}}
+{"type":"user","sessionId":"cc-session-1","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"t1","content":"ok"}]}}
+{"type":"user","sessionId":"cc-session-1","message":{"role":"user","content":"<system-reminder>hook text, not typed</system-reminder>"}}
+not json — a line cut mid-write
+{"type":"assistant","sessionId":"cc-session-1","message":{"role":"assistant","model":"claude-opus-5-5","content":[{"type":"tool_use","id":"t3","name":"Bash","input":{"command":"npm test -- login-limit"}}]}}
+{"type":"user","sessionId":"cc-session-1","message":{"role":"user","content":"the test fails on the second request, fix it (my usage limit is fine)"}}
+{"type":"assistant","sessionId":"cc-session-1","message":{"role":"assistant","model":"claude-opus-5-5","content":[{"type":"text","text":"The limiter counts per process; the test needs a shared store. Next I'll switch it to the memory store and rerun."}]}}
+{"type":"assistant","sessionId":"cc-session-1","isApiErrorMessage":true,"message":{"role":"assistant","model":"<synthetic>","content":[{"type":"text","text":"5-hour limit reached ∙ resets 3pm"}]}}

@@ -7,7 +7,7 @@
   "profiles": {
     "minimal": {
       "description": "Memory + lifecycle hooks + continuous learning extraction. No tool guards, no auto-installed skills.",
-      "hooks": ["session-start", "session-end", "user-prompt-extract", "capability-route-advice", "query-retrieve", "skill-use", "slash-command-use"],
+      "hooks": ["session-start", "session-end", "handoff-precompact", "user-prompt-extract", "capability-route-advice", "query-retrieve", "skill-use", "slash-command-use"],
       "skills": [],
       "features": {
         "qmd": false,
@@ -20,6 +20,7 @@
       "hooks": [
         "session-start",
         "session-end",
+        "handoff-precompact",
         "user-prompt-extract",
         "capability-route-advice",
         "query-retrieve",
@@ -71,6 +72,12 @@
       "matcher": "",
       "command": "ad hook session-end-digest",
       "timeout": 30
+    },
+    "handoff-precompact": {
+      "event": "PreCompact",
+      "matcher": "",
+      "command": "ad hook handoff-precompact",
+      "timeout": 5
     },
     "edit-post-lint": {
       "event": "PostToolUse",
