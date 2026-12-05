@@ -111,6 +111,11 @@ test("two-machine round trip: accepted notes go up, come down into review, never
   assert.match((await sync(A, ["push"])).text, /Already up to date/);
   assert.equal(commits(), 2);
 
+  // Another project on A called "shop" too can't take over A's file.
+  const clash = await sync(A, ["push"], { keys: ["-elsewhere-shop", "prj_else0000000000000000"] });
+  assert.equal(clash.code, 1);
+  assert.match(clash.text, /already belongs to another project/);
+
   // A third machine sees both.
   const C = await machine("c");
   assert.equal((await sync(C, ["init", BARE])).code, 0);
@@ -124,6 +129,7 @@ test("own terminal only; credentials and command transports refused; status prin
     assert.equal(r.code, 2, `${argv[0]}: ${r.text}`);
   }
   assert.match((await sync(D, ["init", "https://me:ghp_abc123@example.com/x.git"])).text, /password or token/);
+  assert.match((await sync(D, ["init", "https://ghp_abc123@example.com/x.git"])).text, /password or token/);
   assert.match((await sync(D, ["init", "ext::sh -c touch% /tmp/pwned"])).text, /command transports/);
   assert.equal(S.readConfig(D.env), null);
   assert.equal((await sync(D, ["init", "ssh://me@example.com/x.git"])).code, 0);

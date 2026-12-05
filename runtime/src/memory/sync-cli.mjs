@@ -121,6 +121,7 @@ export async function syncMain(argv = [], o = {}) {
   const skipped = [r.same && `${r.same} you already have`, r.deleted && `${r.deleted} you deleted before`, r.secret && `${r.secret} holding a secret-shaped value`].filter(Boolean);
   out(`${PRODUCT.displayName}: from ${r.machines} other machine${r.machines === 1 ? "" : "s"}, ${r.added + r.flagged} note${r.added + r.flagged === 1 ? "" : "s"} wait for your review${r.flagged ? ` (${r.flagged} held back for a closer look)` : ""}${skipped.length ? `; skipped ${skipped.join(", ")}` : ""}. Review: ${command("review")}`);
   if (r.bad) out(`${r.bad} file${r.bad === 1 ? "" : "s"} in the repo couldn't be read and ${r.bad === 1 ? "was" : "were"} skipped.`);
+  for (const b of r.badFiles ?? []) out(`  ${b}`);
   if (r.rulesHeld) out(`${r.rulesHeld} rule${r.rulesHeld === 1 ? " was" : "s were"} held back: accept the notes, then propose their rules in review.`);
   return 0;
 }

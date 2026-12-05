@@ -16,11 +16,29 @@ import crypto from "node:crypto";
 import { spawnSync } from "node:child_process";
 import { adRoot } from "../ad-root.mjs";
 import { resolveGit } from "../safe-spawn.mjs";
+import { redactSecrets } from "../security/secret-patterns.mjs";
 import { buildFile, exportNotes, importNotes, parseFile, MAX_FILE_BYTES } from "./learnings-file.mjs";
 
 export const SYNC_DIR = "learnings";
 const NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
 const MACHINE = /^m-[0-9a-f]{12}$/;
+
+// The project's folder in the clone, refusing any part that is a link (a remote could point it outside).
+function projectFolder(dir, name, { create = false } = {}) {
+  let p = dir;
+  for (const part of [SYNC_DIR, name]) {
+    p = path.join(p, part);
+    let st = null;
+    try {
+      st = fs.lstatSync(p);
+    } catch {
+      st = null;
+    }
+    if (st && !st.isDirectory()) throw new Error(`${path.relative(dir, p)} in the repo isn't a plain folder`);
+    if (!st && create) fs.mkdirSync(p, { mode: 0o700 });
+  }
+  return p;
+}
 
 export const syncRoot = (env = process.env) => path.join(adRoot({ env }), "sync");
 const configFile = (env) => path.join(syncRoot(env), "config.json");
@@ -33,8 +51,9 @@ export function checkRemote(remote) {
   if (/[\p{Cc}]/u.test(r) || r.startsWith("-")) return { error: "that isn't a git URL or a path" };
   // ext:: and fd:: run commands or talk to file descriptors: never a sync target.
   if (/^[A-Za-z][A-Za-z0-9+.-]*::/.test(r)) return { error: "git's command transports (ext::, fd::) aren't allowed" };
-  const m = /^[A-Za-z][A-Za-z0-9+.-]*:\/\/([^/@]*)@/.exec(r);
-  if (m && m[1].includes(":")) return { error: "the URL holds a password or token. Use an SSH URL or git's credential helper instead" };
+  const m = /^([A-Za-z][A-Za-z0-9+.-]*):\/\/([^/@]*)@/.exec(r);
+  // A user name is fine for ssh; on http(s) a token often rides as the user name.
+  if (m && (m[2].includes(":") || /^https?$/i.test(m[1]))) return { error: "the URL holds a password or token. Use an SSH URL or git's credential helper instead" };
   return { remote: r };
 }
 
@@ -77,7 +96,7 @@ export function initSync({ remote, branch = "main", env = process.env }) {
   const machine = old?.machine ?? `m-${crypto.randomBytes(6).toString("hex")}`;
   // A new remote starts from a fresh clone: the old one's history never goes to it.
   if (old && (old.remote !== r.remote || old.branch !== branch)) fs.rmSync(repoDir(env), { recursive: true, force: true });
-  const cfg = { remote: r.remote, branch, machine, last_push: old?.remote === r.remote ? old.last_push ?? null : null, last_pull: old?.remote === r.remote ? old.last_pull ?? null : null };
+  const cfg = { remote: r.remote, branch, machine, last_push: old?.remote === r.remote ? old.last_push ?? null : null, last_pull: old?.remote === r.remote ? old.last_pull ?? null : null, names: old?.names ?? {} };
   writeConfig(cfg, env);
   return { config: cfg };
 }
@@ -89,14 +108,18 @@ function git(args, { cwd, env, git: g }) {
     shell: false,
     windowsHide: true,
     timeout: 120_000,
-    env: { ...env, GIT_TERMINAL_PROMPT: "0", GCM_INTERACTIVE: "never", GIT_ASKPASS: "", SSH_ASKPASS: "", LC_ALL: "C" },
+    env: { ...env, GIT_TERMINAL_PROMPT: "0", GIT_SSH_COMMAND: `${env.GIT_SSH_COMMAND || "ssh"} -o BatchMode=yes`, GCM_INTERACTIVE: "never", GIT_ASKPASS: "", SSH_ASKPASS: "", LC_ALL: "C" },
   });
   if (r.error) throw new Error(`git couldn't run: ${r.error.message}`);
   return { code: r.status, out: String(r.stdout ?? "").trim(), err: String(r.stderr ?? "").trim() };
 }
 
 function must(res, what) {
-  if (res.code !== 0) throw new Error(`${what} failed: ${(res.err || res.out).split("\n").filter(Boolean).slice(-1)[0] ?? `exit ${res.code}`}`);
+  if (res.code !== 0) {
+    const last = (res.err || res.out).split("\n").filter(Boolean).slice(-1)[0] ?? `exit ${res.code}`;
+    // git's words may carry a URL: user names masked, secret-shaped values redacted.
+    throw new Error(`${what} failed: ${redactSecrets(last.replace(/([A-Za-z][A-Za-z0-9+.-]*:\/\/)[^/@\s']*@/g, "$1***@")).text}`);
+  }
   return res;
 }
 
@@ -138,15 +161,23 @@ function freshClone(cfg, env) {
  * → {notes, skipped, changed} or {error}
  */
 export async function pushSync(handle, { keys, name, env = process.env, home, screen, now = new Date() }) {
-  const cfg = readConfig(env);
+  let cfg = readConfig(env);
   if (!cfg) return { error: "sync isn't set up" };
+  // One name is one project on this machine: two folders called "app" never share a file.
+  const project = String(keys?.find((k) => String(k).startsWith("prj_")) ?? keys?.[0] ?? "");
+  const names = cfg.names && typeof cfg.names === "object" ? cfg.names : {};
+  if (names[name] && names[name] !== project) return { error: `the name "${name}" already belongs to another project on this machine; pass --name <another name>` };
+  if (!names[name]) {
+    cfg = { ...cfg, names: { ...names, [name]: project } };
+    writeConfig(cfg, env);
+  }
   const { notes, skipped } = exportNotes(handle, { keys, screen, ...(home ? { home } : {}) });
   for (let attempt = 0; ; attempt++) {
     try {
       const { dir, o } = freshClone(cfg, env);
       const rel = path.posix.join(SYNC_DIR, name, `${cfg.machine}.json`);
-      const file = path.join(dir, ...rel.split("/"));
-      fs.mkdirSync(path.dirname(file), { recursive: true });
+      const file = path.join(projectFolder(dir, name, { create: true }), `${cfg.machine}.json`);
+      if (fs.existsSync(file) && !fs.lstatSync(file).isFile()) throw new Error(`${rel} in the repo isn't a plain file`);
       // exported_at would make every push a change: only the notes decide.
       const body = buildFile(notes, { now });
       let prev = null;
@@ -186,7 +217,12 @@ export async function pullSync(handle, { name, projectSlug, projectId = null, en
   } catch (e) {
     return { error: e.message };
   }
-  const folder = path.join(dir, SYNC_DIR, name);
+  let folder;
+  try {
+    folder = projectFolder(dir, name);
+  } catch (e) {
+    return { error: e.message };
+  }
   let files = [];
   try {
     files = fs.readdirSync(folder, { withFileTypes: true }).filter((d) => d.isFile() && /^m-[0-9a-f]{12}\.json$/.test(d.name) && d.name !== `${cfg.machine}.json`).map((d) => d.name).sort();
@@ -195,6 +231,7 @@ export async function pullSync(handle, { name, projectSlug, projectId = null, en
   }
   const notes = [];
   let bad = 0;
+  const badFiles = [];
   for (const f of files) {
     try {
       const st = fs.lstatSync(path.join(folder, f));
@@ -202,13 +239,14 @@ export async function pullSync(handle, { name, projectSlug, projectId = null, en
       const p = parseFile(fs.readFileSync(path.join(folder, f), "utf8"));
       if (p.error) throw new Error(p.error);
       notes.push(...p.notes);
-    } catch {
+    } catch (e) {
       bad++;
+      badFiles.push(`${f}: ${e.message}`);
     }
   }
   const r = notes.length ? await importNotes(handle, notes, { projectSlug, projectId, now }) : { added: 0, flagged: 0, same: 0, deleted: 0, secret: 0, rulesHeld: 0 };
-  writeConfig({ ...cfg, last_pull: now.toISOString() }, env);
-  return { ...r, machines: files.length - bad, bad };
+  if (files.length > bad) writeConfig({ ...cfg, last_pull: now.toISOString() }, env);
+  return { ...r, machines: files.length - bad, bad, badFiles };
 }
 
 /** The remote as it may be printed: user names in URLs masked. */

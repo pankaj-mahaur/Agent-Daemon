@@ -76,10 +76,12 @@ you don't move files by hand. It runs in `ad` only; `agent-daemon-memory` makes 
   pulled is ever accepted or turned into a rule on its own.
 - **Layout:** `learnings/<name>/<machine>.json`. `<name>` is the project folder's name unless
   you pass `--name` (use the same name on every machine). `<machine>` is a random id, not your
-  computer's name. Each machine writes only its own file, so pushes never conflict.
+  computer's name. Each machine writes only its own file, so pushes never conflict. On one
+  machine a name belongs to one project: a second project with the same folder name needs
+  its own `--name`.
 - **Identity and credentials:** commits are made as `agent-daemon sync`, never with your git
-  name or email. A URL with a password or token in it is refused: use SSH or git's credential
-  helper. Git never prompts, and its command transports (`ext::`, `fd::`) are refused.
+  name or email. A URL with a password or token in it is refused, and so is any user name in an HTTPS URL: use SSH or git's credential
+  helper. Git never prompts (ssh runs in batch mode), and its command transports (`ext::`, `fd::`) are refused.
 - ad keeps its clone in `~/.agent-daemon/sync/repo` and resets it to the remote before every
   push and pull, so don't edit files there.
 
