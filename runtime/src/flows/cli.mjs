@@ -50,6 +50,7 @@ const USAGE = (name) => `${name} flows: the flows preview's settings (presets ru
   flows setup|uninstall|allow       the second host's presets and the allow rules (run one alone for its usage)
   flows inplace begin|end|undo      in-place runs: undo restores only the files the plan owned
   flows runs start|step|finish|list the run counters and brakes (the presets call these)
+  flows skills use|evidence|propose skill.use events, a skill's evidence, an improved copy for review
 Changes (set) are yours, made in your own terminal.`;
 
 export const configPath = (root) => path.join(root, "flows", "config.json");
@@ -125,6 +126,8 @@ export async function flowsMain(argv = [], o = {}) {
   if (verb === "inplace") return (await import("./inplace.mjs")).inplaceMain(rest, { out, root, now });
   // F2: the run ledger and brakes from a shell (the second host's presets), runs-cli.mjs.
   if (verb === "runs") return (await import("./runs-cli.mjs")).runsMain(rest, { out, root, cwd, now });
+  // F5: skill.use, attribution and /flow:evolve's review-gated copies, skills-cli.mjs.
+  if (verb === "skills") return (await import("./skills-cli.mjs")).skillsMain(rest, { out, cwd, now, home });
   if (verb !== "profile" && verb !== "caps" && verb !== "prove" && verb !== "enforce") {
     out(USAGE(name));
     return 1;

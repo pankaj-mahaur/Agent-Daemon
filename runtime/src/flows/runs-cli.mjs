@@ -2,13 +2,14 @@
 // steps in the main thread (Codex). Same code and lines as the `flows` MCP pack (memory/flow-runs.mjs):
 //   flows runs start <run-id> <preset> [--host codex|claude-code]
 //   flows runs step <run-id> round|spawn|part [<n>]      exit 0 go, 3 stop
-//   flows runs finish <run-id> done|stopped|dropped [--lesson "<text>"]… [--propose <profile>]
+//   flows runs finish <run-id> done|stopped|dropped [--lesson "<text>"]… [--propose <profile>] [--skill <name>]…
 //   flows runs list [<n>]
 // Exit 2 with a `flow-error:` line on anything off. Nothing here changes a setting.
 
 import path from "node:path";
 import { finishRun, listRuns, startRun, stepRun, errorLine, RunError } from "../memory/flow-runs.mjs";
 import { savedSettings } from "../mcp/flow-tools.mjs";
+import { checkSkillNames, recordSkillUses } from "../memory/flow-skills.mjs";
 import { PRODUCT } from "../product.mjs";
 
 export const STOP_EXIT = 3;
@@ -16,15 +17,17 @@ export const STOP_EXIT = 3;
 function parseFinish(words) {
   const [runId, outcome, ...rest] = words;
   const lessons = [];
+  const skills = [];
   let propose = null;
   for (let i = 0; i < rest.length; i += 2) {
     const [k, v] = [rest[i], rest[i + 1]];
     if (typeof v !== "string") return null;
     if (k === "--lesson") lessons.push(v);
     else if (k === "--propose" && propose === null) propose = v;
+    else if (k === "--skill") skills.push(v);
     else return null;
   }
-  return { run_id: runId, outcome, lessons, propose_profile: propose };
+  return { run_id: runId, outcome, lessons, propose_profile: propose, skills };
 }
 
 /**
@@ -57,7 +60,11 @@ export async function runsMain(rest, { out, root, cwd, now = new Date(), handle 
       const a = parseFinish(words);
       if (!a) throw new RunError("bad-args");
       const write = journal ?? (async (entries) => (await import("../hooks/journal.mjs")).appendLearnings({ cwd: path.resolve(cwd), entries }));
-      for (const l of (await finishRun(h, { ...a, now, journal: write, pkg: PRODUCT.bin })).lines) out(l);
+      const { skills, ...fin } = a;
+      const names = checkSkillNames(skills);
+      for (const l of (await finishRun(h, { ...fin, now, journal: write, pkg: PRODUCT.bin })).lines) out(l);
+      // F5: skill.use events for this run (names only).
+      if (names.length) for (const l of recordSkillUses(h, { run_id: fin.run_id, skills: names, source: "finish", now }).lines) out(l);
       return 0;
     }
     if (sub === "list") {

@@ -424,6 +424,21 @@
       "reason": "flows F1e: the flows presets rendered for and installed into the user's own Codex CLI (CODEX_HOME skill folders and agent files), like memory-install; not ad's engine"
     },
     {
+      "path": "runtime/src/skills/copy.mjs",
+      "rules": ["A"],
+      "reason": "flows F5: an accepted skill copy goes to the user-level folder of the user's own Codex CLI (~/.agents/skills, host id codex), and its plugin folder is refused"
+    },
+    {
+      "path": "runtime/src/flows/skills-cli.mjs",
+      "rules": ["A"],
+      "reason": "flows F5: the skills shell verb takes the host id codex for the user's own Codex CLI"
+    },
+    {
+      "path": "runtime/test/flows-f5.test.mjs",
+      "rules": ["A"],
+      "reason": "flows F5 tests: run fixtures with host id codex and the Codex plugin folder a copy must never reach"
+    },
+    {
       "path": "runtime/src/flows/runs-cli.mjs",
       "rules": ["A"],
       "reason": "flows F2: the run ledger's shell verb, which the presets rendered for the user's own Codex CLI call (host id codex)"

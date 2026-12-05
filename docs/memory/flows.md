@@ -615,8 +615,9 @@ numbers, never free text.
 
 - **The `flows` tool pack.** `flow_start`, `flow_step`, `flow_finish` and
   `flow_runs`, served by the memory server only when it is started with
-  `--packs flows`; the default tools list is unchanged. The four tools fit a
-  budget of 3,200 characters of tools/list, checked by a test.
+  `--packs flows`; the default tools list is unchanged. With F5's
+  `flow_evolve` the pack is five tools within 3,800 characters of
+  tools/list, checked by a test.
 - **Retro lessons are candidates.** `flow_finish` (or `flows runs finish
   … --lesson "<text>"`, at most 3, 300 characters each) saves each lesson to
   the pending journal as the agent's, never accepted: `npx
@@ -637,6 +638,43 @@ change while it is on recompiles it; `flows enforce off` takes it out. The
 check reads only the snapshot (no store), within a 150 ms budget. This
 changes the launch matchers, so it stays off until the owner signs it off;
 installs don't add the `Workflow` and `Agent` matchers yet.
+
+## Skills that learn (F5)
+
+A run can say which skills it used, and `/flow:evolve <skill>` can turn what
+those runs taught into an improved copy of one of your own skills. Nothing is
+written to a skills folder until you accept it.
+
+- **`skill.use` events, names only.** `flow_finish` takes `skills` (or
+  `flows runs finish … --skill <name>`, or `flows skills use <run-id>
+  <name>…`); at most 16 per run. The store keeps the run id and the skill's
+  name (`flow_skill_uses`, machine-local, never exported), never the skill's
+  text.
+- **Attribution.** A skill's evidence is joined, not copied: the outcomes of
+  the runs that used it (done, stopped, dropped, still running, braked) and the
+  review status of the lessons those runs' retros saved (accepted, pending,
+  rejected). A lesson counts as accepted only after you accept it in review.
+  `flow_runs` with `skill` set, or `flows skills evidence <name>`, prints it.
+- **`/flow:evolve <skill>` (typed only).** The agent reads the evidence, reads
+  your skill (the project's `.claude/skills` or `~/.claude/skills`; never a
+  plugin's skill), drafts an improved SKILL.md and calls `flow_evolve`, which
+  only queues a proposal for `npx agent-daemon-memory review` (the same
+  review as every skill proposal). It needs at least one finished run that
+  used the skill; an unchanged draft, a secret, hidden characters or a lint
+  error is refused.
+- **Review-gated.** Accepting is refused from the agent's own shell and
+  without a terminal, shows the whole copy as a diff against the original, and
+  needs you to type `accept`.
+- **A new copy, the original stays.** An accepted proposal is written as a new
+  folder `<skill>-v2` (then `-v3`, …) in your user-level skills folder
+  (`~/.claude/skills`, or `~/.agents/skills` for Codex), with its frontmatter
+  name set to match and the skill's other files copied along. An existing
+  folder is never overwritten, and the original is not edited.
+- **Never a plugin cache or a repo.** A destination that resolves into a
+  plugin's cache, marketplace or data folder is refused, and so is one that
+  resolves into the project's repo: a repo copy would need D7's conditions
+  (opt-in per file, marker-bounded, dry run, own terminal), which F5 doesn't
+  offer.
 
 ## Known limits
 

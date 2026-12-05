@@ -80,6 +80,8 @@ export const TABLES = Object.freeze([
   // F2 (schema v6, memory/flow-runs.mjs): the flows run ledger and printed-lesson hashes, machine-local.
   t("flow_runs", { export: "exclude" }),
   t("flow_lessons", { export: "exclude" }),
+  // F5 (memory/flow-skill-tables.mjs): which skill each flows run used, names only, machine-local.
+  t("flow_skill_uses", { export: "exclude" }),
 ]);
 
 /** Tables that carry project_slug and get a project_id column. */

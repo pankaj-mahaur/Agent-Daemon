@@ -174,9 +174,9 @@ test("a printed lesson pasted back as a remember is the agent's draft, not typed
   assert.notEqual(prov(own.id).provenance, "agent");
 });
 
-test("the flows pack: at most 4 tools within its tools/list budget, unlisted by default, every answer in the grammar", async () => {
+test("the flows pack: at most 5 tools within its tools/list budget, unlisted by default, every answer in the grammar", async () => {
   assert.ok(FLOW_TOOLS.length <= PACK_BUDGET.tools);
-  assert.deepEqual(FLOW_TOOLS.map((t) => t.name), ["flow_start", "flow_step", "flow_finish", "flow_runs"]);
+  assert.deepEqual(FLOW_TOOLS.map((t) => t.name), ["flow_start", "flow_step", "flow_finish", "flow_runs", "flow_evolve"]);
   const chars = JSON.stringify(FLOW_TOOLS).length;
   assert.ok(chars <= PACK_BUDGET.chars, `${chars} chars > ${PACK_BUDGET.chars}`);
   for (const m of CAPTURE_MODES) assert.ok(!toolsFor(m).some((t) => t.name.startsWith("flow_")), m);
@@ -208,7 +208,7 @@ test("the memory server lists the pack only with --packs flows", async () => {
   const plain = names(await mcp([], env));
   const packed = names(await mcp(["--packs", "flows"], env));
   assert.ok(plain.length > 0 && !plain.some((n) => n.startsWith("flow_")));
-  assert.deepEqual(packed.slice(plain.length), ["flow_start", "flow_step", "flow_finish", "flow_runs"]);
+  assert.deepEqual(packed.slice(plain.length), ["flow_start", "flow_step", "flow_finish", "flow_runs", "flow_evolve"]);
   assert.deepEqual(packed.slice(0, plain.length), plain);
 });
 

@@ -363,6 +363,8 @@ export async function runInteractiveReview(opts) {
     if (opts.accept) {
       const skillEntry = await skillProposalNamed(entries, opts.accept);
       if (skillEntry) return await acceptSkill({ entry: skillEntry, cwd: opts.cwd, question, out, env, isTTY, store, color: false });
+      const copyEntry = await copyProposalNamed(entries, opts.accept);
+      if (copyEntry) return await acceptCopyProposal({ entry: copyEntry, cwd: opts.cwd, question, out, env, isTTY, color: false });
     }
     if (opts.accept || opts.acceptAll) return await acceptByFlag({ entries, opts, ...(await store()), question, out, token });
 
@@ -498,12 +500,15 @@ async function reviewLoop({ entries, opts, store, question, out, env, isTTY }) {
     }
     const meta = readProposalMeta(content);
     const skill = !meta && isSkillProposalText(content);
+    // F5: an improved copy of a user's skill (/flow:evolve), written as a new folder on accept.
+    const copy = !meta && !skill && (await isCopyText(content));
 
     out(DIVIDER);
     out(`Proposal ${i + 1}/${entries.length}: ${name}`);
     out(DIVIDER);
     const shownSkill = skill ? await showSkill({ entry: entries[i], content, cwd: opts.cwd, out, color: opts.color ?? (!opts.out && Boolean(output.isTTY)) }) : null;
-    if (!skill) out(neutralizeText(content));
+    const shownCopy = copy ? await showCopy({ entry: entries[i], content, cwd: opts.cwd, out, color: opts.color ?? (!opts.out && Boolean(output.isTTY)) }) : null;
+    if (!skill && !copy) out(neutralizeText(content));
     out(DIVIDER);
 
     let decision = null;
@@ -519,7 +524,7 @@ async function reviewLoop({ entries, opts, store, question, out, env, isTTY }) {
             out("  Memory proposals can't be edited here: reject it and tell the agent the right wording.");
             break;
           }
-          if (skill) {
+          if (skill || copy) {
             out("  Skill proposals can't be edited here: accept it and edit the skill afterwards (ad skill undo reverts), or reject it.");
             break;
           }
@@ -573,6 +578,11 @@ async function reviewLoop({ entries, opts, store, question, out, env, isTTY }) {
       if (code === 2) return 2;
       if (code === 0) stats.accepted++;
       else stats.skipped++;
+    } else if (decision === "accept" && copy) {
+      const code = await acceptCopyProposal({ entry: entries[i], cwd: opts.cwd, question, out, env, isTTY, shown: shownCopy });
+      if (code === 2) return 2;
+      if (code === 0) stats.accepted++;
+      else stats.skipped++;
     } else if (decision === "accept") {
       const dst = await moveToApplied(entries[i]);
       out(`✓ accepted — moved to ${dst}`);
@@ -582,6 +592,10 @@ async function reviewLoop({ entries, opts, store, question, out, env, isTTY }) {
       const { rejectSkillProposal } = await import("./skills/library.mjs");
       const dst = await rejectSkillProposal(file, { handle: db?.handle ?? null });
       out(`✗ rejected — kept in ${dst}`);
+      stats.rejected++;
+    } else if (decision === "reject" && copy) {
+      const { rejectCopy } = await import("./skills/copy.mjs");
+      out(`✗ rejected — kept in ${await rejectCopy(file)}`);
       stats.rejected++;
     } else if (decision === "reject") {
       if (meta && db?.handle) rejectMemory(db.handle, meta, { keys: db.keys });
@@ -703,6 +717,62 @@ async function acceptSkill({ entry, cwd, question, out, env, isTTY, store, color
   return r.ok ? 0 : 1;
 }
 
+/* F5 (flows "Skills that learn"): an improved copy of a user's skill. The same guard and typed
+ * confirmation as a skill update; accepting writes a NEW folder in the user-level skills folder
+ * (skills/copy.mjs), the original stays, and nothing is written without this accept. */
+
+const isCopyText = async (text) => (await import("./skills/copy.mjs")).isCopyProposalText(text);
+
+async function copyProposalNamed(entries, name) {
+  const e = entries.find((x) => x.name === path.basename(String(name)));
+  if (!e) return null;
+  try {
+    return (await isCopyText(await fs.readFile(e.file, "utf8"))) ? e : null;
+  } catch {
+    return null;
+  }
+}
+
+async function showCopy({ entry, content, cwd, out, color }) {
+  const { previewCopy } = await import("./skills/copy.mjs");
+  const { visible } = await import("./skills/library.mjs");
+  const p = await previewCopy(entry.file, { cwd });
+  const body = content.replace(/^\u{FEFF}?---\r?\n[\s\S]*?\r?\n---[ \t]*\r?\n/u, "");
+  const cut = body.search(/^## Copy SKILL\.md[ \t]*$/m);
+  out(visible((cut < 0 ? body : body.slice(0, cut)).trim()));
+  if (!p.ok) {
+    out(`\n  ${p.text}`);
+    return p;
+  }
+  out(`\n  Accepting writes a new skill folder ${p.dst}; ${p.meta.skill} stays as it is.`);
+  if (p.drift) out(`  ${p.meta.skill} changed since this copy was drafted (the diff is against today's file).`);
+  out(p.diffFor(color));
+  return p;
+}
+
+/** → exit code: 0 written, 1 not, 2 refused by the guard. */
+async function acceptCopyProposal({ entry, cwd, question, out, env, isTTY, color, shown = null }) {
+  const refused = reviewGuard({ env, isTTY });
+  if (refused) {
+    out(refused);
+    return 2;
+  }
+  const content = await fs.readFile(entry.file, "utf8");
+  const p = shown ?? (await showCopy({ entry, content, cwd, out, color }));
+  if (!p.ok) {
+    if (shown) out(`  ${p.text}`);
+    return 1;
+  }
+  if (!(await confirm(question, "accept"))) {
+    out("· not confirmed — skipped");
+    return 1;
+  }
+  const { applyCopy } = await import("./skills/copy.mjs");
+  const r = await applyCopy(entry.file, { cwd, expect: p.expect });
+  out(r.ok ? r.text : `  ${r.text}`);
+  return r.ok ? 0 : 1;
+}
+
 /**
  * `ad review --reject <file>`: works without a terminal; nothing is applied. Not from
  * an agent's own shell, though: rejecting could hide a note the user wants to see.
@@ -728,6 +798,11 @@ async function rejectByFlag({ entries, name, out, store, env = process.env }) {
   if (isSkillProposalText(content)) {
     const { rejectSkillProposal } = await import("./skills/library.mjs");
     out(`✗ rejected — kept in ${await rejectSkillProposal(e.file, { handle })}`);
+    return 0;
+  }
+  if (await isCopyText(content)) {
+    const { rejectCopy } = await import("./skills/copy.mjs");
+    out(`✗ rejected — kept in ${await rejectCopy(e.file)}`);
     return 0;
   }
   const meta = readProposalMeta(content);

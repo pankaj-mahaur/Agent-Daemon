@@ -14,14 +14,14 @@ import { CONTEXT_ALLOWED_TOOLS, renderClaude } from "../src/flows/render-claude.
 import { agentCalls, validateTree } from "../src/flows/validate.mjs";
 import { lintMarkdown, lintScript, lintTree } from "../src/flows/lint.mjs";
 import { BUDGETS, measureBudgets } from "../src/flows/budgets.mjs";
-import { HOST_BUNDLED, MODEL_SKILLS, PRESETS, ROLES, TYPED_BLOCKS, WORKFLOWS } from "../src/flows/catalog.mjs";
+import { HOST_BUNDLED, MODEL_SKILLS, PRESETS, ROLES, TYPED_BLOCKS, LATER_BLOCKS, WORKFLOWS } from "../src/flows/catalog.mjs";
 
 const SRC = loadSources();
 const TREE = renderClaude(SRC);
 
 test("the rendered tree is the F1-lite catalog: 4 presets, 4 typed blocks, next and prove, 9 roles, 4 workflows", () => {
   const skills = Object.keys(TREE).filter((p) => p.startsWith("skills/")).map((p) => p.split("/")[1]).sort();
-  assert.deepEqual(skills, [...PRESETS, ...TYPED_BLOCKS, ...MODEL_SKILLS].sort());
+  assert.deepEqual(skills, [...PRESETS, ...TYPED_BLOCKS, ...LATER_BLOCKS, ...MODEL_SKILLS].sort());
   assert.deepEqual(Object.keys(TREE).filter((p) => p.startsWith("agents/")).map((p) => p.slice(7, -3)).sort(), [...ROLES].sort());
   assert.deepEqual(Object.keys(TREE).filter((p) => p.startsWith("workflows/")).map((p) => p.slice(10, -3)).sort(), [...WORKFLOWS].sort());
 });

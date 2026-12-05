@@ -252,6 +252,17 @@ export default Object.freeze({
     "body": "# /{{f}}:apply\n\nRun id: $ARGUMENTS\n\nApply works only on a result that is done or unapplied and whose last snapshot still verifies. Show the dialog first: the diff stat, the diff file's path and a **show diff** choice; then **Apply now** (skip my changed files, the default, or merge them) or **Not now**.\n\nApply takes an undo point first, then writes each changed file only when the file still holds what the run expects, checked right before each write. Files the user changed since the snapshot are skipped and listed unless they chose to merge them; git-ignored paths are never written. When any path is skipped, say \"N of M changes skipped; the result may not build\" and list the files that depend on them.\n\nThe write itself is the plugin's `flows-apply <run-id>` command, run by you after the user's recorded choice; agents never run it.\n"
    },
    {
+    "file": "blocks/evolve.md",
+    "name": "evolve",
+    "front": {
+     "name": "evolve",
+     "description": "Propose an improved copy of one of your own skills from its flows evidence; the copy waits for your review and the original stays. Typed only: /{{f}}:evolve <skill>.",
+     "argument-hint": "<skill>",
+     "invocation": "typed"
+    },
+    "body": "# /{{f}}:evolve\n\nSkill: $ARGUMENTS (none: ask which of the user's own skills to improve, and stop)\n\n1. Call the memory server's `flow_runs` tool with `skill` set to the name and show its lines. With no finished run, say there is no evidence yet and stop. Without the tool, say the memory plugin's flows tools are off and stop.\n2. Read the skill's SKILL.md from the user's own skills folder (the project's `.claude/skills` or the user-level one). Never a plugin's skill: refuse a name with a `:` in it.\n3. Draft an improved SKILL.md that answers the evidence: the accepted lessons and the runs that stopped or were dropped. Keep its purpose, frontmatter and length close to the original; add nothing the evidence doesn't support.\n4. Call `flow_evolve` with the skill's name and the whole draft as `draft`, and show its line.\n\nWrite no skill folder yourself, edit no SKILL.md, and never accept the proposal. Say one line:\n\n```print\nProposed a new copy for your review; your skill stays as it is. Read it and decide: {{pkg}} review\n```\n"
+   },
+   {
     "file": "blocks/next.md",
     "name": "next",
     "front": {

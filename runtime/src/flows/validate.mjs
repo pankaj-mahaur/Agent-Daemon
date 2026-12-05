@@ -4,7 +4,7 @@
 // agent() call with an agentType. Pure: { path: text } in, findings out.
 
 import { parseFrontmatter } from "./sources.mjs";
-import { HOST_BUNDLED, MODEL_SKILLS, PRESETS, READ_ONLY_ROLES, READ_TOOLS, SKILL_ROLE, TYPED_BLOCKS, WEB_ROLES, WEB_TOOLS } from "./catalog.mjs";
+import { HOST_BUNDLED, MODEL_SKILLS, PRESETS, READ_ONLY_ROLES, READ_TOOLS, SKILL_ROLE, TYPED_BLOCKS, LATER_BLOCKS, WEB_ROLES, WEB_TOOLS } from "./catalog.mjs";
 import { CONTEXT_ALLOWED_TOOLS } from "./render-claude.mjs";
 
 const META = /^export const meta = \{ name: '([a-z][a-z0-9-]*)', description: '([^'\\\n]*)' \}$/;
@@ -45,9 +45,9 @@ export function validateTree(tree) {
       names.push([file, front.name], [file, dir]);
       if (front.name !== dir) add(file, "name", `name ${front.name} differs from its folder ${dir}`);
       const typed = front["disable-model-invocation"] === true;
-      if ((PRESETS.includes(dir) || TYPED_BLOCKS.includes(dir)) && !typed) add(file, "typed", "a preset or typed block must carry disable-model-invocation: true (0 listing cost, main thread stays on the user's model)");
+      if ((PRESETS.includes(dir) || TYPED_BLOCKS.includes(dir) || LATER_BLOCKS.includes(dir)) && !typed) add(file, "typed", "a preset or typed block must carry disable-model-invocation: true (0 listing cost, main thread stays on the user's model)");
       if (MODEL_SKILLS.includes(dir) && typed) add(file, "typed", `${dir} is self-triggering: it must not be typed only`);
-      if (![...PRESETS, ...TYPED_BLOCKS, ...MODEL_SKILLS].includes(dir)) add(file, "catalog", `${dir} isn't in the catalog`);
+      if (![...PRESETS, ...TYPED_BLOCKS, ...LATER_BLOCKS, ...MODEL_SKILLS].includes(dir)) add(file, "catalog", `${dir} isn't in the catalog`);
       const injects = /!`[^`\n]*`/.test(text.replace(/^---\n[\s\S]*?\n---\n/, ""));
       if ("allowed-tools" in front && front["allowed-tools"] !== CONTEXT_ALLOWED_TOOLS) add(file, "allowed-tools", `allowed-tools must be exactly ${CONTEXT_ALLOWED_TOOLS}`);
       if (injects && front["allowed-tools"] !== CONTEXT_ALLOWED_TOOLS) add(file, "allowed-tools", "an injected command needs the scoped allowed-tools entry (else the preset aborts where the session can't prompt)");

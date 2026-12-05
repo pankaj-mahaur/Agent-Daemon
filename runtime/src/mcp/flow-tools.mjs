@@ -8,11 +8,12 @@ import fs from "node:fs";
 import path from "node:path";
 import CAPS from "../memory/flow-caps.mjs";
 import { finishRun, listRuns, startRun, stepRun, errorLine, MAX_LESSONS, MAX_LESSON_CHARS, MAX_LIST, OUTCOMES, RUN_HOSTS, RUN_PROFILES, STEP_KINDS } from "../memory/flow-runs.mjs";
+import { checkSkillNames, evidenceLines, recordSkillUses, skillEvidence, MAX_SKILLS_PER_RUN, USE_NAME } from "../memory/flow-skills.mjs";
 import { PRODUCT } from "../product.mjs";
 
 export const PACKS = Object.freeze(["flows"]);
-/** At most 4 tools and this many characters of tools/list JSON for the whole pack. */
-export const PACK_BUDGET = Object.freeze({ tools: 4, chars: 3200 });
+/** At most this many tools and characters of tools/list JSON for the whole pack (F5 added flow_evolve). */
+export const PACK_BUDGET = Object.freeze({ tools: 5, chars: 3800 });
 
 const RUN = { type: "string", pattern: "^[A-Za-z0-9][A-Za-z0-9-]{5,63}$", description: "the run id the preset gave the run" };
 const closed = (properties, required = []) => ({ type: "object", properties, ...(required.length ? { required } : {}), additionalProperties: false });
@@ -43,6 +44,7 @@ export const FLOW_TOOLS = Object.freeze([
         outcome: { type: "string", enum: [...OUTCOMES] },
         lessons: { type: "array", maxItems: MAX_LESSONS, items: { type: "string", maxLength: MAX_LESSON_CHARS } },
         propose_profile: { type: "string", enum: [...RUN_PROFILES] },
+        skills: { type: "array", maxItems: MAX_SKILLS_PER_RUN, items: { type: "string", maxLength: 129 }, description: "names of the skills this run used" },
       },
       ["run_id", "outcome"],
     ),
@@ -52,8 +54,15 @@ export const FLOW_TOOLS = Object.freeze([
     name: "flow_runs",
     title: "Recent flows runs",
     description: "The newest flows runs with their counters, brakes, lessons and proposals.",
-    inputSchema: closed({ limit: { type: "integer", minimum: 1, maximum: MAX_LIST } }),
+    inputSchema: closed({ limit: { type: "integer", minimum: 1, maximum: MAX_LIST }, skill: { type: "string", pattern: USE_NAME.source, description: "one skill's evidence instead: its runs and lesson decisions" } }),
     annotations: { title: "Recent flows runs", readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  },
+  {
+    name: "flow_evolve",
+    title: "Propose an improved skill copy",
+    description: "Queue an improved copy of the user's own skill for their review (typed /flow:evolve only). Writes no skill; the original stays.",
+    inputSchema: closed({ skill: { type: "string", pattern: "^[a-z0-9][a-z0-9-]{0,63}$" }, draft: { type: "string", maxLength: 65536, description: "the full improved SKILL.md" } }, ["skill", "draft"]),
+    annotations: { title: "Propose an improved skill copy", ...WRITES },
   },
 ]);
 
@@ -76,14 +85,30 @@ export function savedSettings(root) {
  * @param {any} h the memory store handle
  * @param {{root:string, cwd:string|null, now?:Date, journal?:Function}} o
  */
-export async function callFlowTool(h, name, args = {}, { root, cwd, now = new Date(), journal = null }) {
+export async function callFlowTool(h, name, args = {}, { root, cwd, now = new Date(), journal = null, home = null, proposedDir = null }) {
   try {
     if (name === "flow_start") return startRun(h, { ...args, saved: savedSettings(root), now }).line;
     if (name === "flow_step") return stepRun(h, args).line;
-    if (name === "flow_runs") return listRuns(h, args).lines.join("\n");
+    if (name === "flow_runs") {
+      if (args?.skill !== undefined) return evidenceLines(skillEvidence(h, args.skill)).join("\n");
+      return listRuns(h, args).lines.join("\n");
+    }
+    if (name === "flow_evolve") {
+      // F5: a proposal file in the review queue, nothing else (skills/copy.mjs).
+      const { proposeCopy } = await import("../skills/copy.mjs");
+      const { globalProposedDir } = await import("../memory/project-dir.mjs");
+      const ev = skillEvidence(h, args.skill);
+      const r = await proposeCopy({ skill: args.skill, draft: String(args.draft ?? ""), evidence: ev, lines: evidenceLines(ev), cwd, dir: proposedDir ?? globalProposedDir(), now, ...(home ? { home } : {}) });
+      return r.ok ? `flow-evolve: proposed ${r.copy} from ${args.skill} (saved for review; nothing written to your skills: ${PRODUCT.bin} review)` : `flow-evolve: not proposed: ${r.text}`;
+    }
     if (name === "flow_finish") {
       const write = journal ?? (async (entries) => (cwd ? (await import("../hooks/journal.mjs")).appendLearnings({ cwd: path.resolve(cwd), entries }) : { ok: false }));
-      return (await finishRun(h, { ...args, now, journal: write, pkg: PRODUCT.bin })).lines.join("\n");
+      // F5: skill.use events (names only), checked before the run is finished, recorded after.
+      const { skills, ...rest } = args ?? {};
+      const names = checkSkillNames(skills);
+      const lines = (await finishRun(h, { ...rest, now, journal: write, pkg: PRODUCT.bin })).lines;
+      if (names.length) lines.push(...recordSkillUses(h, { run_id: rest.run_id, skills: names, source: "finish", now }).lines);
+      return lines.join("\n");
     }
     return "flow-error: unknown-tool";
   } catch (e) {

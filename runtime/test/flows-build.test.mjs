@@ -29,7 +29,7 @@ test("the plugin tree: skills, 10 agents, 6 workflows, hooks, server, bin, READM
   assert.equal(PASTE_PREFIX, PREFIX);
   assert.deepEqual(ls("agents").length, 10);
   assert.deepEqual(ls("workflows"), ["build-run.js", "critique-run.js", "fix-run.js", "iterate-run.js", "parallel-run.js", "project-run.js"]);
-  assert.deepEqual(ls("skills"), ["apply", "build", "critique", "fix", "iterate", "next", "parallel", "plan", "project", "prove", "retro", "undo"]);
+  assert.deepEqual(ls("skills"), ["apply", "build", "critique", "evolve", "fix", "iterate", "next", "parallel", "plan", "project", "prove", "retro", "undo"]);
   assert.deepEqual(ls("bin"), ["flows-apply", "flows-pointer-check"]);
   for (const f of ["README.md", "LICENSE", "NOTICE", ".claude-plugin/plugin.json", ".claude-plugin/icon.png", "hooks/hooks.json", "server/flows.mjs", "server/package.json"]) assert.ok(fs.existsSync(path.join(PLUGIN, f)), f);
   const pj = JSON.parse(fs.readFileSync(path.join(PLUGIN, ".claude-plugin", "plugin.json"), "utf8"));
