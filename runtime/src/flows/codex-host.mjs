@@ -15,7 +15,7 @@ import { filesSha, readFolder } from "../memory-install/codex-skills.mjs";
 import { dropItem, openLedger2ForWrite, removalDecision, upsertItem, writeLedger2 } from "../memory-install/ledger2.mjs";
 import { launcherFile } from "../memory/launch/dists.mjs";
 import { readConfig, PROFILES } from "./cli.mjs";
-import { loadSources } from "./sources.mjs";
+import DATA from "./codex-sources-data.mjs";
 import { renderCodex } from "./render-codex.mjs";
 import { PRODUCT } from "../product.mjs";
 
@@ -50,7 +50,7 @@ export function liveItem(kind, file, name) {
 /** What setup would do with each rendered item → [{ kind, name, file, action, why?, files?, sha256 }]. */
 export function planCodex(ctx, { profile }) {
   const cli = `node "${launcherFile(ctx.root).replace(/\\/g, "/")}" flows`;
-  const tree = renderCodex(ctx.sources ?? loadSources(), { profile, server: cli });
+  const tree = renderCodex(ctx.sources ?? DATA.sources, { profile, server: cli, codexParts: ctx.codexParts ?? DATA.codexParts });
   const skills = new Map();
   const agents = [];
   for (const [p, text] of Object.entries(tree)) {

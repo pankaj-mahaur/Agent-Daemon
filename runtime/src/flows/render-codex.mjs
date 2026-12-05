@@ -115,3 +115,21 @@ export function renderCodex(src, { profile = "default", server = SERVER_PLACEHOL
   }
   return Object.fromEntries(Object.keys(out).sort().map((k) => [k, out[k]]));
 }
+
+/**
+ * The text of codex-sources-data.mjs: the sources and the Codex parts as one module, so
+ * `flows setup --host codex` renders from an installed package with no flows/ folder beside it
+ * (the package closure follows the import). A test keeps it equal to the sources;
+ * AD_UPDATE_GOLDEN=1 rewrites it.
+ */
+export function codexDataModule(src, codexParts) {
+  const data = { sources: src, codexParts };
+  return [
+    "// Generated from flows/ by render-codex.mjs codexDataModule() (a test checks they match;",
+    "// AD_UPDATE_GOLDEN=1 rewrites it): what `flows setup --host codex` renders, as a module, so an",
+    "// installed package needs no flows/ folder.",
+    "",
+    `export default Object.freeze(${JSON.stringify(data, null, 1)});`,
+    "",
+  ].join("\n");
+}
