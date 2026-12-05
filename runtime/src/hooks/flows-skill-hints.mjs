@@ -9,7 +9,7 @@ import path from "node:path";
 import { adRoot } from "../ad-root.mjs";
 
 const NAME = /^[a-z0-9][a-z0-9_.-]{0,63}$/;
-export const INDEX_MAX_BYTES = 512 * 1024;
+export const INDEX_MAX_BYTES = 1024 * 1024;
 
 export const HINT_MAX = 2;
 export const HINT_MIN_SCORE = 3;

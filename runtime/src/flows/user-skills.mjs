@@ -23,6 +23,7 @@ export const CHUNK = 256;
 export const FM_MAX = 8192;
 export const MAX_SKILLS = 500;
 export const DESC_MAX = 300;
+export const MAX_PROJECTS = 20;
 const NAME = /^[a-z0-9][a-z0-9_.-]{0,63}$/;
 const CONTROL = /[\u{0}-\u{1f}\u{7f}-\u{9f}\u{200b}-\u{200f}\u{2028}-\u{202e}\u{2060}-\u{2064}\u{2066}-\u{2069}\u{feff}]/gu;
 
@@ -53,6 +54,8 @@ const CLOSE_EOF = /\r?\n---[ \t]*$/;
 export function readFrontmatter(file, { fsx = fs } = {}) {
   let fd;
   try {
+    // A regular file only: a FIFO or device behind a symlink would block the scan.
+    if (!fsx.statSync(file).isFile()) return null;
     fd = fsx.openSync(file, "r");
   } catch {
     return null;
@@ -147,17 +150,28 @@ export function scanSkills({ home = os.homedir(), env = process.env, project = n
   }
   const projects = { ...(previous?.projects && typeof previous.projects === "object" ? previous.projects : {}) };
   if (project) {
+    // Re-added last, so the oldest scanned projects go first past MAX_PROJECTS.
+    delete projects[path.resolve(project)];
     if (proj.length) projects[path.resolve(project)] = proj.slice(0, MAX_SKILLS);
-    else delete projects[path.resolve(project)];
   }
+  for (const k of Object.keys(projects).slice(0, Math.max(0, Object.keys(projects).length - MAX_PROJECTS))) delete projects[k];
   return { version: 1, scanned: now.toISOString(), user: user.slice(0, MAX_SKILLS), projects };
 }
 
+/** Writes the index; past INDEX_MAX_BYTES (which readIndex refuses) drops the oldest projects, then throws. */
 export function writeIndex(root, value) {
+  const v = { ...value, projects: { ...value.projects } };
+  let text = JSON.stringify(v) + "\n";
+  for (const k of Object.keys(v.projects)) {
+    if (Buffer.byteLength(text) <= INDEX_MAX_BYTES) break;
+    delete v.projects[k];
+    text = JSON.stringify(v) + "\n";
+  }
+  if (Buffer.byteLength(text) > INDEX_MAX_BYTES) throw new Error(`the skills index would pass ${INDEX_MAX_BYTES} bytes`);
   const file = indexPath(root);
   fs.mkdirSync(path.dirname(file), { recursive: true });
   const tmp = `${file}.${process.pid}.${Date.now()}.tmp`;
-  fs.writeFileSync(tmp, JSON.stringify(value) + "\n", { mode: 0o600 });
+  fs.writeFileSync(tmp, text, { mode: 0o600 });
   fs.renameSync(tmp, file);
 }
 

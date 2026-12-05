@@ -199,3 +199,25 @@ test("hint latency: a 500-skill index adds little to prompt.submit", () => {
   if (process.env.AD_FLOWS_LATENCY_REPORT === "1") console.log(`skillHintContext in process: ${each.toFixed(2)} ms per call`);
   assert.ok(each < HINT_SHARE, `${each} ms per hint`);
 });
+
+test("review: a FIFO skill doesn't hang the scan; the index stays readable at its caps", () => {
+  const t = fresh();
+  const user = path.join(t.home, ".claude", "skills");
+  if (process.platform !== "win32") {
+    fs.mkdirSync(path.join(user, "fifo"), { recursive: true });
+    spawnSync("mkfifo", [path.join(user, "fifo", "SKILL.md")]);
+  }
+  const long = Array.from({ length: 80 }, (_, i) => `word${i}x`).join(" ");
+  for (let i = 0; i < U.MAX_SKILLS; i++) skill(user, `s-${i}`, `name: s-${i}\ndescription: ${long}`);
+  let idx = U.scanSkills({ home: t.home, env: t.env, now: NOW });
+  for (let p = 0; p < U.MAX_PROJECTS + 3; p++) {
+    const proj = path.join(t.dir, `p${p}`);
+    skill(path.join(proj, ".claude", "skills"), "local", "name: local\ndescription: x");
+    idx = U.scanSkills({ home: t.home, env: t.env, project: proj, now: NOW, previous: idx });
+  }
+  assert.equal(Object.keys(idx.projects).length, U.MAX_PROJECTS);
+  assert.ok(!idx.user.some((s) => s.name === "fifo"));
+  U.writeIndex(t.root, idx);
+  const back = U.readIndex(t.root);
+  assert.ok(back && back.user.length === U.MAX_SKILLS);
+});
