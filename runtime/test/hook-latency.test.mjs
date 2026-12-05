@@ -127,6 +127,31 @@ test("hook latency (Claude Code, exec form): p50 within the budget's ratio to no
   }
 });
 
+// G1.2: the adapter hosts' doc payloads (test/fixtures/hosts/<host>/doc-payloads.json), the
+// same budgets: the adapter's mapping is part of the hook's own work.
+test("hook latency (G1.2 adapters: Cursor, Copilot, Gemini, Devin): the same budgets", { timeout: 900_000 }, async (t) => {
+  const fx = fixture();
+  try {
+    (await open({ dbPath: path.join(fx.root, "episodic.db"), noMigrate: false }))?.close();
+    const floor = [process.execPath, ["-e", "0"], "", fx.env];
+    const failed = [];
+    const dir = path.join(path.dirname(HOOK_PATH), "..", "test", "fixtures", "hosts");
+    for (const host of ["cursor", "copilot", "gemini", "devin"]) {
+      const { hooks } = JSON.parse(fs.readFileSync(path.join(dir, host, "doc-payloads.json"), "utf8").replaceAll("<PROJECT>", fx.project.replaceAll("\\", "\\\\")));
+      for (const { event, label, payload } of hooks.filter((h) => BUDGET_MS[h.event] && !/matches a rule/.test(h.label))) {
+        const m = measure([process.execPath, [HOOK_PATH, event, "--host", host, "--memory-only"], JSON.stringify(payload), fx.env], floor);
+        const res = check(event, m, m.floor, `${host} (${label})`);
+        t.diagnostic(res.line);
+        if (!res.ok) failed.push(res.line);
+      }
+    }
+    assert.deepEqual(failed, []);
+  } finally {
+    await waitForRecallJobs(fx.root);
+    fs.rmSync(fx.home, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+  }
+});
+
 test("hook latency through the stable launcher (L3): the same budgets, the extra module load included", { timeout: 600_000 }, async (t) => {
   const fx = fixture();
   try {

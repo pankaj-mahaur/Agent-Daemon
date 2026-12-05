@@ -27,6 +27,12 @@ export const HOSTS = Object.freeze({
     // L7 P0: Codex shows a hook's systemMessage to the user (a warning entry) and doesn't send it to the model.
     systemMessage: true,
   },
+  // G1.2 adapter hosts (hooks/host-adapters.mjs maps their answers): none of them shows a
+  // hook's ask (S-HOOKS for G1.2), so a rule's ask is sent as a deny; the notice travels
+  // in the host's own user-message field where it has one.
+  ...Object.fromEntries(
+    [["cursor", "Cursor"], ["copilot", "GitHub Copilot"], ["gemini", "Gemini CLI"], ["devin", "Devin Local"]].map(([id, name]) => [id, { name, ask: false, askModes: new Set(), denyModes: new Set(), systemMessage: true }])
+  ),
 });
 
 /**
@@ -68,6 +74,7 @@ export function versionOk(entry, version) {
 export function hostOf(input, { flag = null, env = process.env } = {}) {
   const h = flag ?? env.AD_HOOK_HOST ?? null;
   if (h === "codex" || h === "claude") return h;
+  if (h === "cursor" || h === "copilot" || h === "gemini" || h === "devin") return h; // G1.2 adapters
   if (h === "claude-code") return "claude"; // the plugin's spelling
   if (h === "ad") return "codex"; // ad's engine speaks Codex's hook protocol
   return input && typeof input === "object" && "turn_id" in input ? "codex" : "claude";

@@ -1,0 +1,56 @@
+{
+  "host": "devin",
+  "source": "docs",
+  "captured": null,
+  "docs": "https://docs.devin.ai/cli/extensibility/hooks/lifecycle-hooks",
+  "note": "Built from the host's published hook reference (S-HOOKS for G1.2), not captured from a real binary: fields marked UNVERIFIED in docs/memory/hook-hosts-spike.md are best guesses.",
+  "hooks": [
+    {
+      "event": "tool.before",
+      "label": "exec, matches a rule",
+      "payload": {
+        "session_id": "s1",
+        "cwd": "<PROJECT>",
+        "hook_event_name": "PreToolUse",
+        "tool_name": "exec",
+        "tool_input": {
+          "command": "tool0 run --fast"
+        }
+      }
+    },
+    {
+      "event": "tool.before",
+      "label": "exec, no rule",
+      "payload": {
+        "session_id": "s1",
+        "cwd": "<PROJECT>",
+        "hook_event_name": "PreToolUse",
+        "tool_name": "exec",
+        "tool_input": {
+          "command": "git status --short"
+        }
+      }
+    },
+    {
+      "event": "prompt.submit",
+      "label": "typed prompt",
+      "payload": {
+        "session_id": "s1",
+        "cwd": "<PROJECT>",
+        "hook_event_name": "UserPromptSubmit",
+        "prompt_id": "p1",
+        "prompt": "why is the build output missing the css files"
+      }
+    },
+    {
+      "event": "session.start",
+      "label": "start",
+      "payload": {
+        "session_id": "s1",
+        "cwd": "<PROJECT>",
+        "hook_event_name": "SessionStart",
+        "source": "startup"
+      }
+    }
+  ]
+}
