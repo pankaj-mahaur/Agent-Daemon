@@ -1,0 +1,42 @@
+{"id":"sp-001","project":"orchard","prompt":"users say big photos fail to upload with a weird error page","relevant":["s-001"],"acceptable":[],"tag":"plain"}
+{"id":"sp-002","project":"orchard","prompt":"I need to change a column type in the orders table","relevant":["s-002"],"acceptable":[],"tag":"plain"}
+{"id":"sp-003","project":"orchard","prompt":"payment provider callbacks keep failing signature validation","relevant":["s-004"],"acceptable":[],"tag":"plain"}
+{"id":"sp-004","project":"orchard","prompt":"product previews are not showing, just blank boxes","relevant":["s-005"],"acceptable":[],"tag":"plain"}
+{"id":"sp-005","project":"orchard","prompt":"add the dayjs library to the project","relevant":["s-006"],"acceptable":[],"tag":"plain"}
+{"id":"sp-006","project":"orchard","prompt":"toggled a flag but nothing changed in the app","relevant":["s-007"],"acceptable":[],"tag":"plain"}
+{"id":"sp-007","project":"orchard","prompt":"order times show up hours off for shops in Australia","relevant":["s-008"],"acceptable":[],"tag":"plain"}
+{"id":"sp-008","project":"orchard","prompt":"browser tests hang on the sign in page","relevant":["s-010"],"acceptable":[],"tag":"plain"}
+{"id":"sp-009","project":"orchard","prompt":"can we change the secret used for login cookies today","relevant":["s-003"],"acceptable":[],"tag":"plain"}
+{"id":"sp-010","project":"orchard","prompt":"write a haiku about autumn leaves","relevant":[],"acceptable":[],"tag":"none"}
+{"id":"sp-011","project":"orchard","prompt":"refactor the cart reducer into smaller functions","relevant":[],"acceptable":[],"tag":"none"}
+{"id":"sp-012","project":"tidepool","prompt":"import of scipy segfaults after I upgraded dependencies","relevant":["s-011"],"acceptable":[],"tag":"plain"}
+{"id":"sp-013","project":"tidepool","prompt":"how do I set up a virtualenv for this repo","relevant":["s-012"],"acceptable":[],"tag":"plain"}
+{"id":"sp-014","project":"tidepool","prompt":"hourly means look garbage compared to the raw data","relevant":["s-013"],"acceptable":[],"tag":"plain"}
+{"id":"sp-015","project":"tidepool","prompt":"bucket upload got access denied this morning","relevant":["s-014"],"acceptable":[],"tag":"plain"}
+{"id":"sp-016","project":"tidepool","prompt":"tests wrote rows into the production database!","relevant":["s-015"],"acceptable":[],"tag":"plain"}
+{"id":"sp-017","project":"tidepool","prompt":"the script gets killed with out of memory on last year's data","relevant":["s-016"],"acceptable":[],"tag":"plain"}
+{"id":"sp-018","project":"tidepool","prompt":"I changed a panel in grafana and it reverted","relevant":["s-017"],"acceptable":[],"tag":"plain"}
+{"id":"sp-019","project":"tidepool","prompt":"which code formatter should I run","relevant":["s-018"],"acceptable":[],"tag":"plain"}
+{"id":"sp-020","project":"tidepool","prompt":"no new data since yesterday but nothing in the error logs","relevant":["s-020"],"acceptable":[],"tag":"plain"}
+{"id":"sp-021","project":"tidepool","prompt":"python ka formatter kaunsa use karna hai","relevant":["s-018"],"acceptable":[],"tag":"hinglish"}
+{"id":"sp-022","project":"tidepool","prompt":"explain the difference between mean and median","relevant":[],"acceptable":[],"tag":"none"}
+{"id":"sp-023","project":"lantern","prompt":"apple build broke on the pipeline with a signing error","relevant":["s-021"],"acceptable":[],"tag":"plain"}
+{"id":"sp-024","project":"lantern","prompt":"after checking out another branch the app still runs old code","relevant":["s-023"],"acceptable":[],"tag":"plain"}
+{"id":"sp-025","project":"lantern","prompt":"notifications never arrive when testing on my mac","relevant":["s-024"],"acceptable":[],"tag":"plain"}
+{"id":"sp-026","project":"lantern","prompt":"add a Spanish string for the welcome screen","relevant":["s-025"],"acceptable":[],"tag":"plain"}
+{"id":"sp-027","project":"lantern","prompt":"app closes immediately on an old Android phone","relevant":["s-027"],"acceptable":[],"tag":"plain"}
+{"id":"sp-028","project":"lantern","prompt":"ship a quick JS fix to users without going through the store","relevant":["s-029"],"acceptable":[],"tag":"plain"}
+{"id":"sp-029","project":"lantern","prompt":"jest crashes on CI with heap errors","relevant":["s-030"],"acceptable":[],"tag":"plain"}
+{"id":"sp-030","project":"lantern","prompt":"push notification simulator mein kyun nahi aa rahi","relevant":["s-024"],"acceptable":[],"tag":"hinglish"}
+{"id":"sp-031","project":"lantern","prompt":"what is a good color for a primary button","relevant":[],"acceptable":[],"tag":"none"}
+{"id":"sp-032","project":"quarry","prompt":"terraform plan is stuck waiting forever","relevant":["s-031"],"acceptable":[],"tag":"plain"}
+{"id":"sp-033","project":"quarry","prompt":"I want to check pods on staging with kubectl","relevant":["s-032"],"acceptable":[],"tag":"plain"}
+{"id":"sp-034","project":"quarry","prompt":"service keeps restarting after the release went out","relevant":["s-034"],"acceptable":[],"tag":"plain"}
+{"id":"sp-035","project":"quarry","prompt":"the late night report job never starts","relevant":["s-035"],"acceptable":[],"tag":"plain"}
+{"id":"sp-036","project":"quarry","prompt":"getting too many certificates error from lets encrypt","relevant":["s-036"],"acceptable":[],"tag":"plain"}
+{"id":"sp-037","project":"quarry","prompt":"need logs from three weeks ago","relevant":["s-037"],"acceptable":[],"tag":"plain"}
+{"id":"sp-038","project":"quarry","prompt":"should I add AWS access keys to the repo secrets for the workflow","relevant":["s-038"],"acceptable":[],"tag":"plain"}
+{"id":"sp-039","project":"quarry","prompt":"bad gateway on the new service even though pods are running","relevant":["s-040"],"acceptable":[],"tag":"plain"}
+{"id":"sp-040","project":"quarry","prompt":"staging pe pods check karne hain","relevant":["s-032"],"acceptable":[],"tag":"hinglish"}
+{"id":"sp-041","project":"quarry","prompt":"summarize what a monad is","relevant":[],"acceptable":[],"tag":"none"}
+{"id":"sp-042","project":"quarry","prompt":"rename the variable foo to count in utils","relevant":[],"acceptable":[],"tag":"none"}

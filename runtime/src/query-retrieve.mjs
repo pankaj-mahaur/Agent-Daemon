@@ -79,7 +79,11 @@ export async function queryRetrieveContext(input, opts = {}) {
   const rows = recallRows(handle, projectKeys, { now, global: true, ftsQuery: words.length ? words.join(" OR ") : null });
   const sessionId = input?.session_id || null;
   const already = injectedThisSession(handle, sessionId);
-  const picked = selectPrompt(rows, prompt, { own, opts: { ...PROMPT, max: MAX_PICK + already.size } })
+  // Decision D5: local embeddings only when the user opted in and set them up; else lexical.
+  const max = MAX_PICK + already.size;
+  const { semanticRows } = await import("./memory/recall-semantic-hook.mjs");
+  const ranked = (await semanticRows(handle, rows, prompt, { own, max })) ?? selectPrompt(rows, prompt, { own, opts: { ...PROMPT, max } });
+  const picked = ranked
     .filter((r) => !already.has(r.note.id))
     .slice(0, MAX_PICK);
   const block = renderPrompt({ notes: picked.map((r) => r.note), product: PRODUCT.displayName, now });
