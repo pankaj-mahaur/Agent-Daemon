@@ -1,5 +1,5 @@
 // Throwaway homes, isolated git and small shell helpers for the flows eval harness. Nothing here
-// ever reads the real ~/.claude, ~/.codex or ~/.agent-daemon: every run gets its own HOME.
+// ever reads the real host or ad home folders: every run gets its own HOME.
 import { execFileSync, spawnSync } from "node:child_process";
 import crypto from "node:crypto";
 import fs from "node:fs";
