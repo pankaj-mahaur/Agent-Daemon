@@ -797,6 +797,12 @@
       "reason": "the CI job that checks the Codex host loads the installer's entry"
     },
     {
+      "path": "docs/testing.md",
+      "rules": ["A"],
+      "match": "flows-codex-(?:render|host|package)",
+      "reason": "flows F1e: the second host's test files named in the testing guide"
+    },
+    {
       "path": "docs/troubleshooting.md",
       "rules": ["A"],
       "match": "✗ Codex: …|Codex's `mcp_servers`|Codex: start a new session|\\(Claude Code, Codex, Gemini",
@@ -1168,6 +1174,12 @@
       "rules": ["A"],
       "match": "claude\\|codex\\|agent-daemon",
       "reason": "flows F1g: the packs' personal-content check names the home folders it refuses (~/.claude, ~/.codex, ~/.agent-daemon)"
+    },
+    {
+      "path": "runtime/test/fixtures/spawn-allowlist.json",
+      "rules": ["A"],
+      "match": "flows/codex-sources-data\\.mjs",
+      "reason": "flows F1e: the no-shell scan's allowlist names the generated data module by its path"
     }
   ]
 }

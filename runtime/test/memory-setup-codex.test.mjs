@@ -441,3 +441,20 @@ test("review: with a linked CODEX_HOME the trust key uses the real folder, as Co
   const rows = S.codexTrust(t.ctx);
   assert.ok(rows.every((r) => r.key.startsWith(`${fs.realpathSync.native(real)}${path.sep}hooks.json:`)), rows.map((r) => r.key).join("\n"));
 });
+
+test("pendingWhat names every ledger kind: no preview line prints undefined", async () => {
+  const { pendingWhat } = await import("../src/memory-install/setup.mjs");
+  const rows = [
+    { kind: "env" },
+    { kind: "skill-dir", skill: "ad-memory" },
+    { kind: "skill-dir", file: "/x/skills/flow-build" },
+    { kind: "hook", event: "tool.before" },
+    { kind: "agent-file", locator: { name: "flow-planner" } },
+    { kind: "agent-file", file: "/x/agents/flow-planner.toml" },
+    { kind: "allow-rule", locator: { rule: "Workflow(flow:build-run)" } },
+    { kind: "allow-rule" },
+    { kind: "something-new" },
+  ];
+  for (const r of rows) assert.doesNotMatch(pendingWhat(r), /undefined|null/, JSON.stringify(r));
+  assert.equal(pendingWhat({ kind: "hook", event: "tool.before" }), "the tool.before hook");
+});
