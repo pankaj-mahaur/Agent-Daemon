@@ -200,6 +200,8 @@ test("every reviewToken( call site maps to verbs self-protection keeps from the 
     "src/tui/ad-layer.mjs": { variant: ["ad tui"] },
     // F1s: the flows preview's set verbs (held flows/preview branch).
     "src/flows/cli.mjs": { token: ["agent-daemon-memory flows profile set quality", "agent-daemon-memory flows caps set wave 2", "npx -y agent-daemon-memory flows caps set 1"] },
+    // F1e/F1j: the host verbs (setup/uninstall --host codex, allow --write|--remove) share this gate.
+    "src/flows/gate.mjs": { token: ["agent-daemon-memory flows setup --host codex", "agent-daemon-memory flows uninstall", "agent-daemon-memory flows allow --write", "npx -y agent-daemon-memory flows allow --remove"] },
   };
   const DEFINITION = "src/memory/review-service.mjs";
   const files = [];

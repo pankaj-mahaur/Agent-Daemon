@@ -291,6 +291,43 @@ so file edits don't prompt. Then print the block with `--mode acceptEdits`: it
 leaves out the `Edit` / `Write` pair. The run guard still screens every
 subagent edit outside the workspace in either mode.
 
+**Writing the rules for you (full release, opt-in).** Instead of pasting,
+`npx agent-daemon-memory flows allow --write` (add `--mode acceptEdits` or
+`--project <dir>` as needed) adds the same rules to the project's
+`.claude/settings.local.json`, in your own terminal only (agents are refused).
+Each rule is recorded in flows' own ledger (`~/.agent-daemon/flows/ledger.json`);
+a rule you already had is recorded as yours. `flows allow --remove` or
+`flows uninstall` takes back exactly flows' rules: yours stay, and the file goes
+only if flows created it and nothing else is in it.
+
+## Codex (full release)
+
+`npx agent-daemon-memory flows setup --host codex`, in your own terminal, puts
+the presets into your Codex CLI: one skill folder per preset and block
+(`$CODEX_HOME/skills/flow-<name>/`, typed `$flow-build`, `$flow-iterate`,
+`$flow-critique`, `$flow-parallel`; presets never start on their own) and one
+agent file per role (`$CODEX_HOME/agents/flow-<role>.toml`, with no model or
+effort). Differences from Claude Code:
+
+- **No workflow scripts.** The preset runs its steps in the main thread:
+  planning and review may run in parallel, writes and tests one part at a
+  time. It counts rounds against the caps itself, or `/goal` holds the exit
+  check.
+- **Every role runs on your session's model.** The spawn text carries the
+  role's reasoning effort from your profile; after `flows profile set`, run
+  `flows setup --host codex` again to re-render the skill folders.
+- **The workspace is unguarded.** No hook screens the agents' edits, and the
+  approval and run table say so. The snapshot, the leak check before Apply,
+  and per-file Apply and undo work as on Claude Code.
+- **In place is opt-in.** Ask for it and the run edits your tree directly;
+  `flows inplace undo --id <id>` restores only the files the plan owned, and
+  keeps any you changed after the run.
+
+Setup never overwrites a folder or file it didn't write, or one you changed.
+`flows uninstall --host codex` removes exactly what setup wrote and leaves the
+rest of `$CODEX_HOME` as it was; memory's own uninstall never touches flows'
+items (they live in flows' ledger, not memory's).
+
 ## Fallbacks
 
 Nothing falls back silently; each one is said in one line.
@@ -376,7 +413,10 @@ These verbs exist only in the preview's package. `setup`, `uninstall`,
    prints the commands for leftover run worktrees and old refs; run the ones
    you want. Removing `pre-apply-*` and `applied-*` refs ends undo for those
    runs.
-3. Remove `~/.agent-daemon/flows/` yourself, in your own terminal (agents
+3. `npx agent-daemon-memory flows uninstall` removes the Codex skill folders
+   and agent files `flows setup --host codex` wrote and the rules
+   `flows allow --write` wrote (yours are kept).
+4. Remove `~/.agent-daemon/flows/` yourself, in your own terminal (agents
    can't), and the `.claude/worktrees/` line from `.git/info/exclude` if you
    added it only for flows.
 

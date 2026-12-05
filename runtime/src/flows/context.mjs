@@ -363,7 +363,7 @@ const DATE = "\\d{4}-\\d{2}-\\d{2}";
 /** Every line `flows context` may print. A line matching none of these is a bug. */
 export const LINE_PATTERNS = Object.freeze([
   /^flows-context: (?:1|error (?:bad-args|internal))$/,
-  /^host: claude-code$/,
+  /^host: [a-z][a-z-]{1,20}$/,
   /^git: (?:ok|none|unborn)$/,
   /^head: (?:branch|detached|unborn)$/,
   /^branch: [\w./-]{1,80}$/,

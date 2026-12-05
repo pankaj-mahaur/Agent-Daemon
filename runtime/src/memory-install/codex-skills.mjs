@@ -21,7 +21,7 @@ const agentsSkillsRoot = (ctx) => path.join(ctx.home, ".agents", "skills");
 
 const sha = (bytes) => crypto.createHash("sha256").update(bytes).digest("hex");
 // One hash for a folder's files (the marker aside): each relative path and its bytes' hash.
-const filesSha = (files) =>
+export const filesSha = (files) =>
   sha(
     files
       .map((f) => [f.path, sha(Buffer.isBuffer(f.bytes) ? f.bytes : Buffer.from(f.text, "utf8"))])
@@ -30,13 +30,13 @@ const filesSha = (files) =>
       .join(""),
   );
 
-/** The folder's files as they are now (the marker left out). */
-function readFolder(dir) {
+/** The folder's files as they are now (the marker left out; flows passes its own). */
+export function readFolder(dir, marker = SKILL_MARKER) {
   const out = [];
   const walk = (d, rel) => {
     for (const e of fs.readdirSync(d, { withFileTypes: true })) {
       const r = rel ? `${rel}/${e.name}` : e.name;
-      if (!rel && e.name === SKILL_MARKER) continue;
+      if (!rel && e.name === marker) continue;
       if (e.isDirectory()) walk(path.join(d, e.name), r);
       else out.push({ path: r, bytes: fs.readFileSync(path.join(d, e.name)) });
     }
@@ -166,8 +166,19 @@ export function removeCodexSkills(ctx, items) {
   });
 }
 
-/** Our skill names Codex finds twice (its own folder and ~/.agents/skills). */
+// flows' skill folders carry this marker (runtime/src/flows/codex-host.mjs); read by name so this
+// module doesn't import flows.
+const FLOWS_SKILL_MARKER = ".flows-skill.json";
+const flowsSkillNames = (ctx) => {
+  try {
+    return fs.readdirSync(codexSkillsRoot(ctx)).filter((n) => fs.existsSync(path.join(codexSkillsRoot(ctx), n, FLOWS_SKILL_MARKER)));
+  } catch {
+    return [];
+  }
+};
+
+/** Our skill names Codex finds twice (its own folder and ~/.agents/skills): memory's and flows'. */
 export function duplicateCodexSkills(ctx) {
-  return COMMANDS.map(codexSkillName).filter((n) => fs.existsSync(path.join(codexSkillsRoot(ctx), n, "SKILL.md")) && fs.existsSync(path.join(agentsSkillsRoot(ctx), n, "SKILL.md")));
+  return [...COMMANDS.map(codexSkillName), ...flowsSkillNames(ctx)].filter((n) => fs.existsSync(path.join(codexSkillsRoot(ctx), n, "SKILL.md")) && fs.existsSync(path.join(agentsSkillsRoot(ctx), n, "SKILL.md")));
 }
 
