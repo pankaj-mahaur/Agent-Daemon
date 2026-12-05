@@ -27,6 +27,14 @@ import { afterReview } from "./rules-finish.mjs";
 
 const name = (slug) => String(slug ?? "").replace(/^-+/, "").split(/[-/\\]/).filter(Boolean).pop() ?? String(slug ?? "");
 
+/** G2.3: the hygiene groups waiting here, as one line (they are decided in `memory hygiene accept`). */
+async function hygieneLine(o, slug) {
+  if (!slug) return;
+  const { hygieneHint } = await import("./consolidate.mjs");
+  const line = await hygieneHint(o.handle, slug, o.command ?? ((v) => `ad ${v}`));
+  if (line) o.out(line);
+}
+
 /** Projects with waiting learnings, newest first: [{ slug, id, n }]. */
 export function waitingProjects(handle) {
   try {
@@ -77,7 +85,10 @@ export async function reviewChecklist(o) {
     o = { ...o, gate: async () => g };
   }
   if (!rows.length) {
-    if (!projects.length) return null;
+    if (!projects.length) {
+      await hygieneLine(o, here);
+      return null;
+    }
     // Nothing waits here: which project?
     out(keys.length ? "Nothing waits for review in this folder. Projects with waiting learnings:" : "This folder isn't a project ad knows. Projects with waiting learnings:");
     projects.forEach((p, i) => out(`  ${i + 1}. ${name(p.slug)} (${p.n})`));
@@ -101,12 +112,14 @@ export async function reviewChecklist(o) {
   if (o.list) {
     out(header);
     for (const l of checklistText(rows)) out(l);
+    await hygieneLine(o, slug);
     out(`Review them in your own terminal: ${command("review")}`);
     return 0;
   }
   if (!o.isTTY()) {
     out(header);
     for (const l of checklistText(rows)) out(l);
+    await hygieneLine(o, slug);
     out(`Run ${command("review")} in your own terminal to decide (in Git Bash's mintty, run it through winpty or in Windows Terminal).`);
     return 0;
   }
