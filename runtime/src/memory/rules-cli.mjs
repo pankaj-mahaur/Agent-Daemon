@@ -6,6 +6,10 @@
 //   rules pause [--all] [--for 30m|1h|2d|--until-resume]  token + typed code (default 1 hour)
 //   rules resume [--all]                                  token
 //   rules allow-once <rule> [<callId>] [--pick N] [--minutes N]   token + typed code
+//   rules mirror [status]                                 no token (G4.1c)
+//   rules mirror on --host claude-code|codex | off [--host …] | sync   the review token
+//   rules audit [--json]                                  no token (G4.1c)
+//   rules audit on | off [--purge]                        the review token
 //
 // Every write ends with rebuildGuards and the rule switch (D13). From the agent's
 // shell (AD_TOOL_SHELL=1, no terminal) the writes refuse and name no command; help and
@@ -26,6 +30,8 @@ export const rulesUsage = ({ fromAgent = false, command = (v) => `ad ${v}` } = {
         `       ${command("rules pause")} [--all] [--for 30m|1h|2d | --until-resume]`,
         `       ${command("rules resume")} [--all]`,
         `       ${command("rules allow-once")} <rule> [<call-id>] [--pick N] [--minutes N]`,
+        `       ${command("rules mirror")} [on --host claude-code|codex | off [--host …] | sync]`,
+        `       ${command("rules audit")} [on | off [--purge]] [--json]`,
       ].join("\n");
 
 /** "30m" | "1h" | "2d" → ms, or null. */
@@ -43,11 +49,11 @@ function parseArgs(argv) {
   const pos = [];
   for (let i = 0; i < argv.length; i++) {
     const a = String(argv[i]);
-    if (a === "--json" || a === "--all" || a === "--all-projects" || a === "--block" || a === "--until-resume") flags[a.slice(2)] = true;
-    else if (["--pattern", "--for", "--minutes", "--pick"].includes(a)) {
+    if (a === "--json" || a === "--all" || a === "--all-projects" || a === "--block" || a === "--until-resume" || a === "--purge") flags[a.slice(2)] = true;
+    else if (["--pattern", "--for", "--minutes", "--pick", "--host"].includes(a)) {
       if (i + 1 >= argv.length) return { error: `${a} needs a value` };
       flags[a.slice(2)] = String(argv[++i]);
-    } else if (/^--(pattern|for|minutes|pick)=/.test(a)) {
+    } else if (/^--(pattern|for|minutes|pick|host)=/.test(a)) {
       const [k, ...v] = a.slice(2).split("=");
       flags[k] = v.join("=");
     } else if (a.startsWith("--")) return { error: `unknown option ${a}` };
@@ -84,13 +90,20 @@ export async function rulesMain(argv = [], o = {}) {
     return 0;
   }
   const parsed = parseArgs(argv.slice(1));
-  if (!["list", ...WRITES].includes(sub) || parsed.error) {
+  if (!["list", "mirror", "audit", ...WRITES].includes(sub) || parsed.error) {
     if (parsed.error) out(`${name}: ${parsed.error}`);
     out(rulesUsage({ fromAgent, command }));
     return 1;
   }
   const { flags, pos } = parsed;
-  if (WRITES.has(sub) && fromAgent) {
+  // G4.1c: `mirror` and `audit` read with no word (or `status`) and write with on/off/sync.
+  const switchSub = sub === "mirror" || sub === "audit";
+  if (switchSub && !(pos.length === 0 || (pos.length === 1 && (sub === "mirror" ? ["status", "on", "off", "sync"] : ["on", "off"]).includes(pos[0])))) {
+    out(rulesUsage({ fromAgent, command }));
+    return 1;
+  }
+  const writes = WRITES.has(sub) || (switchSub && pos.length === 1 && pos[0] !== "status");
+  if (writes && fromAgent) {
     // S4: no command here; the user decides in their own terminal.
     out(`${name}: rules are changed by the user, in their own terminal. Nothing changed.`);
     return 1;
@@ -108,6 +121,8 @@ export async function rulesMain(argv = [], o = {}) {
   const svc = await import("./rules-service.mjs");
   const props = await import("./rule-proposals.mjs");
   const projectId = o.projectId !== undefined ? o.projectId : (await import("./projects.mjs")).projectIdOf(cwd);
+
+  if (switchSub && !writes) return switchRead(sub, { root, out, env, json: flags.json, name, command, now });
 
   if (sub === "list") {
     const { readRuleEvents } = await import("../hooks/rule-events.mjs");
@@ -141,14 +156,62 @@ export async function rulesMain(argv = [], o = {}) {
       built = await rebuildGuards(handle, { root, token, now, cmd, ...extra, confirmed: true });
     }
     const { switchAfterRules } = await import("../memory-install/rule-switch.mjs");
-    return { ...built, switch: await switchAfterRules({ root, token, now: now.getTime() }) };
+    return { ...built, switch: await switchAfterRules({ root, token, now: now.getTime() }), mirrors: await resyncMirrors() };
+  };
+  // G4.1c: native mirrors follow the rules on every write (only for hosts the user turned them on for).
+  const mirrorsLib = () => import("../rules/native-mirrors.mjs");
+  const mirrorRules = () => ({ rules: svc.listRules(handle), pausedAll: ((p) => Boolean(p && (p.until === null || Date.parse(p.until) > now.getTime())))(svc.pausedState(handle).all) });
+  const resyncMirrors = async () => {
+    const nm = await mirrorsLib();
+    return nm.mirrorHosts(root).length ? nm.syncMirrors(root, { ...mirrorRules(), env, now }) : {};
+  };
+  const mirrorLines = (res) => {
+    for (const [h, r] of Object.entries(res ?? {})) {
+      if (r.error) out(`${name}: ${h} mirror: ${r.error}`);
+      else if (r.added?.length || r.removed?.length) out(`${name}: ${h} mirror: ${r.added.length} added, ${r.removed.length} removed (${r.file}).`);
+      for (const k of r.kept ?? []) out(`${name}: ${h} mirror kept \`${k.entry}\`: ${k.why}.`);
+    }
   };
   const done = (r) => {
+    mirrorLines(r?.mirrors);
     if (r?.switch?.why) out(r.switch.why);
     for (const l of r?.switch?.codex ?? []) out(l.trim()); // Codex on Windows: the entry's cost and the /hooks step
     return 0;
   };
   try {
+    if (sub === "audit") {
+      const { setAudit, RETENTION_DAYS } = await import("../rules/audit.mjs");
+      setAudit(root, pos[0] === "on", { purge: pos[0] === "off" && flags.purge === true });
+      out(pos[0] === "on" ? `${name}: the rule audit is on: each rule decision keeps its time, host, decision and rule ids (never the command), for ${RETENTION_DAYS} days.` : `${name}: the rule audit is off${flags.purge ? " and its log deleted" : `; what it kept ages out after ${RETENTION_DAYS} days (--purge deletes it now)`}.`);
+      return 0;
+    }
+    if (sub === "mirror") {
+      const nm = await mirrorsLib();
+      if (pos[0] === "on") {
+        if (!nm.MIRROR_HOSTS.includes(flags.host)) {
+          out(`${name}: name the host: --host ${nm.MIRROR_HOSTS.join(" or --host ")}.`);
+          return 1;
+        }
+        const r = await nm.mirrorOn(root, flags.host, { ...mirrorRules(), env, now });
+        mirrorLines({ [flags.host]: r });
+        out(`${name}: native mirrors are on for ${flags.host}: your all-projects rules are also written into ${r.file ?? nm.mirrorFile(flags.host, { env })}.${r.skipped?.length ? ` Not mirrored: ${r.skipped.map((x) => `rule ${x.id} (${x.why})`).join(", ")}; ad's hook still enforces them.` : ""} A mirrored rule can't be allowed once; \`${command("rules mirror off")}\` takes them out.`);
+        return r.error ? 1 : 0;
+      }
+      if (pos[0] === "off") {
+        if (flags.host !== undefined && !nm.MIRROR_HOSTS.includes(flags.host)) {
+          out(`${name}: --host is ${nm.MIRROR_HOSTS.join(" or ")}.`);
+          return 1;
+        }
+        const r = await nm.mirrorOff(root, flags.host ?? null, { env, now });
+        mirrorLines(r);
+        out(`${name}: native mirrors are off${flags.host ? ` for ${flags.host}` : ""}; ad's own entries were taken out, yours kept.`);
+        return Object.values(r).some((x) => x.error) ? 1 : 0;
+      }
+      const r = await resyncMirrors();
+      mirrorLines(r);
+      out(`${name}: ${Object.keys(r).length ? "native mirrors are in line with your rules" : "native mirrors are off"}.`);
+      return Object.values(r).some((x) => x.error) ? 1 : 0;
+    }
     if (sub === "add") {
       const id = Number(pos[0]);
       if (!Number.isInteger(id) || pos.length !== 1) {
@@ -253,6 +316,8 @@ export async function rulesMain(argv = [], o = {}) {
       return 1;
     }
     const tok = await svc.grantAllowOnce(handle, token, found.entry, { root, minutes, now: now.getTime() });
+    const nm = await mirrorsLib();
+    if (nm.mirrorHosts(root).length && svc.listRules(handle).some((r) => r.id === rule && r.scope === "all")) out(`${name}: rule ${rule} is also a native entry (${nm.mirrorHosts(root).join(", ")}): the host itself may still stop the call. \`${command("rules mirror off")}\` takes the native entries out.`);
     out(`${name}: the agent may run that call once in the next ${minutes} minute${minutes === 1 ? "" : "s"} (rule ${tok.rules.join(", rule ")}).`);
     return 0;
   } catch (e) {
@@ -330,3 +395,21 @@ async function askLine(q) {
 }
 
 export { LOWERING };
+
+/** `rules mirror` / `rules audit` with no word: what is on, read-only. */
+async function switchRead(sub, { root, out, env, json, name, command, now }) {
+  if (sub === "mirror") {
+    const st = (await import("../rules/native-mirrors.mjs")).mirrorStatus(root, { env });
+    if (json) out(JSON.stringify(st));
+    else for (const s of st) out(`${name}: ${s.host} native mirror ${s.on ? `on: ${s.entries} entr${s.entries === 1 ? "y" : "ies"} in ${s.file}` : "off"}.`);
+    return 0;
+  }
+  const a = await import("../rules/audit.mjs");
+  const lines = a.readAudit({ root, now: now.getTime() });
+  if (json) out(JSON.stringify({ on: a.auditOn(root), retentionDays: a.RETENTION_DAYS, entries: lines }));
+  else {
+    out(`${name}: the rule audit is ${a.auditOn(root) ? "on" : `off (\`${command("rules audit on")}\` turns it on)`}; ${lines.length} decision${lines.length === 1 ? "" : "s"} in the last ${a.RETENTION_DAYS} days.`);
+    for (const l of lines.slice(-20)) out(`  ${l.at} ${l.host} ${l.decision} ${l.rules.join(",") || "-"}`);
+  }
+  return 0;
+}

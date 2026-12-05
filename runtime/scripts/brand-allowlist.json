@@ -864,6 +864,11 @@
       "reason": "P5.7: tests that a skill reaches each host's own folder in a temp home"
     },
     {
+      "path": "runtime/test/g4-1c-mirrors.test.mjs",
+      "rules": ["A"],
+      "reason": "G4.1c: per-host fixtures and native mirrors name the other host by its id (--host codex), its rules file and its prefix_rule format, in temp roots"
+    },
+    {
       "path": "runtime/test/ledger2.test.mjs",
       "rules": ["A"],
       "match": "\"codex(:[a-z-]+)?\"|\\bcodex: \\{|hosts\\.codex\\b",

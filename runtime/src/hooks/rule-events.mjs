@@ -10,6 +10,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { adRoot } from "../ad-root.mjs";
+import { appendAudit } from "../rules/audit.mjs";
 
 export const RULE_EVENTS_FILE = "rule-events.jsonl";
 const CAP = 256 * 1024;
@@ -30,6 +31,8 @@ export function appendRuleEvent(entry, { root = adRoot(), now = Date.now() } = {
   } catch {
     // the log is best effort (L2's hook.log rule): the decision already stands
   }
+  // G4.1c: the opt-in audit (rule ids, host, decision, time; no command). Its own best effort.
+  appendAudit(entry, { root, now });
 }
 
 /** Read the events (the rotated file first), oldest first. Unreadable lines are skipped. */

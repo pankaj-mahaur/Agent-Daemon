@@ -710,7 +710,9 @@ async function uninstallLocked(ctx, opts) {
   const before = all.filter((i) => i.source === "v1");
   // Items setup wrote (hooks, the marker): removed per item, by content.
   const direct = all.filter((i) => !i.source && (i.kind === "hook" || i.kind === "env" || i.kind === "skill-dir") && (!wanted || wanted.includes(i.host)));
-  if (!ids.length && !direct.length && !opts.purgeData) {
+  // Native rule mirrors (G4.1c): ad's own entries in the hosts' permission lists.
+  const mirrors = all.filter((i) => !i.source && i.kind === "native-rule" && (!wanted || wanted.includes(i.host)));
+  if (!ids.length && !direct.length && !mirrors.length && !opts.purgeData) {
     out("Nothing to remove: ad's installer didn't set up any host here.");
     return 0;
   }
@@ -769,6 +771,7 @@ async function uninstallLocked(ctx, opts) {
   // Codex's command skills (L3, D20): folders, removed by ad's marker and their content.
   const skillDirs = direct.filter((i) => i.kind === "skill-dir");
   if (skillDirs.length) directResults.push(...(await import("./codex-skills.mjs")).removeCodexSkills(ctx, skillDirs));
+  if (mirrors.length) directResults.push(...(await (await import("../rules/native-mirrors.mjs")).uninstallMirrors(ctx.root, { hosts: wanted, env: { ...ctx.env, HOME: ctx.home } })));
   for (const r of directResults) outcome.set(r.item.id, { action: r.action, why: r.why, how: r.how });
   const held = directResults.filter((r) => r.held);
   // The file was the problem (unreadable, busy, not written): those items stay ad's, to try again.

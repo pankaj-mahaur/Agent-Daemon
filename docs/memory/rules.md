@@ -62,6 +62,10 @@ Run them as `npx agent-daemon-memory rules …` or `ad rules …`.
 | `rules pause [--all] [--for 30m\|1h\|2d \| --until-resume]` | Pauses this project's rules, or every rule with `--all`. One hour by default, up to 30 days | your own terminal, with a typed code |
 | `rules resume [--all]` | Ends a pause | your own terminal |
 | `rules allow-once <rule> [<call-id>] [--pick N] [--minutes N]` | Lets one stopped call through, once | your own terminal, with a typed code |
+| `rules mirror [status]` | Which hosts have native mirrors, and how many entries ad wrote (Phase D) | anywhere |
+| `rules mirror on --host claude-code\|codex`, `off [--host …]`, `sync` | Turns native mirrors on or off, or brings them in line with your rules (Phase D) | your own terminal |
+| `rules audit [--json]` | The rule audit: on or off, and the last decisions (Phase D) | anywhere |
+| `rules audit on`, `off [--purge]` | Turns the rule audit on or off; `--purge` deletes what it kept (Phase D) | your own terminal |
 
 From the agent's shell, only `rules list` runs; the others change nothing and say
 that you decide in your own terminal.
@@ -78,9 +82,52 @@ code the rule stays, and `rules list` and `doctor` mark its learning as gone.
 | Claude Code | asks you | stops the call |
 | Claude Code in bypass (`bypassPermissions`) or don't-ask (`dontAsk`) mode | stops the call | stops the call |
 | Codex | stops the call, with the reason | stops the call, with the reason |
+| Cursor, GitHub Copilot, Gemini CLI, Devin Local (Phase D, beta, untested) | stops the call, with the reason | stops the call, with the reason |
 
 Codex can't ask, so both kinds stop there. A stopped call tells the agent why, and
-shows you the line to allow it once.
+shows you the line to allow it once. The same holds for the Phase D hook hosts: none
+of them shows a hook's ask, so ad sends each host's own deny (Cursor
+`permission: deny`, Copilot `permissionDecision: deny`, Gemini CLI `decision: deny`,
+Devin Local `decision: block`). They go through the same dispatcher and the same
+check; only the answer's shape differs ([hook hosts spike](hook-hosts-spike.md)).
+OpenCode has no command hooks, so rules aren't enforced there.
+
+## The rule audit (Phase D)
+
+Off by default. `rules audit on`, in your own terminal, keeps one line per rule
+decision: the time, the host, the decision (asked, stopped, passed once, or a
+self-protection stop) and the rule ids. Never the command, its hash, the file or
+the project. Lines are kept 180 days: reads skip older ones, and a month's file
+is deleted once its last day is more than 180 days old. `rules audit` shows the
+last ones; `rules audit off` stops it, and `--purge` deletes what it kept. It lives
+in the ad folder under `hooks/rule-audit/`.
+
+## Native mirrors (Phase D)
+
+Off by default. `rules mirror on --host claude-code` (or `--host codex`), in your
+own terminal with the review step, also writes your **all-projects** rules into
+the host's own permission list, so the host stops the call even where ad's hook
+doesn't run. ad's hook stays the check; a mirror is a second lock.
+
+| Host | Where | A stop rule | An ask rule |
+|---|---|---|---|
+| Claude Code | `~/.claude/settings.json` (or `CLAUDE_CONFIG_DIR`) | `permissions.deny`: `Bash(git push:*)`, `Edit(migrations/**)` | `permissions.ask` |
+| Codex | `~/.codex/rules/agent-daemon.rules` (or `CODEX_HOME`), a file ad owns | `prefix_rule(pattern = ["git", "push"], decision = "forbidden", …)` | `decision = "prompt"` |
+
+Each entry is one item in the install ledger (v2), so `rules mirror off` and
+`uninstall` take out exactly what ad wrote: an entry you had before stays, an
+entry you added after stays, and a file or list ad created goes once it is empty.
+Every rules change (`add`, `rm`, `pause --all`, `resume`) brings the mirrors in
+line.
+
+Not mirrored (ad's hook still enforces them): rules for one project, rules that
+depend on the branch, rules with flags, write rules on Codex (it has no file
+rules), and words a native entry can't spell. A native entry has no allow-once and
+no per-project pause: `rules allow-once` says so for a mirrored rule, `rules pause
+--all` lifts every mirror, and a pause in one project doesn't (turn the mirrors
+off for that). After a timed `pause --all` ends, the mirrors come back with the
+next rules change or `rules mirror sync`. Codex reading `~/.codex/rules/*.rules` is
+from its documentation, not yet seen on a real binary.
 
 ## Allow once
 
