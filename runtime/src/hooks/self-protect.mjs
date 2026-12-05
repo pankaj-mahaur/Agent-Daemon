@@ -598,6 +598,8 @@ export function verbClass(kind, args, { ps = false } = {}) {
     case "review":
       return { cls: only("--list") || only("--help") || only("-h") ? "read" : "token", verb: v };
     case "rules":
+      // The project policy (G4.1b): show, check and conflicts are reads; accept and drop are the token's.
+      if (only("policy") || only("policy", "show") || only("policy", "check") || only("policy", "conflicts") || only("policy", "conflicts", "--json")) return { cls: "read", verb: v };
       return { cls: only("list") || only("list", "--json") || only("--help") || only("-h") ? "read" : "token", verb: v };
     case "learning":
     case "learnings":

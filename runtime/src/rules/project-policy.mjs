@@ -3,23 +3,12 @@
 // reviewed and accepted it (`ad rules policy accept`, never a silent write), the
 // PreToolUse hook judges every call against the accepted copy alongside the rules check.
 //
-//   version: 1
-//   protected_paths:            # Write/Edit/apply_patch targets, and shell writers' paths
-//     - "infra/prod/**"         # shorthand: ask
-//     - path: "secrets/**"      # or paths: [...]
-//       decision: deny          # ask (default) | deny
-//       except: ["secrets/README.md"]
-//       reason: "keys live here"
-//   production_targets:         # a deploy tool naming a production target
-//     - name: prod cluster
-//       values: [prod-eu, production]
-//       programs: [kubectl, helm] # default: the deploy tools below
-//       decision: ask
-//   commands:                   # the rules schema: program, subcommands, flags
-//     - { program: terraform, subcommands: [destroy], decision: deny }
-//   allow:                      # carve-outs from this policy (never from your rules)
-//     - { program: terraform, subcommands: [plan] }
-//     - { path: "infra/prod/README.md" }
+// The format (docs/memory/policy.md has the full reference): `version: 1`, then any of
+// protected_paths (globs, or {path|paths, decision, except, reason}), production_targets
+// ({name, values, programs, decision}), commands (the rules schema: program, subcommands,
+// flags, decision) and allow (carve-outs from this policy, never from your rules).
+// Glob examples are kept out of this comment on purpose: a glob's slash-star-star would
+// read as a block comment to the package builder's import scanner.
 //
 // Pure: no fs, no spawn. A gate against accidents, not a sandbox: a shell redirect, an
 // editor run by the shell, or a target held in a variable is a stated limit.
