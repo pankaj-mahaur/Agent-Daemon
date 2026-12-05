@@ -80,7 +80,7 @@ export function entriesFor(rule, host) {
   const prefixes = p.subcommands?.length ? p.subcommands.map((s) => [p.program, s]) : [[p.program]];
   if (host === "claude-code") return { list, entries: prefixes.map((w) => `Bash(${w.join(" ")}:*)`) };
   const decision = list === "deny" ? "forbidden" : "prompt";
-  return { list, entries: prefixes.map((w) => `prefix_rule(pattern = ${JSON.stringify(w).replace(/,/g, ", ")}, decision = "${decision}", justification = "agent-daemon rule ${Number(rule.id) || 0}")`) };
+  return { list, entries: prefixes.map((w) => `prefix_rule(pattern = [${w.map((x) => JSON.stringify(x)).join(", ")}], decision = "${decision}", justification = "agent-daemon rule ${Number(rule.id) || 0}")`) };
 }
 
 /** What `rules` would mirror to `host`: [{list, entry}] (deduped; a deny wins over an ask) and what it skips. */
@@ -141,12 +141,19 @@ export async function syncHost(root, host, entries, { env = process.env, now = n
   const opened = openLedger2ForWrite(root, { now });
   if (opened.refuse) throw new Error(opened.refuse);
   const ledger = opened.ledger;
-  const file = mirrorFile(host, { env });
   const mine = ledger.items.filter((i) => i.kind === KIND && i.host === host && !i.source);
+  // Where ad wrote before (whatever the environment says now), else where the host reads.
+  const file = mine.find((i) => i.file)?.file ?? mirrorFile(host, { env });
+  const origPath = path.join(root, "rule-mirrors-orig", `${host}.json`);
   const wantKey = new Set(entries.map((e) => `${e.list}\n${e.entry}`));
   const res = { added: [], removed: [], kept: [], file };
   if (host === "claude-code") {
     const { root: doc, text } = readJson(file);
+    // The file's bytes before ad's first entry: put back when ad's entries are all gone and nothing else changed.
+    if (!mine.length && text !== null && entries.length) {
+      fs.mkdirSync(path.dirname(origPath), { recursive: true });
+      fs.writeFileSync(origPath, JSON.stringify({ text }));
+    }
     // What ad created, over all its entries here (any of them may be the last to go).
     const created = new Set(mine.flatMap((i) => i.created ?? []));
     let fileCreated = text === null || mine.some((i) => i.fileCreated);
@@ -156,7 +163,10 @@ export async function syncHost(root, host, entries, { env = process.env, now = n
       dropItem(ledger, item.id);
     }
     for (const { list, entry } of entries) {
-      if (ledger.items.some((i) => i.kind === KIND && i.host === host && i.locator?.list === list && i.value === entry)) continue;
+      const prev = ledger.items.find((i) => i.kind === KIND && i.host === host && i.locator?.list === list && i.value === entry);
+      // Recorded and still there: nothing to do. Recorded but gone (removed by hand): written again, as ad's.
+      if (prev && Array.isArray(doc.permissions?.[list]) && doc.permissions[list].includes(entry)) continue;
+      if (prev) prev.preExisted = false;
       if (doc.permissions === undefined) {
         doc.permissions = {};
         created.add("permissions");
@@ -170,14 +180,24 @@ export async function syncHost(root, host, entries, { env = process.env, now = n
         doc.permissions[list].push(entry);
         res.added.push(entry);
       }
-      upsertItem(ledger, { host, kind: KIND, file, locator: { list, entry }, value: entry, preExisted: had, now });
+      if (!prev) upsertItem(ledger, { host, kind: KIND, file, locator: { list, entry }, value: entry, preExisted: had, now });
     }
-    dropEmpty(doc, ["permissions.deny", "permissions.ask", "permissions"], [...created]);
+    for (const c of dropEmpty(doc, ["permissions.deny", "permissions.ask", "permissions"], [...created])) created.delete(c);
     for (const i of ledger.items.filter((x) => x.kind === KIND && x.host === host && !x.source)) {
       if (created.size) i.created = [...created];
       if (fileCreated) i.fileCreated = true;
     }
-    const out = showJson(doc, text);
+    let out = showJson(doc, text);
+    const left = ledger.items.some((x) => x.kind === KIND && x.host === host && !x.source);
+    if (!left) {
+      try {
+        const orig = JSON.parse(fs.readFileSync(origPath, "utf8")).text;
+        if (JSON.stringify(JSON.parse(orig.replace(/^\uFEFF/, ""))) === JSON.stringify(doc)) out = orig;
+      } catch {
+        // no saved bytes: the file keeps its indent and line ends
+      }
+      fs.rmSync(origPath, { force: true });
+    }
     if (res.added.length || res.removed.length) {
       if (fileCreated && !Object.keys(doc).length) fs.rmSync(file, { force: true });
       else {
@@ -204,7 +224,7 @@ export async function syncHost(root, host, entries, { env = process.env, now = n
       dropItem(ledger, item.id);
     }
     for (const { list, entry } of entries) {
-      if (ledger.items.some((i) => i.kind === KIND && i.host === host && i.value === entry)) continue;
+      if (ledger.items.some((i) => i.kind === KIND && i.host === host && i.value === entry) && lines.includes(entry)) continue;
       if (!lines.includes(entry)) {
         lines.push(entry);
         res.added.push(entry);
@@ -236,17 +256,25 @@ function takeOutJson(doc, item, res) {
   dropEmpty(doc, ["permissions.deny", "permissions.ask", "permissions"], item.created ?? []);
 }
 
-// Remove a container ad created, once empty (innermost first).
+// Remove a container ad created, once empty (innermost first). → the names dropped
 function dropEmpty(doc, order, created) {
+  const dropped = [];
   for (const c of order) {
     if (!created.includes(c)) continue;
     if (c === "permissions") {
-      if (doc.permissions && typeof doc.permissions === "object" && !Object.keys(doc.permissions).length) delete doc.permissions;
+      if (doc.permissions && typeof doc.permissions === "object" && !Array.isArray(doc.permissions) && !Object.keys(doc.permissions).length) {
+        delete doc.permissions;
+        dropped.push(c);
+      }
     } else {
       const k = c.split(".")[1];
-      if (Array.isArray(doc.permissions?.[k]) && !doc.permissions[k].length) delete doc.permissions[k];
+      if (Array.isArray(doc.permissions?.[k]) && !doc.permissions[k].length) {
+        delete doc.permissions[k];
+        dropped.push(c);
+      }
     }
   }
+  return dropped;
 }
 
 function rmEmptyDir(dir) {
@@ -295,7 +323,8 @@ export async function mirrorOff(root, host = null, o = {}) {
       }
     }
   }
-  await setMirrorHosts(root, mirrorHosts(root).filter((h) => !hosts.includes(h)));
+  // A host whose entries couldn't be taken out stays on, so a later run tries again.
+  await setMirrorHosts(root, mirrorHosts(root).filter((h) => !hosts.includes(h) || res[h]?.error));
   return res;
 }
 

@@ -160,7 +160,7 @@ export async function rulesMain(argv = [], o = {}) {
   };
   // G4.1c: native mirrors follow the rules on every write (only for hosts the user turned them on for).
   const mirrorsLib = () => import("../rules/native-mirrors.mjs");
-  const mirrorRules = () => ({ rules: svc.listRules(handle), pausedAll: ((p) => Boolean(p && (p.until === null || Date.parse(p.until) > now.getTime())))(svc.pausedState(handle).all) });
+  const mirrorRules = () => ({ rules: svc.listRules(handle), pausedAll: svc.pausedState(handle).all?.until === null });
   const resyncMirrors = async () => {
     const nm = await mirrorsLib();
     return nm.mirrorHosts(root).length ? nm.syncMirrors(root, { ...mirrorRules(), env, now }) : {};

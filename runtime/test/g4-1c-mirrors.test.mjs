@@ -209,6 +209,31 @@ test("rules pause --all lifts the mirrors; resume puts them back", async () => {
   assert.deepEqual(JSON.parse(fs.readFileSync(claudeFile(s), "utf8")).permissions.deny, ["Bash(yarn add:*)"]);
 });
 
+test("review fixes: a compact file comes back byte-identical; an entry removed by hand is written again on sync; a timed pause keeps the mirrors", async () => {
+  const s = await store();
+  const before = '{"model":"x","permissions":{"allow":["A"]}}';
+  fs.mkdirSync(path.dirname(claudeFile(s)), { recursive: true });
+  fs.writeFileSync(claudeFile(s), before);
+  await cli(s, ["add", String(note(s.h, "never use yarn add")), "--block", "--all-projects"]);
+  await cli(s, ["mirror", "on", "--host", "claude-code"]);
+  const j = JSON.parse(fs.readFileSync(claudeFile(s), "utf8"));
+  j.permissions.deny = [];
+  fs.writeFileSync(claudeFile(s), JSON.stringify(j));
+  await cli(s, ["mirror", "sync"]);
+  assert.deepEqual(JSON.parse(fs.readFileSync(claudeFile(s), "utf8")).permissions.deny, ["Bash(yarn add:*)"]);
+  await cli(s, ["pause", "--all", "--for", "1h"]);
+  assert.deepEqual(JSON.parse(fs.readFileSync(claudeFile(s), "utf8")).permissions.deny, ["Bash(yarn add:*)"], "a timed pause doesn't lift them");
+  await cli(s, ["mirror", "off"]);
+  assert.deepEqual(JSON.parse(fs.readFileSync(claudeFile(s), "utf8")), { model: "x", permissions: { allow: ["A"] } }, "ad created the deny list: it goes once empty");
+  const s2 = await store();
+  fs.mkdirSync(path.dirname(claudeFile(s2)), { recursive: true });
+  fs.writeFileSync(claudeFile(s2), before);
+  await cli(s2, ["add", String(note(s2.h, "never use yarn add")), "--block", "--all-projects"]);
+  await cli(s2, ["mirror", "on", "--host", "claude-code"]);
+  await cli(s2, ["mirror", "off"]);
+  assert.equal(fs.readFileSync(claudeFile(s2), "utf8"), before, "compact bytes put back");
+});
+
 // ---- the audit ------------------------------------------------------------------------------
 
 test("audit: off by default; on keeps time, host, decision and rule ids, never the command; 180-day retention", async () => {

@@ -124,9 +124,8 @@ Not mirrored (ad's hook still enforces them): rules for one project, rules that
 depend on the branch, rules with flags, write rules on Codex (it has no file
 rules), and words a native entry can't spell. A native entry has no allow-once and
 no per-project pause: `rules allow-once` says so for a mirrored rule, `rules pause
---all` lifts every mirror, and a pause in one project doesn't (turn the mirrors
-off for that). After a timed `pause --all` ends, the mirrors come back with the
-next rules change or `rules mirror sync`. Codex reading `~/.codex/rules/*.rules` is
+--all --until-resume` lifts every mirror (until `rules resume --all`), and a timed
+pause or a pause in one project doesn't (turn the mirrors off for that). Codex reading `~/.codex/rules/*.rules` is
 from its documentation, not yet seen on a real binary.
 
 ## Allow once
