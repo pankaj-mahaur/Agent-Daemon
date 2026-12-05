@@ -93,6 +93,7 @@ Commands:
   remember <text>        Save a learning for this project (accepted at once only in your own terminal)
   forget <n> · restore <n>   Remove a learning (restore within 7 days); an accepted one asks you to type its number
   learnings list|show|edit|forget|export|import   Your learnings: see, change, forget, export for a private repo, import for review
+  memory sync init|push|pull|status   Sync accepted learnings with your other machines through a private git repo (pulls land in review)
   rules list [--json]    The rules that ask before or stop commands and file writes (changes: rules --help in your own terminal)
   config review [strict|auto]   Review-first for every learning, or let typed corrections apply at once where a host can prove them
   route stats            Route-advice effectiveness: advised / followed / diverged / ignored per skill
