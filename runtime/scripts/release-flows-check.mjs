@@ -40,6 +40,9 @@ const TEXT_RULES = [
   [/(?<![\w./-])flows-(?:apply|pointer-check|state)\b/, "a flows command"],
   [/(?<![\w-])refs\/flows\/|(?<![\w-])flows\/runs\b|\.flows-meta\b/, "a flows self-protection entry"],
   [/flows\.mjs["']?\s*,\s*["'](?:guard|post)["']|flows\.mjs"?\s+(?:guard|post)\b/, "the flows run guard hook"],
+  // F1e/F1j: the memory installer's shared files learn flows' skill marker and ledger kinds.
+  [/\.flows-skill\.json\b/, "the flows skill marker"],
+  [/["'`](?:agent-file|allow-rule)["'`]/, "a flows ledger kind"],
 ];
 
 /** → [{where, why}] for one artifact entry (its path, and its text when it has one). */
