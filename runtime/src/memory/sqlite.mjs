@@ -30,7 +30,7 @@ import { migrateProjectIds, syncProjectKeys } from "./project-db.mjs";
  * migrations insert (open() below). Bump it with every new versioned migration
  * (memory-store test: a fresh store is at exactly this version).
  */
-export const SCHEMA_VERSION = 5;
+export const SCHEMA_VERSION = 6;
 
 
 /**
@@ -449,6 +449,8 @@ export async function open(opts = {}) {
       migrateProjectIds(raw);
       syncProjectKeys(raw);
       migrateTrustCore(raw);
+      // F2: the flows run ledger (schema v6, additive).
+      migrateFlowRuns(raw);
       // L5: events and memory_settings, idempotent, no version bump (l5-tables.mjs).
       ensureL5Tables(raw);
       // L7: the rules table and its triggers, idempotent, no version bump (rules-tables.mjs).
@@ -896,4 +898,49 @@ export async function checkDriver() {
   } catch (err) {
     return { installed: false, error: err.message };
   }
+}
+
+/**
+ * Schema v6 (flows F2, D28): the flows run ledger, written only by memory/flow-runs.mjs.
+ *   flow_runs     one row per run: its preset, host, profile, the caps it started with,
+ *                 the counters the brakes read (rounds, spawns, parts, spawns this round),
+ *                 why it stopped, its report counters and a profile proposal (never applied
+ *                 here: the user sets a profile in their own terminal)
+ *   flow_lessons  the sha256 of every lesson a retro printed, so a pasted lesson is never
+ *                 taken as typed by the user (FD28)
+ * Additive only (new tables): an older ad ignores them. One IMMEDIATE transaction.
+ *
+ * @param {any} raw
+ */
+export function migrateFlowRuns(raw) {
+  const done = () => raw.prepare("SELECT 1 FROM schema_version WHERE version = 6").get();
+  if (done()) return;
+  raw.transaction(() => {
+    if (done()) return;
+    raw.exec(`
+      CREATE TABLE IF NOT EXISTS flow_runs (
+        run_id        TEXT PRIMARY KEY,
+        preset        TEXT NOT NULL,
+        host          TEXT NOT NULL,
+        profile       TEXT NOT NULL,
+        caps          TEXT NOT NULL,
+        rounds        INTEGER NOT NULL DEFAULT 0,
+        spawns        INTEGER NOT NULL DEFAULT 0,
+        round_spawns  INTEGER NOT NULL DEFAULT 0,
+        parts         INTEGER NOT NULL DEFAULT 0,
+        braked        TEXT,
+        outcome       TEXT,
+        lessons       INTEGER NOT NULL DEFAULT 0,
+        proposal      TEXT,
+        started_at    TEXT NOT NULL,
+        finished_at   TEXT
+      );
+      CREATE INDEX IF NOT EXISTS flow_runs_started ON flow_runs(started_at);
+      CREATE TABLE IF NOT EXISTS flow_lessons (
+        hash       TEXT PRIMARY KEY,
+        run_id     TEXT NOT NULL,
+        printed_at TEXT NOT NULL
+      );
+      INSERT OR IGNORE INTO schema_version (version) VALUES (6);`);
+  }).immediate();
 }

@@ -51,8 +51,9 @@ const toCodex = (s) =>
     .replace(new RegExp(`/${PREFIX}:([a-z][a-z0-9-]*)`, "g"), `$${PREFIX}-$1`)
     .replace(new RegExp(`\\b${PREFIX}:([a-z][a-z0-9-]*)`, "g"), `${PREFIX}-$1`);
 
-// Presets Codex doesn't get yet: `project` comes to Codex with F2 (05-PARTS §5, F1f row).
-export const CODEX_LATER = new Set(["project"]);
+// Presets Codex doesn't get yet. Empty since F2: the brakes are in code there too (`flows runs`),
+// so `project` runs on Codex. Kept so a later preset can wait for its host support.
+export const CODEX_LATER = new Set([]);
 
 const q = (s) => JSON.stringify(String(s));
 const tidy = (s) => s.replace(/\n{3,}/g, "\n\n").replace(/\s+$/, "") + "\n";
@@ -76,6 +77,7 @@ export function renderCodex(src, { profile = "default", server = SERVER_PLACEHOL
     "fallback-table-full": codexTierTable(table, "default"),
     "codex-tier-table": codexTierTable(table, profile),
     "inplace-command": `${server} inplace`,
+    "runs-command": `${server} runs`,
   };
   const out = {};
   // Which roles a rendered preset or block names (`role` in backticks, or its agent name `flow-role`): a role that only

@@ -70,7 +70,7 @@ Saved for review. Once you accept them (agent-daemon-memory review), they apply 
 
 ### Running the steps
 
-Codex has no workflow scripts: run the steps yourself, in order. Spawn each role as the agent `flow-<role>` with the round count, the run's root and the effort from the role table in the spawn text. Planning and review may run in parallel; **writes and tests run one part at a time**, never two writers at once. Count the rounds yourself against the caps; stop at the cap even if the bar isn't met, and say so. `/goal` may hold the exit check instead of your count.
+Codex has no workflow scripts: run the steps yourself, in order. Spawn each role as the agent `flow-<role>` with the round count, the run's root and the effort from the role table in the spawn text. Planning and review may run in parallel; **writes and tests run one part at a time**, never two writers at once. The brakes are in code: start the counters once with `<flows-cli> runs start <run-id> <preset>`, then run `<flows-cli> runs step <run-id> round` before each round, `<flows-cli> runs step <run-id> spawn <n>` before spawning `n` agents at once and `<flows-cli> runs step <run-id> part` before each part. On a `flow-step: stop …` line (exit 3) don't start it: stop at the cap even if the bar isn't met, and say which cap stopped the run. At the end run `<flows-cli> runs finish <run-id> done|stopped|dropped`, adding `--lesson "<lesson>"` (at most 3) for the retro's lessons: they are saved for the user's review, never applied. `/goal` may hold the exit check as well.
 
 ## Fallback table (only when the data block is missing)
 

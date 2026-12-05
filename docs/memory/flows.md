@@ -266,6 +266,16 @@ first.
 - No "done" without the checks' commands, exit codes and failing lines
   against the baseline.
 
+**Brakes in code, on every host (F2).** Claude Code's workflow scripts hold
+the caps as constants. Codex's presets call `flows runs` from the shell
+before each round, spawn wave and part: `flows runs step <run-id> round|spawn
+<n>|part` answers `flow-step: go …` or `flow-step: stop <cap> …` (exit 3), and
+the run stops there. A run past its rounds, agents or parts cap stays stopped;
+a wave bigger than the cap, or a round already full, only refuses that spawn.
+The caps are the preset's own, lowered by your saved wave; no argument raises
+them, and the profile a run records is your saved one. See
+[Runs that remember](#runs-that-remember-f2).
+
 For a long run overnight, `iterate` prints the `ad loop "<objective>"` bridge
 for you to run instead (it needs the full `ad` runtime); `parallel` can print
 `ad tc` / `ad sp` for background workers. flows never runs `ad` itself.
@@ -405,15 +415,16 @@ it and nothing else is in it. `flows uninstall --host codex` leaves these rules.
 `npx agent-daemon-memory flows setup --host codex`, in your own terminal, puts
 the presets into your Codex CLI: one skill folder per preset and block
 (`$CODEX_HOME/skills/flow-<name>/`, typed `$flow-build`, `$flow-iterate`,
-`$flow-critique`, `$flow-parallel`, `$flow-fix`; presets never start on their
-own; `project` comes to Codex with F2) and one
+`$flow-critique`, `$flow-parallel`, `$flow-fix`, `$flow-project`; presets
+never start on their own) and one
 agent file per role (`$CODEX_HOME/agents/flow-<role>.toml`, with no model or
 effort). Differences from Claude Code:
 
 - **No workflow scripts.** The preset runs its steps in the main thread:
   planning and review may run in parallel, writes and tests one part at a
-  time. It counts rounds against the caps itself, or `/goal` holds the exit
-  check.
+  time. The brakes are in code: the preset calls `flows runs step` before
+  each round, spawn wave and part, and stops on `flow-step: stop` (`/goal`
+  may hold the exit check as well).
 - **Every role runs on your session's model.** The spawn text carries the
   role's reasoning effort from your profile; after `flows profile set`, run
   `flows setup --host codex` again to re-render the skill folders.
@@ -494,6 +505,8 @@ npx agent-daemon-memory flows bind plan superpowers:writing-plans         # a sk
 npx agent-daemon-memory flows status --allow # the allow rules to paste (fewer prompts during a run)
 npx agent-daemon-memory flows helpers        # up to 3 tools that help the presets; installs nothing
 npx agent-daemon-memory flows context        # the facts block the presets read
+npx agent-daemon-memory flows enforce on     # preview, off by default: ask when a flows run differs from the saved profile and caps
+npx agent-daemon-memory flows runs list      # the newest runs, their counters, brakes, lessons and proposals
 ```
 
 These verbs exist only in the preview's package. `setup`, `uninstall` and
@@ -590,6 +603,40 @@ measured family (at most 16): context can't know the run's depth or session fami
 can, so it picks its row. No live row prints `cost-measured: not yet measured`. The README has the
 owner's commands, and says why the full gate set's estimate (about 13 M tokens) is above the 10 M
 cap: the cut order brings a live pass under it, and never cuts the leak gate.
+
+## Runs that remember (F2)
+
+Every run keeps a row in the memory store (`flow_runs`, schema v6): its
+preset, host, your saved profile, the caps it started with, its counters
+(rounds, agents, parts), the cap that stopped it, its outcome, how many
+lessons it printed and any profile it proposed. `flows runs list [<n>]` (and
+the `flow_runs` tool) prints them as fixed report lines: ids, tokens and
+numbers, never free text.
+
+- **The `flows` tool pack.** `flow_start`, `flow_step`, `flow_finish` and
+  `flow_runs`, served by the memory server only when it is started with
+  `--packs flows`; the default tools list is unchanged. The four tools fit a
+  budget of 3,200 characters of tools/list, checked by a test.
+- **Retro lessons are candidates.** `flow_finish` (or `flows runs finish
+  … --lesson "<text>"`, at most 3, 300 characters each) saves each lesson to
+  the pending journal as the agent's, never accepted: `npx
+  agent-daemon-memory review` is the only way one becomes a note.
+- **Printed lessons are hashed.** A lesson the retro printed and you paste
+  back as a remember is saved as the agent's draft, not as typed by you.
+- **Profile proposals are never applied.** A run may propose a profile; the
+  report line names the command to set it yourself (`flows profile set
+  <profile>`, in your own terminal).
+
+**Saved profile and caps, enforced (preview, off by default).** `flows
+enforce on`, in your own terminal, compiles your saved profile and wave cap
+into the rules snapshot (`guards.json`, written by the review service). Then,
+where the `tool.before` hook matches `Workflow` and `Agent` calls, a flows
+workflow that asks for another profile or a bigger wave, or a flows agent on
+a model your profile doesn't give its role, asks first. A profile or caps
+change while it is on recompiles it; `flows enforce off` takes it out. The
+check reads only the snapshot (no store), within a 150 ms budget. This
+changes the launch matchers, so it stays off until the owner signs it off;
+installs don't add the `Workflow` and `Agent` matchers yet.
 
 ## Known limits
 

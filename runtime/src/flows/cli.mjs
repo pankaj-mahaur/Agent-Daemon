@@ -31,6 +31,7 @@ import { HOSTS } from "./codex-host.mjs";
 export const PROFILES = Object.freeze(["default", "quality", "budget", "inherit"]);
 const WAVES = [1, 2, 3];
 export const PROVE = Object.freeze(["typed", "auto"]);
+export const ENFORCE = Object.freeze(["on", "off"]);
 const DAY = 86400e3;
 // After a successful Apply, refs other than pre-apply-* and applied-* may go after 14 days (03 §2.1).
 const KEEP_DAYS = 14;
@@ -40,6 +41,7 @@ const USAGE = (name) => `${name} flows: the flows preview's settings (presets ru
   flows profile [set <${PROFILES.join("|")}>]
   flows caps [set wave <1-3>]
   flows prove [auto|typed]          may /flow:prove start on its own (typed: only when you type it)
+  flows enforce [on|off]            preview, off by default: ask when a flows run differs from the saved profile and caps
   flows checks [set "<cmd>" …]      the exit checks you saved (set with none clears them)
   flows bind [<slot> <skill>|<slot> --clear]   a skill you pick for a slot, by name
   flows status --allow [--mode acceptEdits]   the allow rules to paste (fewer prompts in a run)
@@ -47,6 +49,7 @@ const USAGE = (name) => `${name} flows: the flows preview's settings (presets ru
   flows context [--project <dir>]   the block the presets read
   flows setup|uninstall|allow       the second host's presets and the allow rules (run one alone for its usage)
   flows inplace begin|end|undo      in-place runs: undo restores only the files the plan owned
+  flows runs start|step|finish|list the run counters and brakes (the presets call these)
 Changes (set) are yours, made in your own terminal.`;
 
 export const configPath = (root) => path.join(root, "flows", "config.json");
@@ -120,13 +123,20 @@ export async function flowsMain(argv = [], o = {}) {
   // F1e/F1j: host setup, uninstall and allow --write (./codex-host.mjs), in-place undo (inplace.mjs).
   if (verb === "setup" || verb === "uninstall" || verb === "allow") return (await import("./codex-host.mjs")).hostVerbs(verb, rest, { ...o, out, env, isTTY, home, root, cwd, now });
   if (verb === "inplace") return (await import("./inplace.mjs")).inplaceMain(rest, { out, root, now });
-  if (verb !== "profile" && verb !== "caps" && verb !== "prove") {
+  // F2: the run ledger and brakes from a shell (the second host's presets), runs-cli.mjs.
+  if (verb === "runs") return (await import("./runs-cli.mjs")).runsMain(rest, { out, root, cwd, now });
+  if (verb !== "profile" && verb !== "caps" && verb !== "prove" && verb !== "enforce") {
     out(USAGE(name));
     return 1;
   }
 
   const cfg = readConfig(root);
   const c = cfg.state === "ok" ? cfg.value : {};
+  if (verb === "enforce" && rest.length === 0) {
+    out(`enforce: ${c.enforce?.value === "on" ? "on" : "off"} (${savedText(c.enforce?.saved, c.enforce !== undefined)})`);
+    if (cfg.state === "unreadable") out(`(the flows config can't be read: ${configPath(root)})`);
+    return 0;
+  }
   if (verb === "prove" && rest.length === 0) {
     out(`prove: ${c.prove?.value === "auto" ? "auto" : "typed"} (${savedText(c.prove?.saved, c.prove !== undefined)})`);
     if (cfg.state === "unreadable") out(`(the flows config can't be read: ${configPath(root)})`);
@@ -138,11 +148,20 @@ export async function flowsMain(argv = [], o = {}) {
     if (cfg.state === "unreadable") out(`(the flows config can't be read: ${configPath(root)})`);
     return 0;
   }
-  if (verb !== "prove" && rest[0] !== "set") {
+  if (verb !== "prove" && verb !== "enforce" && rest[0] !== "set") {
     out(USAGE(name));
     return 1;
   }
-  const want = verb === "prove" ? (rest.length === 1 && PROVE.includes(rest[0]) ? { prove: rest[0] } : { error: "flows prove takes auto or typed" }) : parseSet(rest, verb);
+  const want =
+    verb === "prove"
+      ? rest.length === 1 && PROVE.includes(rest[0])
+        ? { prove: rest[0] }
+        : { error: "flows prove takes auto or typed" }
+      : verb === "enforce"
+        ? rest.length === 1 && ENFORCE.includes(rest[0])
+          ? { enforce: rest[0] }
+          : { error: "flows enforce takes on or off" }
+        : parseSet(rest, verb);
   if (want.error) {
     out(want.error);
     return 1;
@@ -170,10 +189,39 @@ export async function flowsMain(argv = [], o = {}) {
     return 1;
   }
   const saved = now.toISOString();
-  const next = { ...c, ...(verb === "profile" ? { profile: { value: want.value, saved } } : verb === "prove" ? { prove: { value: want.prove, saved } } : { caps: { wave: want.wave, saved } }) };
+  const next = {
+    ...c,
+    ...(verb === "profile" ? { profile: { value: want.value, saved } } : verb === "prove" ? { prove: { value: want.prove, saved } } : verb === "enforce" ? { enforce: { value: want.enforce, saved } } : { caps: { wave: want.wave, saved } }),
+  };
+  // FD33: while enforcement is on, the compiled entry follows every profile and caps change.
+  if (next.enforce?.value === "on") next.enforce = { ...next.enforce, compiled: (await import("./enforce.mjs")).compileFlows(next) };
+  else if (next.enforce) next.enforce = { value: next.enforce.value, saved: next.enforce.saved };
   writeConfig(root, next);
-  out(verb === "profile" ? `profile: ${want.value} (saved ${saved.slice(0, 10)})` : verb === "prove" ? `prove: ${want.prove} (saved ${saved.slice(0, 10)})` : `caps: wave=${want.wave} (saved ${saved.slice(0, 10)})`);
+  out(verb === "profile" ? `profile: ${want.value} (saved ${saved.slice(0, 10)})` : verb === "prove" ? `prove: ${want.prove} (saved ${saved.slice(0, 10)})` : verb === "enforce" ? `enforce: ${want.enforce} (saved ${saved.slice(0, 10)})` : `caps: wave=${want.wave} (saved ${saved.slice(0, 10)})`);
+  // FD33 (F2, off by default): with enforcement on (or just turned off), the review service
+  // compiles the saved profile and caps into guards.json now, with the same token.
+  if (verb !== "prove" && (next.enforce?.value === "on" || verb === "enforce")) {
+    try {
+      await (o.recompile ?? recompileGuards)({ root, token: t.token });
+      out("guards: the saved profile and caps are compiled into your rules snapshot");
+    } catch {
+      out(`guards: not compiled yet; run \`${name} review\` in your own terminal to compile them`);
+    }
+  }
   return 0;
+}
+
+/** Rebuild guards.json with the review token (FD33's compile step). */
+async function recompileGuards({ root, token }) {
+  const { open } = await import("../memory/sqlite.mjs");
+  const h = await open();
+  if (!h) throw new Error("no store");
+  try {
+    const { rebuildGuards } = await import("../memory/guards-build.mjs");
+    await rebuildGuards(h, { root, token });
+  } finally {
+    h.close();
+  }
 }
 
 const vparts = (s) => String(s).split(/[.-]/).slice(0, 3).map(Number);

@@ -28,11 +28,23 @@ test("every preset and block is a skill folder, every role an agent file", () =>
   for (const r of SRC.roles.filter((r) => r.name !== "researcher")) assert.match(TREE[`agents/flow-${r.name}.toml`], new RegExp(`^name = "flow-${r.name}"`));
 });
 
-test("a role only the held-back presets spawn gets no agent file, and the held-back presets still render", () => {
-  assert.ok(!("agents/flow-researcher.toml" in TREE), "researcher is spawned only by project");
-  assert.equal(Object.keys(TREE).filter((p) => p.startsWith("agents/")).length, SRC.roles.length - 1);
-  // Enabling project at F2 must not throw on a missing part or variable: rendering it is part of every render.
-  assert.doesNotThrow(() => renderCodex({ ...SRC, presets: SRC.presets.filter((s) => s.name === "project") }));
+test("F2: nothing is held back on Codex any more; project renders and the researcher it spawns gets its agent file", () => {
+  assert.equal(CODEX_LATER.size, 0);
+  assert.ok(TREE["skills/flow-project/SKILL.md"], "project renders on Codex");
+  assert.match(TREE["agents/flow-researcher.toml"], /^name = "flow-researcher"/);
+  assert.equal(Object.keys(TREE).filter((p) => p.startsWith("agents/")).length, SRC.roles.length);
+});
+
+test("F2 brake fixtures on Codex: every preset carries the brakes in code (`flows runs`), never a count kept by the model", () => {
+  for (const s of CODEX_PRESETS) {
+    const t = TREE[`skills/flow-${s.name}/SKILL.md`];
+    assert.ok(t.includes(`${SERVER_PLACEHOLDER} runs start <run-id> <preset>`), s.name);
+    assert.ok(t.includes(`${SERVER_PLACEHOLDER} runs step <run-id> round`), s.name);
+    assert.ok(t.includes(`${SERVER_PLACEHOLDER} runs step <run-id> spawn <n>`), s.name);
+    assert.ok(t.includes(`${SERVER_PLACEHOLDER} runs finish <run-id>`), s.name);
+    assert.match(t, /flow-step: stop/, s.name);
+    assert.doesNotMatch(t, /Count the rounds yourself/, s.name);
+  }
 });
 
 test("fix carries no workflow-script text on Codex (args, relaunch, result state)", () => {
@@ -64,7 +76,8 @@ test("Codex text: no Claude Code spellings, no model, no workflow tool, labelled
     const t = TREE[`skills/flow-${s.name}/SKILL.md`];
     assert.match(t, /no workflow scripts/, s.name);
     assert.match(t, /writes and tests run one part at a time/, s.name);
-    if (s.name !== "critique") assert.match(t, /unguarded/, s.name);
+    // project runs each part as its own iterate run (that run says "unguarded"); critique writes nothing.
+    if (s.name !== "critique" && s.name !== "project") assert.match(t, /unguarded/, s.name);
     assert.ok(t.includes(`${SERVER_PLACEHOLDER} context --host codex`), s.name);
   }
 });

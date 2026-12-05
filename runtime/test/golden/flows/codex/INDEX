@@ -3,6 +3,7 @@ agents/flow-implementer-skills.toml
 agents/flow-implementer.toml
 agents/flow-integrator.toml
 agents/flow-planner.toml
+agents/flow-researcher.toml
 agents/flow-reviewer.toml
 agents/flow-scout.toml
 agents/flow-tester.toml
@@ -23,6 +24,8 @@ skills/flow-parallel/SKILL.md
 skills/flow-parallel/agents/openai.yaml
 skills/flow-plan/SKILL.md
 skills/flow-plan/agents/openai.yaml
+skills/flow-project/SKILL.md
+skills/flow-project/agents/openai.yaml
 skills/flow-prove/SKILL.md
 skills/flow-prove/agents/openai.yaml
 skills/flow-retro/SKILL.md
