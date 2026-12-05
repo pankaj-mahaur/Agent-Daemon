@@ -22,7 +22,7 @@ import { fileURLToPath } from "node:url";
 export const HOOK_PATH = fileURLToPath(new URL("../../bin/hook.mjs", import.meta.url));
 
 /** The dispatcher's events (runtime/bin/hook.mjs). `stop` has no route: there is no Stop work yet. */
-export const EVENTS = Object.freeze(["tool.before", "tool.after", "prompt.submit", "session.start", "session.end", "stop", "subagent.stop", "skill.use", "bash.guard", "mcp.audit"]);
+export const EVENTS = Object.freeze(["tool.before", "tool.after", "prompt.submit", "session.start", "session.end", "stop", "subagent.stop", "skill.use", "bash.guard", "mcp.audit", "compact.before"]);
 
 /**
  * The route table, one row per host event and dispatcher event.
@@ -34,6 +34,7 @@ export const EVENTS = Object.freeze(["tool.before", "tool.after", "prompt.submit
 export const ROUTES = Object.freeze([
   { event: "session.start", hostEvent: "SessionStart", steps: ["session-start"], timeout: 10 },
   { event: "session.end", hostEvent: "SessionEnd", steps: ["session-end"], timeout: 10 },
+  { event: "compact.before", hostEvent: "PreCompact", steps: ["handoff-precompact"], timeout: 5 },
   { event: "prompt.submit", hostEvent: "UserPromptSubmit", steps: ["user-prompt-extract", "capability-route-advice", "query-retrieve"], timeout: 10 },
   { event: "tool.before", hostEvent: "PreToolUse", matcher: ["Bash", "PowerShell", "Write", "Edit"], steps: ["rules-check"], timeout: 5 },
   { event: "bash.guard", hostEvent: "PreToolUse", matcher: ["Bash"], steps: ["bash-pre-guard"], timeout: 5 },

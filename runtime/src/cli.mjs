@@ -97,6 +97,9 @@ async function launch() {
   }
   // L7: rules (memory/rules-cli.mjs), before the full command module (its own flags).
   if (command === "rules") return (await import("./memory/rules-cli.mjs")).rulesMain(rest, { command: (v) => `ad ${v}`, cmdName: "ad" });
+  // G3.1: handoff.v1 packets (handoff/cli.mjs); `ad resume-from` is `ad handoff resume-from`.
+  if (command === "handoff") return (await import("./handoff/cli.mjs")).handoffMain(rest);
+  if (command === "resume-from") return (await import("./handoff/cli.mjs")).handoffMain(["resume-from", ...rest]);
   // L8: your learnings (memory/learnings-cli.mjs), before the full command module.
   if (command === "learnings") {
     const { learningsMain } = await import("./memory/learnings-cli.mjs");
