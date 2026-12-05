@@ -92,6 +92,8 @@ async function launch() {
   if (command === "memory" && rest[0] === "view") return (await import("./memory/viewer-cli.mjs")).viewMain(rest.slice(1), { command: (v) => `ad memory ${v}` });
   // G3.3: personal sync through a private git repo (memory/sync-cli.mjs).
   if (command === "memory" && rest[0] === "sync") return (await import("./memory/sync-cli.mjs")).syncMain(rest.slice(1));
+  // G2.1: the repeat-mistake rate and its checks (memory/regress.mjs).
+  if (command === "memory" && rest[0] === "regress") return (await import("./memory/regress.mjs")).regressMain(rest.slice(1));
   if (command === "memory" && rest[0] === "report") {
     if (rest.includes("--purge")) return (await import("./memory/report-purge.mjs")).reportPurgeMain(rest.slice(1));
     const { reportMain } = await import("./memory/report.mjs");
