@@ -9,7 +9,7 @@ import { totalUsage } from "./trace.mjs";
 
 const key = (m) => [m.preset, m.depth, m.profile, m.family].join("/");
 
-/** Agents spawned by a run: every `spawn` event after the approval (the planner counts). */
+/** Agents spawned by a run: every `spawn` event (the planner counts). */
 const agentCount = (t) => t.of("spawn").length;
 
 /** → a measured document from traces that carry meta { preset, depth, profile, family }. */
@@ -18,7 +18,7 @@ export function aggregateMeasured(traces, { source = "mock", host = "unknown", b
   for (const t of traces) {
     const m = t.meta;
     if (!m.preset || !m.depth || !m.profile || !m.family) continue;
-    if (!t.of("usage").length) continue;
+    if (!t.of("usage").length || t.artifacts.error) continue; // a failed or usage-less run is not a measurement
     const g = groups.get(key(m)) ?? { m, tokens: [], ms: [], agents: [], withAllow: [], withoutAllow: [] };
     g.tokens.push(totalUsage(t).weighted);
     g.ms.push(t.wallMs);
@@ -32,7 +32,6 @@ export function aggregateMeasured(traces, { source = "mock", host = "unknown", b
   }
   const doc = emptyMeasured({ source, host, build, now });
   for (const g of [...groups.values()].sort((a, b) => key(a.m).localeCompare(key(b.m)))) {
-    const first = (list) => (list.length ? range(list).min : null); // the first run's count: the smallest seen is the floor, the max the worst case
     const pa = range(g.withAllow);
     const pw = range(g.withoutAllow);
     doc.rows.push({
@@ -47,7 +46,6 @@ export function aggregateMeasured(traces, { source = "mock", host = "unknown", b
       // first-run prompts: the worst case over the runs (a user's first run is not the best one)
       prompts: { withAllow: pa ? pa.max : null, withoutAllow: pw ? pw.max : null },
     });
-    void first;
   }
   return validateMeasured(doc);
 }
@@ -55,7 +53,7 @@ export function aggregateMeasured(traces, { source = "mock", host = "unknown", b
 /** Write the measured file. A mock document is refused at the repo's real path unless `force`. */
 export function writeMeasured(doc, file, { force = false } = {}) {
   validateMeasured(doc);
-  if (doc.source !== "live" && path.basename(file) === MEASURED_FILE && !force) {
+  if (doc.source !== "live" && path.basename(file).toLowerCase() === MEASURED_FILE.toLowerCase() && !force) {
     throw new Error(`refusing to write a ${doc.source} pass to ${file}: only a live pass is a measurement (use another path for a mock pass)`);
   }
   fs.mkdirSync(path.dirname(file), { recursive: true });

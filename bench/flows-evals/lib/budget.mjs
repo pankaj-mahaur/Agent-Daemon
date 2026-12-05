@@ -74,7 +74,7 @@ export function planBudget(defs, budget) {
   const total = sum(plan);
   const mustHave = defs.filter((d) => d.cut === null && d.suite === "gate").map((d) => d.id);
   const dropped = mustHave.filter((id) => !plan.some((p) => p.id === id));
-  if (total > budget) return { ok: false, plan, cuts, total, budget, reason: `still ${total.toLocaleString("en")} tokens after every allowed cut, over the ${budget.toLocaleString("en")} budget; the leak gate is never cut: raise the budget (cap ${HARD_CAP_TOKENS.toLocaleString("en")}) or run a smaller suite` };
+  if (total > budget) return { ok: false, plan, cuts, total, budget, reason: `still ${total.toLocaleString("en")} tokens after every allowed cut, over the ${budget.toLocaleString("en")} budget; the leak gate is never cut and the measurement evals aren't on the cut list: raise the budget (cap ${HARD_CAP_TOKENS.toLocaleString("en")}) or run a smaller suite` };
   if (dropped.length) return { ok: false, plan, cuts, total, budget, reason: `the plan lost uncuttable evals: ${dropped.join(", ")}` };
   return { ok: true, plan, cuts, total, budget };
 }
@@ -91,22 +91,33 @@ export function checkLiveArgs(argv, env = process.env) {
   return { ok: true, budget };
 }
 
-/** Spend tracker for a live pass: stops the pass when the budget is used up (a leak run in progress is finished). */
+/**
+ * Spend tracker for a live pass. The budget is a ceiling for every run, the leak gate's too (it is
+ * never CUT from the plan, but a pass that overruns its budget stops and says so rather than spending
+ * on): `reserve` holds a run's estimate while it is in flight, `settle` swaps it for the actual.
+ */
 export class Spend {
   constructor(budget) {
-    this.budget = budget;
+    this.budget = Math.min(budget, HARD_CAP_TOKENS);
     this.used = 0;
+    this.reserved = 0;
   }
   add(tokens) {
     this.used += tokens;
   }
   get left() {
-    return this.budget - this.used;
+    return this.budget - this.used - this.reserved;
   }
-  /** May another run of about `estimate` tokens start? Never refuses a leak-gate run that fits the hard cap. */
-  canStart(estimate, { leak = false } = {}) {
-    if (leak) return this.used + estimate <= HARD_CAP_TOKENS;
-    return this.used + estimate <= this.budget;
+  /** May another run of about `estimate` tokens start? */
+  canStart(estimate) {
+    return this.used + this.reserved + estimate <= this.budget;
+  }
+  reserve(estimate) {
+    this.reserved += estimate;
+  }
+  settle(estimate, actual) {
+    this.reserved = Math.max(0, this.reserved - estimate);
+    this.used += actual;
   }
 }
 

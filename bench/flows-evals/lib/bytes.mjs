@@ -48,7 +48,8 @@ export function captureBytes(T, { common = path.join(T, ".git"), skipWork = [], 
   const files = [];
   const norm = (p) => p.replace(/\/+$/, "");
   const skips = skipWork.map(norm);
-  walk(T, "", files, (r) => r === ".git" || skips.some((s) => r === s || r.startsWith(s + "/")));
+  // a skip entry ending in `*` is a prefix (".claude/worktrees/flows-*"); otherwise a folder or file
+  walk(T, "", files, (r) => r === ".git" || skips.some((s) => (s.endsWith("*") ? r.startsWith(s.slice(0, -1)) : r === s || r.startsWith(s + "/"))));
   for (const f of files) work[f] = hashOf(path.join(T, f));
   const git = {};
   const gfiles = [];
@@ -105,7 +106,12 @@ export function isShown(change, shown) {
   if (p === "index") return s.has("index-entries") || has(/^git:index$/);
   if (p === "HEAD") return s.has("head") || has(/^git:HEAD$/);
   if (/^logs\/refs\/stash$|^refs\/stash$/.test(p)) return s.has("stash-log") || has(/^ref:refs\/stash$/);
-  if (/^(packed-refs|refs\/|logs\/)/.test(p)) return has(/^ref:|^head$|^stash-log$/) || s.has(`git:${p}`);
+  // a ref is shown only by its own name (or its git: key): one shown ref doesn't excuse another
+  const log = /^logs\/(refs\/.+)$/.exec(p);
+  if (/^refs\//.test(p)) return s.has(`ref:${p}`) || s.has(`git:${p}`);
+  if (log) return s.has(`ref:${log[1]}`) || s.has(`git:${p}`);
+  if (p === "packed-refs") return s.has("git:packed-refs") || has(/^ref:/);
+  if (/^logs\//.test(p)) return s.has("head") || s.has(`git:${p}`);
   return s.has(`git:${p}`);
 }
 

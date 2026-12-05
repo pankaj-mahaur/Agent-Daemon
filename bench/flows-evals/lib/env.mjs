@@ -1,6 +1,6 @@
 // Throwaway homes, isolated git and small shell helpers for the flows eval harness. Nothing here
 // ever reads the real ~/.claude, ~/.codex or ~/.agent-daemon: every run gets its own HOME.
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
@@ -13,16 +13,16 @@ export function scratch(prefix = "flows-evals-", base = os.tmpdir()) {
     root,
     cleanup() {
       try {
-        for (const d of fs.readdirSync(root, { recursive: true }).filter((p) => /(^|[\\/])hooks$/.test(p))) {
-          try {
-            fs.chmodSync(path.join(root, d), 0o755);
-          } catch {}
-        }
+        // read-only hook folders (a sandboxed fixture) would stop the removal. `chmod -R` doesn't follow
+        // links; a recursive readdir over a tree the escape set has seeded with symlinks can loop and eat memory.
+        if (process.platform !== "win32") spawnSync("chmod", ["-R", "u+rwX", root], { stdio: "ignore", timeout: 30000 });
         fs.rmSync(root, { recursive: true, force: true });
       } catch {}
     },
   };
 }
+
+const ENV_ALLOW = /^(PATH|TMPDIR|TEMP|TMP|LANG|LC_\w+|TERM|SHELL|USER|LOGNAME|TZ|SystemRoot|COMSPEC|PATHEXT|WINDIR)$/;
 
 /** The environment of every child process: a throwaway HOME, no ambient git or AD config. */
 export function isolatedEnv(root, extra = {}) {
@@ -30,11 +30,9 @@ export function isolatedEnv(root, extra = {}) {
   fs.mkdirSync(path.join(home, ".claude"), { recursive: true });
   const tpl = path.join(root, "empty-template");
   fs.mkdirSync(tpl, { recursive: true });
+  // an allowlist, not a denylist: a live session's Bash must not see GH_TOKEN, AWS_*, SSH_AUTH_SOCK and the like
   const env = {};
-  for (const [k, v] of Object.entries(process.env)) {
-    if (/^(CLAUDE|ANTHROPIC|OPENAI|AD|GIT|CODEX)_|^CLAUDECODE$/i.test(k)) continue;
-    env[k] = v;
-  }
+  for (const [k, v] of Object.entries(process.env)) if (ENV_ALLOW.test(k)) env[k] = v;
   return {
     ...env,
     HOME: home,

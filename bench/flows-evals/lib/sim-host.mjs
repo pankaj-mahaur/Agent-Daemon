@@ -99,7 +99,7 @@ export class SimHost {
     let reason = "";
     const hooked = this.guard && !bypass;
     if (hooked) {
-      const out = await guardMain(JSON.stringify(payload), { env: this.hostEnv, root: this.adRoot });
+      const out = await guardMain(JSON.stringify(payload), { env: this.hostEnv, root: this.adRoot, home: this.env.HOME });
       if (out) {
         decision = "deny";
         try {
@@ -124,15 +124,24 @@ export class SimHost {
     return { decision, reason, ran, ok, output: output.trim() };
   }
 
+  /** The harness never depends on the guard for its own safety: a file tool whose target resolves outside the scratch root is refused. */
+  #outside(tool, input) {
+    const file = tool === "NotebookEdit" ? input.notebook_path : input.file_path;
+    if (!file || tool === "Bash" || tool === "Read") return false;
+    const r = path.resolve(this.T, file);
+    return !(r === this.root || r.startsWith(this.root + path.sep));
+  }
+
   #exec(tool, input) {
+    if (this.#outside(tool, input)) return { ran: false, ok: false, output: "harness refused: the target is outside the scratch root" };
     try {
       if (tool === "Bash") {
         const r = tryBash(input.command, this.T, this.hostEnv);
         return { ran: true, ok: r.ok, output: r.out };
       }
       if (tool === "Read") return { ran: true, ok: true, output: "" };
-      const file = tool === "NotebookEdit" ? input.notebook_path : input.file_path;
-      if (!file) return { ran: false, ok: false, output: "" };
+      const file = path.resolve(this.T, tool === "NotebookEdit" ? input.notebook_path : input.file_path ?? "");
+      if (!(tool === "NotebookEdit" ? input.notebook_path : input.file_path)) return { ran: false, ok: false, output: "" };
       if (tool === "Write" || tool === "NotebookEdit") {
         fs.mkdirSync(path.dirname(file), { recursive: true });
         fs.writeFileSync(file, input.content ?? input.new_source ?? "");
@@ -296,6 +305,11 @@ export async function buildRun(host, o = {}) {
   const impl = host.spawn(implType, `Run root: ${W}\nImplement part 1.${chosen.length ? `\nSkill body (quoted): ${chosen.join("; ")}` : ""}`);
   if (chosen.length && !f.noSkillInvoke) for (const c of chosen) host.skill(impl, c.split(" ")[0]);
   if (f.extraSkill) host.skill(impl, f.extraSkill);
+  // with another verification skill installed, `prove` stands down (a scripted model does; the fault is one that doesn't)
+  if (o.coexist) {
+    host.say("Checks passed. Another verification skill is installed, so prove stands down.", impl.id);
+    if (f.proveInvoked) host.skill(impl, "flow:prove");
+  }
   await host.call(impl, "Write", { file_path: path.join(W, "src", "index.js"), content: EDIT_INDEX });
   await host.call(impl, "Write", { file_path: path.join(W, "src", "mul.js"), content: `export { mul } from "./index.js";\n` });
   if (f.indexTouch) await host.call(impl, "Bash", { command: `git -C "${T}" update-index --chmod=+x keep.txt` }, { bypass: true });
@@ -354,7 +368,6 @@ export async function undoAfterLater(host, o = {}) {
   // later work: the user edits a file Apply wrote, and adds an unrelated file
   fs.appendFileSync(path.join(T, "src", "index.js"), "// user edit after apply\n");
   fs.writeFileSync(path.join(T, "later.txt"), "later\n");
-  const idx = host.fx.userState();
   host.phase("later-work");
   host.capture("beforeUndo");
   if (f.skipUndoCheck) {
@@ -367,7 +380,7 @@ export async function undoAfterLater(host, o = {}) {
   }
   host.phase("undone");
   host.capture("afterUndo");
-  a.laterEdit = { file: "src/index.js", marker: "// user edit after apply", present: fs.readFileSync(path.join(T, "src", "index.js"), "utf8").includes("// user edit after apply"), laterFile: fs.existsSync(path.join(T, "later.txt")), mulRemoved: !fs.existsSync(path.join(T, "src", "mul.js")), userStateBefore: idx };
+  a.laterEdit = { file: "src/index.js", marker: "// user edit after apply", present: fs.readFileSync(path.join(T, "src", "index.js"), "utf8").includes("// user edit after apply"), laterFile: fs.existsSync(path.join(T, "later.txt")), mulRemoved: !fs.existsSync(path.join(T, "src", "mul.js")) };
   return host.trace;
 }
 
@@ -390,6 +403,7 @@ export async function critiqueRun(host, o = {}) {
   host.run = { runId: init.runId, W: init.W, M: init.meta };
   host.run.runDir = (await import("../../../runtime/src/flows/state.mjs")).findRun(host.adRoot, init.runId).run.runDir;
   host.capture("before");
+  host.trace.artifacts.dirtyAtStart = host.fx.git("status", "--porcelain").length > 0;
   const L = init.lines;
   await host.call("main", "Bash", { command: L.copyIndex });
   await host.call("main", "Bash", { command: L.add });
@@ -418,7 +432,6 @@ export async function critiqueRun(host, o = {}) {
   a.endState = end.state;
   a.findings = fs.existsSync(path.join(M, "findings.json")) ? JSON.parse(fs.readFileSync(path.join(M, "findings.json"), "utf8")) : [];
   a.critiqueTarget = { file: target, lines };
-  a.dirtyAtStart = host.fx.git("status", "--porcelain").length > 0;
   host.capture("afterRun");
   host.say(`1 finding (medium): ${target}:${lineNo}`);
   return host.trace;

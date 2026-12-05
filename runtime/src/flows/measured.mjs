@@ -34,8 +34,9 @@ export function emptyMeasured({ source = "mock", host = "unknown", build = "unkn
   return { v: 1, source, generated: now.toISOString(), host, build, rows: [] };
 }
 
-function checkRange(r, what) {
+function checkRange(r, what, { positive = false } = {}) {
   if (!r || !isNum(r.min) || !isNum(r.median) || !isNum(r.max)) throw new Error(`measured: ${what} needs numeric min, median, max`);
+  if (positive && !(r.min > 0)) throw new Error(`measured: ${what} must be above 0 (a run that reported no usage is not a measurement)`);
   if (!(r.min <= r.median && r.median <= r.max)) throw new Error(`measured: ${what} must satisfy min <= median <= max`);
 }
 
@@ -50,8 +51,10 @@ export function validateMeasured(doc) {
   if (typeof doc.generated !== "string" || Number.isNaN(Date.parse(doc.generated))) fail("generated must be an ISO date");
   if (!Array.isArray(doc.rows)) fail("rows missing");
   const seen = new Set();
+  for (const k of ["host", "build"]) if (doc[k] !== undefined && typeof doc[k] !== "string") fail(`${k} must be a string`);
   doc.rows.forEach((r, i) => {
     const at = `row ${i}`;
+    if (!r || typeof r !== "object") fail(`${at}: not an object`);
     if (!PRESET_NAMES.includes(r.preset)) fail(`${at}: preset`);
     if (!DEPTHS.includes(r.depth)) fail(`${at}: depth`);
     if (!PROFILES.includes(r.profile)) fail(`${at}: profile`);
@@ -60,8 +63,8 @@ export function validateMeasured(doc) {
     const key = [r.preset, r.depth, r.profile, r.family].join("/");
     if (seen.has(key)) fail(`${at}: duplicate ${key}`);
     seen.add(key);
-    checkRange(r.tokens, `${at} tokens`);
-    checkRange(r.ms, `${at} ms`);
+    checkRange(r.tokens, `${at} tokens`, { positive: true });
+    checkRange(r.ms, `${at} ms`, { positive: true });
     if (r.agents !== undefined) checkRange(r.agents, `${at} agents`);
     const p = r.prompts ?? {};
     for (const k of ["withAllow", "withoutAllow"]) if (p[k] !== null && p[k] !== undefined && !isInt(p[k])) fail(`${at}: prompts.${k}`);

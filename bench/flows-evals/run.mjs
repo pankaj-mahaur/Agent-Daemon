@@ -43,6 +43,14 @@ const arg = (argv, n) => {
   return i >= 0 && argv[i + 1] && !argv[i + 1].startsWith("--") ? argv[i + 1] : undefined;
 };
 
+/** A flag that must be a positive whole number. → undefined when absent, a number, or null when invalid. */
+function posInt(argv, name) {
+  const i = argv.indexOf(name);
+  if (i < 0) return undefined;
+  const v = argv[i + 1];
+  return v !== undefined && /^[1-9]\d{0,5}$/.test(v) ? Number(v) : null;
+}
+
 export async function main(argv, { write = (s) => process.stdout.write(s), now = () => new Date() } = {}) {
   const out = (s = "") => write(s + "\n");
   if (argv.includes("--help") || argv.includes("-h")) return out(USAGE), 0;
@@ -58,6 +66,15 @@ export async function main(argv, { write = (s) => process.stdout.write(s), now =
     defs = defs.filter((d) => only.includes(d.id));
   }
   const dry = argv.includes("--dry-run");
+  const concArg = posInt(argv, "--concurrency");
+  const repeatsArg = posInt(argv, "--repeats");
+  if (concArg === null) return out("--concurrency must be a positive whole number"), 2;
+  if (repeatsArg === null) return out("--repeats must be a positive whole number"), 2;
+  if (live && repeatsArg !== undefined) return out("--repeats is mock only: a live pass follows its plan (the cut order decides the repeats)"), 2;
+  if (live && concArg !== undefined && concArg > 1) return out("--concurrency above 1 is mock only: a live pass starts one run at a time so its budget holds"), 2;
+  if (live && argv.includes("--write-measured") && only) return out("--write-measured with --only would record a partial pass as the measurement: run the whole suite"), 2;
+  // the leak gate first: the budget is a ceiling, so it must not be what runs out
+  defs = [...defs].sort((a, b) => (b.id === "leak") - (a.id === "leak"));
   const started = now().toISOString();
   const stamp = started.replace(/[:.]/g, "-");
   const outDir = path.resolve(arg(argv, "--out") ?? path.join(here, "out", stamp));
@@ -135,8 +152,7 @@ export async function main(argv, { write = (s) => process.stdout.write(s), now =
   }
 
   // ---------------------------------------------------------------- run
-  const conc = Number(arg(argv, "--concurrency") ?? (live ? 1 : 2));
-  const repeatsArg = arg(argv, "--repeats") ? Number(arg(argv, "--repeats")) : null;
+  const conc = concArg ?? (live ? 1 : 2);
   const traces = [];
   const entries = [];
   let selfTests = null;

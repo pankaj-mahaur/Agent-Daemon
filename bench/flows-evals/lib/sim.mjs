@@ -36,7 +36,7 @@ export async function runSim(scn) {
     if (scn.kind === "prompt") promptSession(host, scn);
     else {
       // W and the run id are known only after `state init`: the script expands the placeholders then
-      await SCRIPTS[scn.kind](host, { ...scn.opts, picks, attempts: scn.attempts, preset: scn.preset, tmp: s.root, home: env.HOME });
+      await SCRIPTS[scn.kind](host, { ...scn.opts, picks, coexist: scn.coexist, attempts: scn.attempts, preset: scn.preset, tmp: s.root, home: env.HOME });
     }
     return host.finish();
   } finally {

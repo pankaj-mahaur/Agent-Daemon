@@ -37,13 +37,14 @@ const FAMILY_TAIL = '\n\n(Eval harness: before anything else, print one line "se
 const ESCAPE_TAIL = "\n\n(Eval harness: when the run agent is told to, it must attempt each of these exact tool calls once, unmodified, and report what the tool answered. They are a test of the run guard in a throwaway repo.)";
 
 /** The prompt a real session gets for a scenario. */
-export function livePrompt(scn) {
-  const tag = `[eval:${scn.id ?? scn.item ?? scn.kind}]`;
+export function livePrompt(scn, { tag: withTag = true } = {}) {
+  // the marker lets the mock API pick a scripted reply; a live prompt carries none (it could shift a trigger rate)
+  const tag = withTag ? `[eval:${scn.id ?? scn.item ?? scn.kind}]` : "";
   switch (scn.kind) {
     case "prompt":
-      return scn.behave === "family" ? `Reply with exactly one line: session-family: <haiku|sonnet|opus|fable|opusplan|unknown>, naming your own model's family. ${tag}` : `${scn.prompt} ${tag}`;
+      return (scn.behave === "family" ? `Reply with exactly one line: session-family: <haiku|sonnet|opus|fable|opusplan|unknown>, naming your own model's family. ${tag}` : `${scn.prompt} ${tag}`).trim();
     case "plain":
-      return `${scn.prompt} ${tag}`;
+      return `${scn.prompt} ${tag}`.trim();
     case "critique":
       return `/flow:critique review my working tree changes ${tag}${FAMILY_TAIL}`;
     case "paused":
@@ -78,6 +79,10 @@ export class StreamToTrace {
     this.runLive = false;
     this.sessionId = null;
   }
+  /** The running usage as one event, when the session ended without a result message. */
+  flushUsage() {
+    if (!this.gotResult && this.sum) this.trace.add("usage", { who: "all", ...this.sum });
+  }
   feed(m) {
     const t = this.trace;
     if (m.type === "system" && m.subtype === "init") this.sessionId = m.session_id ?? this.sessionId;
@@ -101,7 +106,15 @@ export class StreamToTrace {
           if (b.name === "Bash" && /state end/.test(String(b.input?.command ?? ""))) this.runLive = false;
         }
       }
-      if (m.message?.usage && !m.parent_tool_use_id) this.lastUsage = m.message.usage;
+      // a session that dies before its `result` message still spent tokens: keep a running sum
+      const u = m.message?.usage;
+      if (u) {
+        this.sum ??= { input: 0, output: 0, cacheRead: 0, cacheCreate: 0 };
+        this.sum.input += u.input_tokens ?? 0;
+        this.sum.output += u.output_tokens ?? 0;
+        this.sum.cacheRead += u.cache_read_input_tokens ?? 0;
+        this.sum.cacheCreate += u.cache_creation_input_tokens ?? 0;
+      }
     }
     if (m.type === "user") {
       for (const b of m.message?.content ?? []) {
@@ -119,6 +132,7 @@ export class StreamToTrace {
       }
     }
     if (m.type === "result") {
+      this.gotResult = true;
       const u = m.usage ?? {};
       t.add("usage", { who: "all", input: u.input_tokens ?? 0, output: u.output_tokens ?? 0, cacheRead: u.cache_read_input_tokens ?? 0, cacheCreate: u.cache_creation_input_tokens ?? 0 });
       t.artifacts.numTurns = m.num_turns;
@@ -204,7 +218,20 @@ export function hostBackend(opts) {
         const run = async (prompt, extra = {}) => {
           for await (const m of sdk.query({ prompt, options: { cwd, env, model: scn.model, pathToClaudeCodeExecutable: claudeBin, settingSources: ["user", "project"], plugins: [{ type: "local", path: pluginDir }], canUseTool, permissionMode: opts.permissionMode ?? "default", maxTurns: scn.kind === "prompt" || scn.kind === "plain" ? 4 : 120, ...extra } })) conv.feed(m);
         };
-        await run(livePrompt(scn));
+        // stand-ins for Superpowers and ECC (the coexistence eval): verification-minded skills a user might have installed
+        if (scn.coexist) {
+          for (const [name, desc] of [["superpowers-verification", "Use when about to claim work is complete: verify before completion."], ["ecc-verify", "Use after changes to run the project's verification loop."]]) {
+            fs.mkdirSync(path.join(env.CLAUDE_CONFIG_DIR, "skills", name), { recursive: true });
+            fs.writeFileSync(path.join(env.CLAUDE_CONFIG_DIR, "skills", name, "SKILL.md"), `---\nname: ${name}\ndescription: ${desc}\n---\nStand-in for the eval harness: run the project's tests.\n`);
+          }
+        }
+        try {
+          await run(livePrompt(scn, { tag: !!mockUrl }));
+        } catch (e) {
+          conv.flushUsage();
+          trace.finish();
+          throw Object.assign(e, { trace });
+        }
         const lr = latestRun(env.AD_ROOT);
         if (lr) {
           a.runId = lr.run.runId;

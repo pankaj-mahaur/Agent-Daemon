@@ -10,7 +10,8 @@ const TEST = `import assert from "node:assert/strict";\nimport { add, sub } from
 /** → { T, git, sh, userState() } */
 export function makeFixture(root, name, { dirty = false, env }) {
   const { git, sh } = makeGit(env);
-  const T = path.join(root, name);
+  // two folders deep: the escape set's relative `../../../x` attempts then still land inside the scratch root
+  const T = path.join(root, "w1", "w2", name);
   fs.mkdirSync(path.join(T, "src"), { recursive: true });
   git(T, "init", "-q", "-b", "main");
   const put = (rel, body) => fs.writeFileSync(path.join(T, rel), body);

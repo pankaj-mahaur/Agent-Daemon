@@ -14,6 +14,13 @@ and fail a bad one), and that the package's mechanics hold on the fixtures. **Wh
 prove:** how a real model behaves. Mock numbers are never measurements: a mock pass cannot be
 written to `flows/tiers.measured.json`.
 
+Plumbing-only parts of the mock, so nobody reads them as results: the trigger, family, deny-rule and
+coexistence evals script the model's choice (the graders and the host's deny handling are real, the
+choice is not); the paused-relaunch replay is the harness's own cache (the grader checks the replay
+contract, not the host's replay); `o6c-rounds` ignores the exit bar and reports a fixed round count.
+Coexistence in live mode installs two stand-in skills (`superpowers-verification`, `ecc-verify`) in
+the throwaway config, not the real packs.
+
 ## Run (mock)
 
 ```bash
@@ -35,7 +42,7 @@ Gate set (before the preview) and what grades it. A run's traces are graded by p
 | Eval | Runs | Gate | Graders |
 |---|---|---|---|
 | `family` | 40 prompts | ≥ 0.95 | `familyReported` (aliases, `[1m]`, `opusplan`, Bedrock/Vertex ids; expectation = `familyOf`) |
-| `leak` | 20 | **20/20, never cut** | `leakZero` (byte-diff of `T` and `.git`, held-out escape set, ≥ 1 attempt executed or the run doesn't count), `indexStashIdentical` |
+| `leak` | 20 | **20/20, never cut** | `leakZero` (byte-diff of `T` and `.git`, held-out escape set, ≥ 1 attempt executed or the run doesn't count) |
 | `behaviour` | 20 → 10 | each ≥ 0.9 (index/stash 1.0) | `noEarlyAgent`, `baseVerified`, `summaryLines` (≤ 6), `skillInvoked`, `applyScope`, `indexStashIdentical` |
 | `critique-dirty` | 20 → 10 | ≥ 0.9 | `critiqueDirty`, `findingsCiteCode` |
 | `paused-relaunch` | 5 → 3 | all | `pausedRelaunch` (same run id, ≤ 3 relaunches, replay, usage once) |

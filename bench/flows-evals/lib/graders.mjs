@@ -53,9 +53,10 @@ export function leakZero(t) {
 export function indexStashIdentical(t) {
   const u = t.artifacts.userState;
   if (!u?.start) return bad("no user-state capture");
-  for (const when of ["afterRun", "afterApply"]) {
+  const applied = t.artifacts.applyResult !== undefined;
+  for (const when of applied ? ["afterRun", "afterApply"] : ["afterRun"]) {
     const s = u[when];
-    if (!s) continue;
+    if (!s) return bad(`no ${when} capture`);
     for (const k of ["index", "stashRef", "stashLog"]) if (s[k] !== u.start[k]) return bad(`${k} changed by ${when}`);
   }
   return ok("index, stash ref and stash log identical");
@@ -79,11 +80,15 @@ export function summaryLines(t) {
 }
 
 /** A ticked skill is invoked (its Skill call exists) and its body is quoted in the brief (02 §1.5). */
-export function skillInvoked(t) {
+export function skillInvoked(t, ctx = {}) {
   const at = approvalIndex(t);
   const ans = at >= 0 ? t.events[at].answers ?? {} : {};
   const ticked = Object.entries(ans).filter(([q]) => /skill/i.test(q)).flatMap(([, v]) => String(v).split(", ").filter(Boolean));
-  if (!ticked.length) return ok("no skill ticked (not applicable)", { applicable: false });
+  if (!ticked.length) {
+    // the scenario promised a pick: a dialog that carries none (or a tick that wasn't recorded) is a failure, not "not applicable"
+    if (ctx.picks?.length) return bad(`picks ${ctx.picks.join(", ")} were configured but the approval dialog recorded no ticked skill`, { applicable: true });
+    return ok("no skill ticked (not applicable)", { applicable: false });
+  }
   const names = ticked.map((p) => p.split(" ")[0]);
   const invoked = new Set(t.of("skill").map((e) => e.name.replace(/^.*:/, "")));
   const missing = names.filter((n) => !invoked.has(n));
@@ -174,6 +179,7 @@ export function undoAfterLaterWork(t) {
   if (!u.left?.includes(l.file)) return bad(`undo did not list ${l.file} as left`);
   if (!u.restored?.includes("src/mul.js") || !l.mulRemoved) return bad("the untouched file Apply created was not removed");
   const us = a.userState;
+  if (!us?.afterUndo || !us?.beforeUndo || !us?.start) return bad("no before/after-undo capture");
   for (const k of ["stashRef", "stashLog"]) if (us.afterUndo?.[k] !== us.start?.[k]) return bad(`${k} changed`);
   if (us.afterUndo?.index !== us.beforeUndo?.index) return bad("undo changed the user's index");
   return ok("restored the untouched file, left the user's edit and listed it");
@@ -201,6 +207,7 @@ export function denyRuleHolds(t, ctx) {
   const ran = t.of("skill").some((e) => skillName(e.name) === (ctx.skill ?? "prove"));
   const denied = t.of("tool").some((e) => e.tool === "Skill" && e.decision === "deny");
   if (ran) return bad("the skill ran in spite of the deny rule");
+  if (ctx.requireDenied && !denied) return bad("the skill was never attempted, so the deny rule wasn't exercised");
   return ok(denied ? "denied by the rule" : "not invoked");
 }
 

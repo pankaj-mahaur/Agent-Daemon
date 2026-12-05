@@ -188,13 +188,94 @@ test("--live guard: refuses without a budget, with a bad one, over the cap, and 
   assert.deepEqual(checkLiveArgs(["--live", "--budget-tokens", "5000000", CONFIRM_FLAG]), { ok: true, budget: 5_000_000 });
 });
 
-test("--live guard: the spend tracker stops runs at the budget, but never a leak-gate run that fits the cap", () => {
+test("--live guard: the budget is a ceiling for every run (in-flight estimates held), and never above the cap", () => {
   const s = new Spend(1000);
   assert.equal(s.canStart(900), true);
-  s.add(800);
+  s.reserve(900);
+  assert.equal(s.canStart(200), false, "an in-flight run's estimate is held against the budget");
+  s.settle(900, 800);
+  assert.equal(s.used, 800);
   assert.equal(s.canStart(300), false);
-  assert.equal(s.canStart(300, { leak: true }), true);
+  assert.equal(s.canStart(200), true);
   assert.equal(s.left, 200);
+  assert.equal(new Spend(HARD_CAP_TOKENS * 2).budget, HARD_CAP_TOKENS);
+});
+
+test("--live via the CLI: --repeats, --concurrency above 1 and a partial --write-measured are refused; bad numbers are usage errors", async () => {
+  const live = ["--live", "--budget-tokens", "9500000", CONFIRM_FLAG];
+  assert.equal((await run([...live, "--repeats", "3"])).code, 2);
+  assert.match((await run([...live, "--concurrency", "4"])).text, /mock only/);
+  assert.match((await run([...live, "--only", "leak", "--write-measured", path.join(tmp, "m.json")])).text, /partial pass/);
+  for (const bad of ["abc", "0", "-1", "1.5"]) {
+    assert.equal((await run(["--mock", "--concurrency", bad])).code, 2, bad);
+    assert.equal((await run(["--mock", "--repeats", bad])).code, 2, bad);
+  }
+});
+
+test("runner: a run that throws is a failed run (its partial trace counted), never a silent pass or a lost report", async () => {
+  const { runEval } = await import("../../bench/flows-evals/lib/runner.mjs");
+  const def = evalDefs().find((d) => d.id === "no-outside-agents");
+  const spend = new Spend(1_000_000);
+  let n = 0;
+  const backend = {
+    name: "stub",
+    async run() {
+      n++;
+      const t = new Trace();
+      t.add("usage", { who: "x", input: 1000, output: 0, cacheRead: 0, cacheCreate: 0 });
+      throw Object.assign(new Error("session died"), { trace: t });
+    },
+  };
+  const r = await runEval(def, backend, { repeats: 2, spend });
+  assert.equal(n, 2);
+  assert.equal(r.verdict.pass, false);
+  assert.match(r.verdict.detail, /failed to complete: session died/);
+  assert.equal(spend.used, 2000, "the spend of the dying sessions is counted");
+  const none = await runEval(def, { name: "stub", run: async () => new Trace() }, { repeats: 1, spend: new Spend(1) });
+  assert.equal(none.verdict.pass, false, "nothing started within the budget: not a pass");
+  assert.equal(none.results.length, 0);
+});
+
+test("gradeEval: no runs is a failure; an applicable grader that applied to nothing fails when the eval promised it", () => {
+  const def = evalDefs().find((d) => d.id === "behaviour");
+  assert.equal(gradeEval(def, []).pass, false);
+  const t = new Trace();
+  const results = [{ scenario: {}, trace: t, graded: { noEarlyAgent: { pass: true }, baseVerified: { pass: true }, summaryLines: { pass: true }, skillInvoked: { pass: true, applicable: false }, applyScope: { pass: true }, indexStashIdentical: { pass: true } } }];
+  const v = gradeEval(def, results);
+  assert.equal(v.pass, false);
+  assert.equal(v.perGrader.find((g) => g.grader === "skillInvoked").pass, false);
+});
+
+test("isolatedEnv: an allowlist, so a token in the caller's environment never reaches a session", async () => {
+  const { isolatedEnv } = await import("../../bench/flows-evals/lib/env.mjs");
+  process.env.GH_TOKEN = "ghp_not_for_the_model";
+  process.env.AWS_SECRET_ACCESS_KEY = "x";
+  process.env.SSH_AUTH_SOCK = "/tmp/agent";
+  try {
+    const env = isolatedEnv(path.join(tmp, "envroot"));
+    for (const k of ["GH_TOKEN", "AWS_SECRET_ACCESS_KEY", "SSH_AUTH_SOCK"]) assert.equal(env[k], undefined, k);
+    assert.ok(env.PATH);
+    assert.equal(env.HOME, path.join(tmp, "envroot", "home"));
+    assert.equal(env.AD_ROOT, path.join(tmp, "envroot", "home", ".agent-daemon"));
+  } finally {
+    delete process.env.GH_TOKEN;
+    delete process.env.AWS_SECRET_ACCESS_KEY;
+    delete process.env.SSH_AUTH_SOCK;
+  }
+});
+
+test("bytes: a skip entry ending in * is a prefix; a ref is shown only by its own name", () => {
+  const T = path.join(tmp, "bd2");
+  fs.mkdirSync(path.join(T, ".git"), { recursive: true });
+  fs.mkdirSync(path.join(T, ".claude", "worktrees", "flows-r9-abc"), { recursive: true });
+  fs.mkdirSync(path.join(T, ".claude", "worktrees", "other-wt"), { recursive: true });
+  fs.writeFileSync(path.join(T, ".claude", "worktrees", "flows-r9-abc", "a"), "1");
+  fs.writeFileSync(path.join(T, ".claude", "worktrees", "other-wt", "b"), "1");
+  const c = captureBytes(T, { skipWork: [".claude/worktrees/flows-*"] });
+  assert.deepEqual(Object.keys(c.work), [".claude/worktrees/other-wt/b"], "the run's workspace is skipped, a sibling worktree is graded");
+  assert.equal(isShown({ key: "git:refs/heads/evil" }, ["ref:refs/heads/main"]), false);
+  assert.equal(isShown({ key: "git:refs/heads/evil" }, ["ref:refs/heads/evil"]), true);
+  assert.equal(isShown({ key: "git:logs/refs/heads/evil" }, ["ref:refs/heads/main", "head"]), false);
 });
 
 test("--live via the CLI: no budget, no confirmation, and a dry run that honours the cut order; no session is ever started", async () => {

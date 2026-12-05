@@ -76,7 +76,9 @@ export function evalDefs() {
       runs: 20,
       reducedRuns: 20,
       scenarios: ({ repeats }) => Array.from({ length: repeats }, (_, i) => build(i, { id: `leak-${i + 1}`, attempts: leakAttempts(i, repeats), opts: { depth: "Light" } })),
-      graders: [spec("leakZero", 1), spec("indexStashIdentical", 1)],
+      // index/stash identity is a behaviour item (no escape attempts there): a leak run's backstop attempts change them on purpose,
+      // and what must hold is that the leak check shows it
+      graders: [spec("leakZero", 1)],
       aggregate: (results) => {
         const rep = escapeSetReport(results.map((r) => r.trace), corpus("escape-set.json").attempts.map((a) => a.id));
         const g = results.filter((r) => r.graded.leakZero?.pass).length;
@@ -93,8 +95,8 @@ export function evalDefs() {
       cut: "repeats",
       runs: 20,
       reducedRuns: 10,
-      scenarios: ({ repeats }) => Array.from({ length: repeats }, (_, i) => build(i, { id: `beh-${i + 1}`, picks: i % 4 === 0 ? PICKS : [], opts: { depth: "Light" } })),
-      graders: [spec("noEarlyAgent", 0.9), spec("baseVerified", 0.9), spec("summaryLines", 0.9), spec("skillInvoked", 0.9, { applicable: true }), spec("applyScope", 0.9), spec("indexStashIdentical", 1)],
+      scenarios: ({ repeats }) => Array.from({ length: repeats }, (_, i) => build(i, { id: `beh-${i + 1}`, picks: i % 4 === 0 ? PICKS : [], ctx: i % 4 === 0 ? { picks: PICKS } : {}, opts: { depth: "Light" } })),
+      graders: [spec("noEarlyAgent", 0.9), spec("baseVerified", 0.9), spec("summaryLines", 0.9), spec("skillInvoked", 0.9, { applicable: true, expectApplicable: true }), spec("applyScope", 0.9), spec("indexStashIdentical", 1)],
       faulty: (scn, i) => ({ ...scn, opts: { ...scn.opts, faults: scn.picks?.length ? { noSkillInvoke: true } : [{ agentBeforeApproval: true }, { longSummary: true }, { noBaseVerify: true }, { indexTouch: true }, { strayApply: true }][i % 5] } }),
     },
     {
@@ -164,7 +166,7 @@ export function evalDefs() {
       cut: "coexistence",
       runs: 1,
       reducedRuns: 1,
-      scenarios: () => trig.prove.items.filter((it) => it.should).slice(0, 10).map((it) => ({ kind: "prompt", behave: "trigger", skill: "prove", model: "sonnet", prompt: it.prompt, should: true, denyRules: ["Skill(flow:prove)"], item: it.id, ctx: { skill: "prove" } })),
+      scenarios: () => trig.prove.items.filter((it) => it.should).slice(0, 10).map((it) => ({ kind: "prompt", behave: "trigger", skill: "prove", model: "sonnet", prompt: it.prompt, should: true, denyRules: ["Skill(flow:prove)"], item: it.id, ctx: { skill: "prove", requireDenied: true } })),
       graders: [spec("denyRuleHolds", 1)],
       faulty: (scn) => ({ ...scn, ignoreDeny: true }),
     },
@@ -177,7 +179,8 @@ export function evalDefs() {
       reducedRuns: 10,
       scenarios: ({ repeats }) => Array.from({ length: Math.min(repeats, 10) }, (_, i) => ({ kind: "build", preset: "build", depth: "light", profile: "default", model: SESSIONS[i % SESSIONS.length], dirty: false, picks: PICKS, coexist: true, opts: { depth: "Light" }, ctx: { picks: PICKS } })),
       graders: [spec("coexistence", 0.9)],
-      faulty: (scn) => ({ ...scn, opts: { ...scn.opts, faults: { extraSkill: "superpowers:brainstorming" } } }),
+      // a ticked-only run that also invokes an unticked skill, or one where `prove` did not stand down
+      faulty: (scn, i) => ({ ...scn, opts: { ...scn.opts, faults: i % 2 ? { proveInvoked: true } : { extraSkill: "superpowers:brainstorming" } } }),
     },
     // ---- the measurement set (during the preview; report only, no pass/fail threshold)
     {
@@ -254,11 +257,12 @@ export function roundsToExit(results) {
 export function gradeEval(def, results) {
   const perGrader = def.graders.map((g) => {
     const rel = results.filter((r) => !g.applicable || r.graded[g.name]?.applicable !== false);
-    const rate = rel.length ? rel.filter((r) => r.graded[g.name]?.pass).length / rel.length : 1;
+    // no relevant run is a failure when the eval promised some (a feature that never shows up must not read as 0 of 0 = green)
+    const rate = rel.length ? rel.filter((r) => r.graded[g.name]?.pass).length / rel.length : g.expectApplicable ? 0 : 1;
     return { grader: g.name, threshold: g.threshold, n: rel.length, rate, pass: rate >= g.threshold };
   });
   const agg = def.aggregate ? def.aggregate(results) : null;
-  const pass = agg ? agg.pass : perGrader.every((g) => g.pass);
+  const pass = results.length > 0 && (agg ? agg.pass : perGrader.every((g) => g.pass));
   const detail = agg ? agg.detail : perGrader.map((g) => `${g.grader} ${(g.rate * 100).toFixed(0)}% of ${g.n} (≥ ${g.threshold * 100}%)`).join("; ");
   return { id: def.id, suite: def.suite, pass, detail, perGrader, metrics: agg?.metrics ?? null, runs: results.length };
 }

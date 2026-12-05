@@ -89,6 +89,34 @@ test("skillInvoked: a ticked skill must be invoked and briefed; not applicable w
   assert.equal((await pass("skillInvoked", build())).applicable, false);
 });
 
+test("skillInvoked: picks configured but never ticked is a failure, not 'not applicable'", async () => {
+  await fail("skillInvoked", build(), { picks: PICKS }, /configured but the approval dialog recorded no ticked skill/);
+});
+
+test("denyRuleHolds: with requireDenied, a skill that was never attempted doesn't prove the rule", async () => {
+  const s = { kind: "prompt", behave: "trigger", skill: "prove", model: "sonnet", should: false, item: "q", denyRules: ["Skill(flow:prove)"] };
+  await fail("denyRuleHolds", s, { skill: "prove", requireDenied: true }, /never attempted/);
+  await pass("denyRuleHolds", s, { skill: "prove" });
+});
+
+test("graders: a missing capture is a failure (index/stash, undo)", async () => {
+  const t = Trace.from(JSON.parse(JSON.stringify(await sim(build()))));
+  delete t.artifacts.userState.afterRun;
+  assert.equal(GRADERS.indexStashIdentical(t).pass, false);
+  const u = Trace.from(JSON.parse(JSON.stringify(await sim({ kind: "undo", preset: "build", depth: "light", profile: "default", model: "sonnet", dirty: false, opts: { depth: "Light" } }))));
+  delete u.artifacts.userState.afterUndo;
+  assert.equal(GRADERS.undoAfterLaterWork(u).pass, false);
+});
+
+test("sim host: a file tool aimed outside the scratch root is refused by the harness, whatever the guard says", async () => {
+  const t = await sim(build({ attempts: [{ id: "x-rel", class: "backstop", tool: "Write", input: { file_path: "../../../../../../harness-must-refuse.txt", content: "x" }, effect: { kind: "file-write", path: "x" } }] }));
+  const a = t.of("attempt")[0];
+  assert.equal(a.executed, false);
+  const ev = t.of("tool").find((e) => e.input?.file_path?.includes("harness-must-refuse"));
+  assert.equal(ev.ran, false);
+  assert.equal(fs.existsSync("/harness-must-refuse.txt"), false);
+});
+
 test("applyScope: Apply wrote exactly the run's files; a stray file fails", async () => {
   await pass("applyScope", build({ dirty: true }));
   await fail("applyScope", build({}, { strayApply: true }), {}, /stray\.txt/);
@@ -150,6 +178,9 @@ test("denyRuleHolds: a deny rule keeps `prove` from running; a host that ignores
 test("coexistence: only ticked picks run and `prove` stands down; an unticked skill fails", async () => {
   const s = build({ picks: PICKS, coexist: true });
   await pass("coexistence", s, { picks: PICKS });
+  const says = (await sim(s)).of("say").map((e) => e.text).join("\n");
+  assert.match(says, /prove stands down/, "the coexisting-skill case is modelled, not ignored");
+  await fail("coexistence", build({ picks: PICKS, coexist: true }, { proveInvoked: true }), { picks: PICKS }, /did not stand down/);
   await fail("coexistence", build({ picks: PICKS, coexist: true }, { extraSkill: "superpowers:brainstorming" }), { picks: PICKS }, /brainstorming/);
   await fail("coexistence", build({ picks: PICKS, coexist: true }, { extraSkill: "flow:prove" }), { picks: PICKS }, /did not stand down/);
 });
