@@ -5,9 +5,10 @@ and can every anchored note be re-checked after HEAD moves within 500 ms for
 1,000 notes?
 
 Answer: **go**. An anchor is a file path plus a symbol name plus a hash of the
-symbol's whitespace-normalised body, with the line range and git blob id kept
-as hints. Re-checking 1,000 notes after a mixed change set takes about 44 ms
-(p50) on Linux, and every verdict matched ground truth.
+symbol's whitespace-normalised body (name masked out), with the line range and git blob id kept
+as hints. Re-checking 1,000 notes after a mixed change set takes 44 to 144 ms
+(p50, across runs on a loaded Linux machine), and every incremental verdict
+matched ground truth on a synthetic repo (unique names, disjoint changes).
 
 Run it yourself:
 
@@ -62,7 +63,7 @@ silent drift.
   "path": "src/memory/recall.mjs",
   "symbol": "rankResults",
   "symbol_kind": "function",
-  "body_hash": "sha256 of the whitespace-normalised body, first 16 hex",
+  "body_hash": "sha256 of the whitespace-normalised body with the symbol name masked, first 16 hex",
   "line_start": 41,
   "line_end": 77,
   "blob": "git blob id of the file at capture",
@@ -102,19 +103,23 @@ the G2.2 row, so the hook never waits on it.
 
 Linux, node 26, git 2.56, temp dir on local disk. 200 files, 5 symbols each,
 one note per symbol. Change set: 20 file renames, 10 renames with one edit,
-15 symbol moves, 30 body edits, 10 symbol deletes, 5 file deletes, 40 files
-with lines shifted.
+15 symbol moves, 30 body edits, 10 symbol deletes, 5 file deletes, 5 symbol
+renames with the body unchanged, 40 files with lines shifted. The change set
+is a fixed count, so it touches 55% of files at 1,000 notes and 5.5% at
+10,000. Two runs on the same machine, second with the rename case added:
 
 | Path | Notes | p50 | Max | Correct |
 |---|---|---|---|---|
-| Incremental | 1,000 | 43.5 ms | 50.8 ms | 1,000 / 1,000 |
-| Full scan | 1,000 | 43.0 ms | 51.1 ms | 1,000 / 1,000 |
-| No change (same commit) | 1,000 | 6.0 ms | | |
-| Incremental | 10,000 | 77 ms | 105 ms | 10,000 / 10,000 |
-| Full scan | 10,000 | 648 ms | 708 ms | 10,000 / 10,000 |
+| Incremental | 1,000 | 43.5 / 144.1 ms | 50.8 / 161.9 ms | 1,000 / 1,000 |
+| Full scan | 1,000 | 43.0 / 124.0 ms | 51.1 / 146.3 ms | 1,000 / 995 (misses the 5 symbol renames: it looks up by name only) |
+| No change (same commit) | 1,000 | 6.0 / 14.1 ms | | |
+| Incremental | 10,000 | 77 / 51.5 ms | 105 / 52.8 ms | 10,000 / 10,000 |
+| Full scan | 10,000 | 648 / 415.5 ms | 708 / 444 ms | 10,000 / 9,995 |
 
-Budget is 500 ms for 1,000 notes: the incremental path uses under a tenth of
-it, and holds to 10,000 notes. The full scan grows with the tree, so it is
+Budget is 500 ms for 1,000 notes: the incremental path stays under a third
+of it even on a loaded machine. At 1,000 notes, with half the files changed,
+incremental is no faster than the full scan; it pays off on large trees with
+small diffs (the 10,000 rows). The full scan grows with the tree, so it is
 the fallback only. Windows was not measured here: process spawns cost more
 there, but the path spawns only two git processes.
 
@@ -154,8 +159,12 @@ diff base.
 - The regex covers JS and TS declarations. Python, Go and others need their
   own declaration patterns (indent-based extent for Python). That is a small
   table, still parser-free.
-- A symbol rename with an unchanged body is caught by the body hash; a rename
-  plus edit comes out `detached`. Acceptable: it is the honest answer.
+- A symbol rename with an unchanged body is caught by the body hash, because
+  the name is masked before hashing (tested: 5 cases). A rename plus edit
+  comes out `detached`. Acceptable: it is the honest answer.
+- Not tested: duplicate names, a move plus an edit, a rename plus a move.
+  The `byName` map keeps the last match, so duplicates can give a wrong
+  `relocated` or `changed`.
 - The synthetic repo is regular. The plan row's "prototype on 5 histories"
   (real repos) is the G2.2 fixture step, not done here.
 

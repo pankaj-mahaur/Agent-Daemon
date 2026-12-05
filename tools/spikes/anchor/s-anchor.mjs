@@ -59,7 +59,8 @@ export function indexSymbols(text) {
       if (seen && depth <= 0) break;
       if (!seen && j > i + 2) break; // one-line arrow without braces
     }
-    const body = lines.slice(i, end + 1).join("\n");
+    // Hash without the name, so a pure symbol rename still matches by body.
+    const body = lines.slice(i, end + 1).join("\n").split(name).join("_");
     out.set(name, { name, lineStart: i + 1, lineEnd: end + 1, bodyHash: hashBody(body) });
     i = end;
   }
@@ -154,6 +155,10 @@ for (let i = 0; i < 5; i++) { // delete whole file
   const p = take(); for (const s of next.get(p)) truth.set(s.name, "detached");
   next.delete(p); counts.deleteFile++;
 }
+for (let i = 0; i < 5; i++) { // rename a symbol, body unchanged
+  const p = take(); const s = next.get(p)[2]; truth.set(s.name, "relocated");
+  s.name = `${s.name}_renamed`; counts.symbolRename = (counts.symbolRename || 0) + 1;
+}
 for (let i = 0; i < 40; i++) { // insert a header: lines shift, bodies same
   const p = take(); headers.set(p, "// header added\n// second line\n\n");
   for (const s of next.get(p)) truth.set(s.name, "valid"); counts.shift++;
@@ -184,7 +189,7 @@ function catBatch(specs) {
 /**
  * Incremental re-validation: one rename-aware diff, then only the changed
  * files are read and re-indexed. Unchanged paths are valid without a read.
- * Statuses: valid | relocated (path/lines moved, same body) |
+ * Statuses: valid (same path and body; lines may shift) | relocated (new path or name, same body) |
  *           changed (symbol found, body differs) | detached (gone).
  */
 function revalidate(notes, from, to) {
