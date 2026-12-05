@@ -106,7 +106,7 @@ async function bindScope() {
   let scope;
   if (process.argv.includes("--allow-cross-project")) scope = { kind: "cross-project", dir: null, keys: null, source: "--allow-cross-project" };
   else {
-    scope = withAliasKeys(resolveMemoryScope({ project: argValue("--project"), env: process.env, cwd: process.cwd(), host: argValue("--host"), collides }), { collides });
+    scope = withAliasKeys(resolveMemoryScope({ project: argValue("--project"), env: process.env, cwd: process.cwd(), host: HOST, collides }), { collides });
     // The project's id (P7.1a): a folder sharing its slug with another is served by id.
     const bound = withProjectId(scope);
     if (bound !== scope && handle_?.raw) {

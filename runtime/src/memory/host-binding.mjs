@@ -34,7 +34,9 @@ export function pluginRootOf(cwd, { env = process.env, platform = process.platfo
   if (!cwd) return null;
   const c = norm(cwd, platform);
   for (const name of PLUGIN_ROOT_VARS) {
-    const v = env[name];
+    // A copied env is case-sensitive; Windows names aren't.
+    const key = env[name] !== undefined || platform !== "win32" ? name : Object.keys(env).find((k) => k.toUpperCase() === name);
+    const v = key === undefined ? undefined : env[key];
     if (!v || !path.isAbsolute(v) || v.includes("${")) continue;
     const r = norm(v, platform);
     if (c === r || c.startsWith(r + path.sep)) return name;

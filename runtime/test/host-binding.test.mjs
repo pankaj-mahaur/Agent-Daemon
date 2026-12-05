@@ -84,3 +84,19 @@ test("helpers: plugin roots, unexpanded values, per-host unbound text", () => {
   for (const h of ["vscode", "cursor", "kiro", "agent-plugins", null]) assert.match(unboundText(h), /isn't bound to a project.*To bind it: /);
   assert.match(unboundText("kiro"), /\.kiro\/settings\/mcp\.json/);
 });
+
+test("the server normalizes --host before binding: --host Kiro never binds its git working folder", async () => {
+  const { spawn } = await import("node:child_process");
+  const { readFileSync, existsSync } = await import("node:fs");
+  const f = fixture();
+  try {
+    const dbg = path.join(f.root, "bind.json");
+    const server = path.join(import.meta.dirname, "..", "src", "mcp", "memory-server.mjs");
+    const env = { ...process.env, HOME: f.home, USERPROFILE: f.home, AD_MEMORY_DEBUG_FILE: dbg, AD_MEMORY_PROJECT: "", CLAUDE_PROJECT_DIR: "" };
+    const child = spawn(process.execPath, [server, "--host", "Kiro"], { cwd: f.project, env, stdio: ["pipe", "ignore", "ignore"] });
+    for (let i = 0; i < 100 && !existsSync(dbg); i++) await new Promise((r) => setTimeout(r, 50));
+    child.stdin.end();
+    await new Promise((r) => child.on("exit", r));
+    assert.equal(JSON.parse(readFileSync(dbg, "utf8")).kind, "unbound");
+  } finally { f.done(); }
+});
