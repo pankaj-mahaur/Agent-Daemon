@@ -487,8 +487,10 @@ npx agent-daemon-memory flows helpers        # up to 3 tools that help the prese
 npx agent-daemon-memory flows context        # the facts block the presets read
 ```
 
-These verbs exist only in the preview's package. `setup` and `uninstall` print
-"not in this preview". `flows checks` and `flows bind` with no argument list
+These verbs exist only in the preview's package. `setup`, `uninstall` and
+`allow` are covered under [Codex](#codex-full-release) and
+[Host prompts and allow rules](#host-prompts-and-allow-rules).
+`flows checks` and `flows bind` with no argument list
 what is saved, verbatim, with its date; `set` and the slot forms change it, in
 your own terminal only (the same gate as `profile set`). A saved check is one
 line with no control characters, at most 200 characters, at most 8 of them. A

@@ -51,6 +51,9 @@ const toCodex = (s) =>
     .replace(new RegExp(`/${PREFIX}:([a-z][a-z0-9-]*)`, "g"), `$${PREFIX}-$1`)
     .replace(new RegExp(`\\b${PREFIX}:([a-z][a-z0-9-]*)`, "g"), `${PREFIX}-$1`);
 
+// Presets Codex doesn't get yet: `project` comes to Codex with F2 (05-PARTS §5, F1f row).
+export const CODEX_LATER = new Set(["project"]);
+
 const q = (s) => JSON.stringify(String(s));
 const tidy = (s) => s.replace(/\n{3,}/g, "\n\n").replace(/\s+$/, "") + "\n";
 const tomlString = (s) => `"""\n${String(s).replace(/\\/g, "\\\\").replace(/"""/g, '\\"\\"\\"')}"""`;
@@ -79,6 +82,7 @@ export function renderCodex(src, { profile = "default", server = SERVER_PLACEHOL
   };
   for (const [kind, list] of [["preset", src.presets], ["block", src.blocks]]) {
     for (const s of list) {
+      if (kind === "preset" && CODEX_LATER.has(s.front.name)) continue;
       for (const k of Object.keys(s.front)) if (!SOURCE_KEYS[kind].includes(k)) throw new Error(`${s.file}: frontmatter key ${k} isn't allowed in a ${kind}`);
       const script = s.front.script ?? "";
       const preset = script.replace(/-run$/, "");

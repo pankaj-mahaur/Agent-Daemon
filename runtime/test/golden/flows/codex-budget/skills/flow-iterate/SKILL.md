@@ -38,6 +38,7 @@ Every role runs on your session's model: pass no model. Put the role's reasoning
 | validator | balanced | medium |
 | evaluator | fast | low |
 | integrator | balanced | medium |
+| researcher | fast | low |
 
 ## Steps
 
@@ -123,5 +124,6 @@ Profile `default`. `-` = pass no model (the session's own); efforts low, medium,
 | validator | deep | high |
 | evaluator | fast | low |
 | integrator | balanced | medium |
+| researcher | balanced | medium |
 
 Without the data block there is no `quality` profile and no saved setting: say so in the setup-gaps line.

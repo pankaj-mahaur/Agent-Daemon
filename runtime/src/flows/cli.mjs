@@ -34,8 +34,6 @@ export const PROVE = Object.freeze(["typed", "auto"]);
 const DAY = 86400e3;
 // After a successful Apply, refs other than pre-apply-* and applied-* may go after 14 days (03 §2.1).
 const KEEP_DAYS = 14;
-// Every F1-full verb is built (F1e/F1j: setup, uninstall, allow; F1f: checks, bind).
-const FULL_VERBS = new Set([]);
 
 const USAGE = (name) => `${name} flows: the flows preview's settings (presets run in Claude Code).
   flows status                      settings, setup gaps, runs, kept undo points, clean-up commands
@@ -114,10 +112,6 @@ export async function flowsMain(argv = [], o = {}) {
   if (["--help", "-h", "help"].includes(verb)) {
     out(USAGE(name));
     return 0;
-  }
-  if (FULL_VERBS.has(verb)) {
-    out(`flows ${verb} is not in this preview (it comes with the full release). Nothing changed.`);
-    return 1;
   }
   if (verb === "checks" || verb === "bind") return writeVerb(verb, rest, { out, env, isTTY, home, root, now, name, o, readConfig, writeConfig, versionsGate, askLine, configPath, packageName: PRODUCT.package });
   if (verb === "context") return contextVerb(rest, { out, env, home, root, cwd, git: o.git });

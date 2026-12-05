@@ -214,13 +214,10 @@ test("status never prints a path or ref with shell characters as a command", asy
   assert.match(r.out, /by hand/);
 });
 
-test("usage: unknown verbs and options exit 1; F1-full verbs say so", async () => {
+test("usage: unknown verbs and options exit 1", async () => {
   const t = fresh();
   assert.equal((await run(["frob"], t)).code, 1);
   assert.equal((await run(["status", "--bogus"], t)).code, 1);
-  const r = await run(["setup"], t, { token: TOKEN });
-  assert.equal(r.code, 1);
-  assert.match(r.out, /not in this preview/);
   assert.equal((await run(["--help"], t)).code, 0);
 });
 

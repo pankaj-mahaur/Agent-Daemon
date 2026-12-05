@@ -7,13 +7,20 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { assertGolden } from "../testkit/golden.mjs";
 import { loadSources } from "../src/flows/sources.mjs";
-import { codexTierTable, renderCodex, SERVER_PLACEHOLDER } from "../src/flows/render-codex.mjs";
+import { CODEX_LATER, codexTierTable, renderCodex, SERVER_PLACEHOLDER } from "../src/flows/render-codex.mjs";
 
 const SRC = loadSources();
+// `project` reaches Codex with F2; its absence is checked below.
+const CODEX_PRESETS = SRC.presets.filter((s) => !CODEX_LATER.has(s.name));
+
+test("presets held for a later Codex part render no Codex files", () => {
+  const files = renderCodex(SRC);
+  for (const name of CODEX_LATER) assert.ok(!Object.keys(files).some((p) => p.startsWith(`skills/flow-${name}/`)), name);
+});
 const TREE = renderCodex(SRC);
 
 test("every preset and block is a skill folder, every role an agent file", () => {
-  for (const s of SRC.presets) {
+  for (const s of CODEX_PRESETS) {
     assert.ok(TREE[`skills/flow-${s.name}/SKILL.md`], s.name);
     assert.equal(TREE[`skills/flow-${s.name}/agents/openai.yaml`], "policy:\n  allow_implicit_invocation: false\n");
   }
@@ -31,7 +38,7 @@ test("goldens: a profile change re-renders only the skill folders", () => {
   const changed = Object.keys(budget).filter((p) => budget[p] !== TREE[p]);
   assert.ok(changed.length > 0);
   for (const p of changed) assert.match(p, /^skills\/flow-[a-z-]+\/SKILL\.md$/);
-  for (const s of SRC.presets) assertGolden(`flows/codex-budget/skills/flow-${s.name}/SKILL.md`, budget[`skills/flow-${s.name}/SKILL.md`]);
+  for (const s of CODEX_PRESETS) assertGolden(`flows/codex-budget/skills/flow-${s.name}/SKILL.md`, budget[`skills/flow-${s.name}/SKILL.md`]);
 });
 
 test("Codex text: no Claude Code spellings, no model, no workflow tool, labelled unguarded", () => {
@@ -40,7 +47,7 @@ test("Codex text: no Claude Code spellings, no model, no workflow tool, labelled
     assert.doesNotMatch(text, /\/flow:|CLAUDE_PLUGIN_ROOT|CLAUDE_PROJECT_DIR|disable-model-invocation|allowed-tools/, p);
     if (p.endsWith(".toml")) assert.doesNotMatch(text, /^(model|model_reasoning_effort)\s*=/m, p);
   }
-  for (const s of SRC.presets) {
+  for (const s of CODEX_PRESETS) {
     const t = TREE[`skills/flow-${s.name}/SKILL.md`];
     assert.match(t, /no workflow scripts/, s.name);
     assert.match(t, /writes and tests run one part at a time/, s.name);
