@@ -73,8 +73,8 @@ export function skillEvidence(h, skill) {
     if (!r.finished_at) ev.running++;
     else if (Object.hasOwn(ev, r.outcome) && ["done", "stopped", "dropped"].includes(r.outcome)) ev[r.outcome]++;
     if (r.braked) ev.braked++;
-    // Run ids are [A-Za-z0-9-] only (flow-runs RUN_ID), so the LIKE pattern has no wildcards in it.
-    const rows = h.all(`SELECT id, text, ${statusSql()} AS status FROM learnings WHERE tags LIKE ? ORDER BY id`, [`%"flows-run:${r.run_id}"%`]);
+    // instr: an exact, case-sensitive match (LIKE ignores ASCII case).
+    const rows = h.all(`SELECT id, text, ${statusSql()} AS status FROM learnings WHERE instr(tags, ?) > 0 ORDER BY id`, [`"flows-run:${r.run_id}"`]);
     for (const l of rows) {
       if (l.status === "active") {
         ev.lessonsAccepted++;

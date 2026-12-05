@@ -232,7 +232,7 @@ test("new-copy semantics: accepting writes <skill>-v2 beside the original, which
   assert.match(r.lines.join("\n"), /^\+2\. Stop when a check can't run\.$/m, "the user read the change before accepting");
   const dst = path.join(HOME, ".claude", "skills", "gamma-v2");
   assert.equal(fs.readFileSync(path.join(dst, "SKILL.md"), "utf8"), draft.replace("name: gamma", "name: gamma-v2"));
-  assert.equal(fs.readFileSync(path.join(dst, "notes.md"), "utf8"), "supporting file\n", "the skill's other files come along");
+  assert.equal(fs.existsSync(path.join(dst, "notes.md")), false, "only the SKILL.md the user read is written");
   assert.equal(fs.readFileSync(path.join(src, "SKILL.md"), "utf8"), original, "the original is unchanged");
   assert.equal(fs.existsSync(p.file), false, "the proposal was filed");
   // the next proposal for the same skill names the next free copy

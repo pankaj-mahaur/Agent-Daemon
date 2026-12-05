@@ -237,7 +237,8 @@ export async function proposeCopy({ skill, draft, evidence, lines, host = "claud
  * against the original, which stays). → { ok:true, meta, body, dst, diffFor, expect } | { ok:false, text }
  */
 export async function previewCopy(file, { cwd = null, home = homeDir() } = {}) {
-  const p = parseCopyProposal(await fs.readFile(file, "utf8"));
+  const raw = await fs.readFile(file, "utf8");
+  const p = parseCopyProposal(raw);
   if (!p) return { ok: false, text: COPY_TEXTS.damaged };
   if (p.error) return { ok: false, text: p.error };
   const { meta, body } = p;
@@ -248,7 +249,7 @@ export async function previewCopy(file, { cwd = null, home = homeDir() } = {}) {
   const problem = copyProblem(base, body, meta.copy);
   if (problem) return { ok: false, text: problem, meta, body };
   const diffFor = (color = false) => unifiedDiff(visible(base), visible(body), { from: `${meta.skill} (stays)`, to: `${meta.copy} (new copy)`, color });
-  return { ok: true, meta, body, dst: where.dst, srcDir: src?.dir ?? null, drift: Boolean(src) && meta["base-sha256"] !== skillSha(base), diffFor, expect: skillSha(body) };
+  return { ok: true, meta, body, dst: where.dst, srcDir: src?.dir ?? null, drift: Boolean(src) && meta["base-sha256"] !== skillSha(base), diffFor, expect: skillSha(raw) };
 }
 
 /**
@@ -260,32 +261,22 @@ export async function applyCopy(file, { cwd = null, home = homeDir(), expect } =
   if (!p.ok) return p;
   if (expect && expect !== p.expect) return { ok: false, text: COPY_TEXTS.changed };
   await fs.mkdir(path.dirname(p.dst), { recursive: true });
+  // Checked again after the parent exists: a folder linked in meanwhile is caught here.
+  const again = copyDestination(p.meta.copy, { host: p.meta.host, home, cwd });
+  if (!again.ok || again.dst !== p.dst) return { ok: false, text: again.text ?? COPY_TEXTS.changed };
   try {
     await fs.mkdir(p.dst); // not recursive: an existing folder fails here, never overwritten
   } catch (e) {
     if (e.code === "EEXIST") return { ok: false, text: COPY_TEXTS.exists(p.dst) };
     throw e;
   }
-  // The skill's other files come along (regular files only, never links); SKILL.md is the copy's.
-  if (p.srcDir) {
-    const from0 = realpathSync(p.srcDir);
-    await fs.cp(from0, p.dst, {
-      recursive: true,
-      force: false,
-      errorOnExist: false,
-      filter: (from) => {
-        try {
-          if (from === from0) return true;
-          const st = lstatSync(from);
-          if (st.isSymbolicLink()) return false;
-          return st.isDirectory() || path.relative(from0, from) !== "SKILL.md";
-        } catch {
-          return false;
-        }
-      },
-    });
+  // Only SKILL.md, the text the user read: the source's other files are never copied unseen.
+  try {
+    await fs.writeFile(path.join(p.dst, "SKILL.md"), p.body, { encoding: "utf8", flag: "wx" });
+  } catch (e) {
+    await fs.rm(p.dst, { recursive: true, force: true }).catch(() => {});
+    throw e;
   }
-  await fs.writeFile(path.join(p.dst, "SKILL.md"), p.body, { encoding: "utf8", flag: "wx" });
   const done = path.join(path.dirname(file), "..", "applied");
   try {
     await fs.mkdir(done, { recursive: true });

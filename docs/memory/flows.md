@@ -668,7 +668,8 @@ written to a skills folder until you accept it.
 - **A new copy, the original stays.** An accepted proposal is written as a new
   folder `<skill>-v2` (then `-v3`, …) in your user-level skills folder
   (`~/.claude/skills`, or `~/.agents/skills` for Codex), with its frontmatter
-  name set to match and the skill's other files copied along. An existing
+  name set to match. Only that SKILL.md is written (the one you read); the
+  skill's other files are not copied. An existing
   folder is never overwritten, and the original is not edited.
 - **Never a plugin cache or a repo.** A destination that resolves into a
   plugin's cache, marketplace or data folder is refused, and so is one that
