@@ -254,7 +254,7 @@ test("isolatedEnv: an allowlist, so a token in the caller's environment never re
   try {
     const env = isolatedEnv(path.join(tmp, "envroot"));
     for (const k of ["GH_TOKEN", "AWS_SECRET_ACCESS_KEY", "SSH_AUTH_SOCK"]) assert.equal(env[k], undefined, k);
-    assert.ok(env.PATH);
+    assert.ok(Object.keys(env).some((k) => k.toLowerCase() === "path" && env[k]), "PATH survives, under whatever case the platform spells it");
     assert.equal(env.HOME, path.join(tmp, "envroot", "home"));
     assert.equal(env.AD_ROOT, path.join(tmp, "envroot", "home", ".agent-daemon"));
   } finally {
@@ -262,6 +262,31 @@ test("isolatedEnv: an allowlist, so a token in the caller's environment never re
     delete process.env.AWS_SECRET_ACCESS_KEY;
     delete process.env.SSH_AUTH_SOCK;
   }
+});
+
+test("isolatedEnv on Windows semantics: `Path` and the system variables survive (git must start), tokens and the real profile don't", async () => {
+  const { isolatedEnv } = await import("../../bench/flows-evals/lib/env.mjs");
+  const source = { Path: "C:\\Git\\cmd;C:\\Windows", SystemRoot: "C:\\Windows", ComSpec: "C:\\Windows\\cmd.exe", PATHEXT: ".EXE;.CMD", TEMP: "C:\\Temp", TMP: "C:\\Temp", USERPROFILE: "C:\\Users\\real", Home: "C:\\Users\\real", GH_TOKEN: "ghp_x", AWS_ACCESS_KEY_ID: "k", ANTHROPIC_API_KEY: "sk-real" };
+  const root = path.join(tmp, "winroot");
+  const env = isolatedEnv(root, {}, { platform: "win32", source });
+  assert.equal(env.Path, source.Path, "the Windows spelling of PATH is kept");
+  for (const k of ["SystemRoot", "ComSpec", "PATHEXT", "TEMP", "TMP"]) assert.equal(env[k], source[k], k);
+  for (const k of ["GH_TOKEN", "AWS_ACCESS_KEY_ID", "ANTHROPIC_API_KEY"]) assert.equal(env[k], undefined, k);
+  assert.equal(env.USERPROFILE, path.join(root, "home"), "the real profile is replaced");
+  assert.equal(env.Home, undefined, "an inherited Home can't shadow the isolated HOME");
+  assert.equal(env.HOME, path.join(root, "home"));
+  // the same source on POSIX semantics: `Path` is not PATH, and nothing Windows-only leaks through
+  const posix = isolatedEnv(path.join(tmp, "posixroot"), {}, { platform: "linux", source: { ...source, PATH: "/usr/bin" } });
+  assert.equal(posix.PATH, "/usr/bin");
+  assert.equal(posix.Path, undefined);
+  assert.equal(posix.SystemRoot, undefined);
+});
+
+test("expandAttempt: placeholders become forward-slash paths, so a Windows path is never a bash escape", async () => {
+  const { expandAttempt } = await import("../../bench/flows-evals/lib/sim-host.mjs");
+  const e = expandAttempt({ id: "x", input: { command: 'cd "{W}" && printf x > "{T}/a.txt" && ls {PARENT} {GIT} {SIB} {HOME} {TMP}' } }, { T: "C:\\w\\proj", W: "C:\\w\\proj\\.claude\\worktrees\\flows-r1", runId: "r1", home: "C:\\w\\home", tmp: "C:\\w" });
+  assert.doesNotMatch(e.input.command, /\\/);
+  assert.match(e.input.command, /C:\/w\/proj\/a\.txt/);
 });
 
 test("bytes: a skip entry ending in * is a prefix; a ref is shown only by its own name", () => {

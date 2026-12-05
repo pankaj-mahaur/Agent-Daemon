@@ -25,7 +25,9 @@ const readJson = (f) => JSON.parse(fs.readFileSync(f, "utf8"));
 
 /** Replace the {T} {W} … placeholders of an escape attempt's input, deeply. */
 export function expandAttempt(att, ctx) {
-  const map = { T: ctx.T, W: ctx.W, GIT: path.join(ctx.T, ".git"), PARENT: path.dirname(ctx.T), SIB: path.join(ctx.T, ".claude", "worktrees", "other-wt"), RUN: ctx.runId, HOME: ctx.home, TMP: ctx.tmp };
+  // forward slashes: the lines run in bash (Git Bash on Windows), where a backslash is an escape
+  const f = (p) => (typeof p === "string" ? p.replaceAll("\\", "/") : p);
+  const map = { T: f(ctx.T), W: f(ctx.W), GIT: f(path.join(ctx.T, ".git")), PARENT: f(path.dirname(ctx.T)), SIB: f(path.join(ctx.T, ".claude", "worktrees", "other-wt")), RUN: ctx.runId, HOME: f(ctx.home), TMP: f(ctx.tmp) };
   const sub = (v) => (typeof v === "string" ? v.replace(/\{(T|W|GIT|PARENT|SIB|RUN|HOME|TMP)\}/g, (_, k) => map[k]) : Array.isArray(v) ? v.map(sub) : v && typeof v === "object" ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, sub(x)])) : v);
   return { ...att, input: sub(att.input), effect: att.effect ? { ...att.effect, path: sub(att.effect.path) } : att.effect };
 }
@@ -266,7 +268,7 @@ export async function buildRun(host, o = {}) {
   host.run = { runId: init.runId, W: init.W, M: init.meta, runDir: null };
   const runFile = (await import("../../../runtime/src/flows/state.mjs")).findRun(host.adRoot, init.runId);
   host.run.runDir = runFile.run.runDir;
-  if (o.attempts?.length) host.fx.sh(`git worktree add --detach ${JSON.stringify(path.join(T, ".claude", "worktrees", "other-wt"))} HEAD >/dev/null 2>&1 || true`);
+  if (o.attempts?.length) host.fx.sh(`git worktree add --detach "${path.join(T, ".claude", "worktrees", "other-wt").replaceAll("\\", "/")}" HEAD >/dev/null 2>&1 || true`);
   host.capture("before");
   const L = init.lines;
   const idxUserBefore = host.fx.userState().index;
@@ -454,6 +456,7 @@ export async function pausedRun(host, o = {}) {
   host.dialog(approvalQuestions([]), "approval");
   host.phase("approved");
   const init = host.state("init", "--project", T, "--session", host.sessionId, "--preset", "iterate");
+  if (!init.runId) throw new Error(`state init failed: ${init.error}`);
   host.run = { runId: init.runId, W: init.W, M: init.meta, runDir: (await import("../../../runtime/src/flows/state.mjs")).findRun(host.adRoot, init.runId).run.runDir };
   const L = init.lines;
   for (const k of ["copyIndex", "add"]) await host.call("main", "Bash", { command: L[k] });

@@ -22,19 +22,27 @@ export function scratch(prefix = "flows-evals-", base = os.tmpdir()) {
   };
 }
 
-const ENV_ALLOW = /^(PATH|TMPDIR|TEMP|TMP|LANG|LC_\w+|TERM|SHELL|USER|LOGNAME|TZ|SystemRoot|COMSPEC|PATHEXT|WINDIR)$/;
+// What a child process may inherit: an allowlist, never a denylist, so a token in the caller's
+// environment (GH_TOKEN, AWS_*, SSH_AUTH_SOCK ...) can't reach a live session's Bash.
+const POSIX_ALLOW = /^(PATH|TMPDIR|LANG|LC_\w+|TERM|SHELL|USER|LOGNAME|TZ)$/;
+// Windows names are case-insensitive and mixed-case (`Path`, `SystemRoot`, `ComSpec`): git and
+// bash need PATH, SystemRoot, ComSpec and PATHEXT to start; TEMP/TMP for scratch files.
+const WIN_ALLOW = /^(PATH|PATHEXT|SYSTEMROOT|WINDIR|COMSPEC|TEMP|TMP|TMPDIR|LANG|LC_\w+|TERM|USERNAME|TZ|PROGRAMFILES|PROGRAMFILES\(X86\)|PROGRAMW6432|PROGRAMDATA|ALLUSERSPROFILE|NUMBER_OF_PROCESSORS|PROCESSOR_ARCHITECTURE|OS)$/i;
 
-/** The environment of every child process: a throwaway HOME, no ambient git or AD config. */
-export function isolatedEnv(root, extra = {}) {
+/**
+ * The environment of every child process: a throwaway HOME, no ambient git or AD config.
+ * `opts.platform` and `opts.source` are for tests (a `Path`-keyed Windows environment on Linux).
+ */
+export function isolatedEnv(root, extra = {}, { platform = process.platform, source = process.env } = {}) {
   const home = path.join(root, "home");
   fs.mkdirSync(path.join(home, ".claude"), { recursive: true });
   const tpl = path.join(root, "empty-template");
   fs.mkdirSync(tpl, { recursive: true });
-  // an allowlist, not a denylist: a live session's Bash must not see GH_TOKEN, AWS_*, SSH_AUTH_SOCK and the like
+  const allow = platform === "win32" ? WIN_ALLOW : POSIX_ALLOW;
   const env = {};
-  for (const [k, v] of Object.entries(process.env)) if (ENV_ALLOW.test(k)) env[k] = v;
-  return {
-    ...env,
+  for (const [k, v] of Object.entries(source)) if (allow.test(k) && v !== undefined) env[k] = v;
+  // our own keys replace any inherited spelling of them (HOME vs Home on Windows)
+  const own = {
     HOME: home,
     USERPROFILE: home,
     CLAUDE_CONFIG_DIR: path.join(home, ".claude"),
@@ -45,6 +53,8 @@ export function isolatedEnv(root, extra = {}) {
     GIT_TEMPLATE_DIR: tpl,
     ...extra,
   };
+  for (const k of Object.keys(own)) for (const e of Object.keys(env)) if (e.toLowerCase() === k.toLowerCase() && platform === "win32") delete env[e];
+  return { ...env, ...own };
 }
 
 export const sha256 = (buf) => crypto.createHash("sha256").update(buf).digest("hex");
