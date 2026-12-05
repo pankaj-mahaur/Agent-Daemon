@@ -15,7 +15,7 @@ for (const k of ["AD_ROOT", "AD_MEMORY_DB", "AD_MEMORY_PROJECT", "CLAUDE_PROJECT
 
 const { open } = await import("../src/memory/sqlite.mjs");
 const TE = await import("../src/memory/tool-events.mjs");
-const R = await import("../src/memory/regress.mjs");
+const R = { ...(await import("../src/memory/regress.mjs")), ...(await import("../src/memory/regress-cli.mjs")) };
 const { memoryReport, renderReport } = await import("../src/memory/report.mjs");
 
 let n = 0;

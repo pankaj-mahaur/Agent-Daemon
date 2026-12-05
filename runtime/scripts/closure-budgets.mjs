@@ -20,8 +20,10 @@ export const BUDGETS = Object.freeze({
     forbiddenBare: ["chokidar"],
   }),
   // Measured 5 Dec 2026: 124 files, 1,217,720 bytes.
+  // 5 Dec 2026, G2.1: 146 files. The plugin's report shows the repeat-mistake rate, so
+  // memory/regress.mjs (its read side) ships; the regress command is CLI-only (regress-cli.mjs).
   "plugin-server": Object.freeze({
-    maxFiles: 145,
+    maxFiles: 146,
     maxBytes: 1_400_000,
     // The installer and the CLI never run inside a plugin; a plugin can't install npm packages.
     forbiddenPaths: [/^src\/engine\//, /^src\/harness\//, /^src\/tui\//, /^src\/cli-full\.mjs$/, /^src\/cli\.mjs$/, /^src\/instrument\.mjs$/, /^src\/auth\//, /^src\/orchestration\//, /^src\/daemon\//, /^src\/memory-install\//],
