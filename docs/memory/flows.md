@@ -507,6 +507,7 @@ npx agent-daemon-memory flows helpers        # up to 3 tools that help the prese
 npx agent-daemon-memory flows context        # the facts block the presets read
 npx agent-daemon-memory flows enforce on     # preview, off by default: ask when a flows run differs from the saved profile and caps
 npx agent-daemon-memory flows runs list      # the newest runs, their counters, brakes, lessons and proposals
+npx agent-daemon-memory flows skills scan    # opt in: index your own skills (names and descriptions only)
 ```
 
 These verbs exist only in the preview's package. `setup`, `uninstall` and
@@ -527,6 +528,38 @@ as `slot=name`; it never prints a check's text. With the full `ad` runtime,
 next to the typed `/flow:fix` and `/flow:project`; `debug-triage` has no flows
 counterpart and stays too (`flows bind debug debug-triage` offers it to `fix`).
 
+## Your own skills (F3)
+
+Off by default. `flows skills scan`, in your own terminal (the same gate as
+`profile set`), indexes the skills in your folders (`~/.claude/skills`,
+`~/.codex/skills`, `~/.agents/skills`) and in the current project's
+(`.claude/skills`, `.agents/skills`). From each `SKILL.md` it reads the
+frontmatter only: it reads from the first byte in 256-byte steps and stops at
+the closing `---` line (or 8 KB, or a first line that isn't `---`), so at most
+one step reaches past the frontmatter and nothing after it is parsed or kept.
+It keeps each skill's `name` and `description`, and the words drawn from them,
+in `~/.agent-daemon/flows/skills-index.json` (mode 600, at most 500 skills).
+Nothing in it leaves your machine except skill names, as below.
+
+- `flows skills`: on or off, the scan date, and the names indexed.
+- `flows skills suggest`: which of your skills fit each `flows bind` slot,
+  matched on name and description, with the `flows bind` line to save one.
+  It saves nothing.
+- Skill hints: with an index, each prompt you type gets at most two of your
+  skills' names when their name and description match the prompt's words (a
+  project's skills only in that project; none for short prompts or "don't use
+  skills"). Only names reach the model. The hint reads the cached index, never
+  a skill folder; without an index it costs one file check. Measured on Linux,
+  a 500-skill index adds about 20–40 ms to `prompt.submit` against its
+  250 ms budget; the Windows budget is 900 ms (`hook-latency.test.mjs`), and
+  the strict gate holds the hint to a fifth of the budget's work part.
+- `ad doctor` (full runtime): a `flows.skill-overlap` row for each indexed
+  skill named like a flows preset, block or skill (`plan`, or `flow-plan`):
+  type `/flow:plan` to be sure which one runs.
+
+Scan again after adding or changing a skill. `flows skills off` removes the
+index, and with it the hints, suggestions and doctor rows.
+
 ## Where things live
 
 - `~/.agent-daemon/flows/config.json`: your saved profile, caps, checks and bindings.
@@ -534,6 +567,8 @@ counterpart and stays too (`flows bind debug debug-triage` offers it to `fix`).
   guard's log, the leak check and backups of `.git/config` and `.git/hooks`
   for comparison.
 - `~/.agent-daemon/flows/sessions/`: which run is live in which session.
+- `~/.agent-daemon/flows/skills-index.json`: your skills index, only after
+  `flows skills scan` (see [Your own skills](#your-own-skills-f3)).
 - In your repository: `.claude/worktrees/flows-<run-id>/` and
   `refs/flows/<run-id>/`.
 

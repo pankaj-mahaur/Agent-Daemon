@@ -248,6 +248,8 @@ async function main() {
       }
       const parts = receipt?.context ? [receipt.context] : [];
       if (!memoryOnly) parts.push(await quietly(async () => (await import("../src/hooks/capability-route-advice.mjs")).routeAdviceContext(input)));
+      // F3: the user's own skills that fit the prompt, from the opt-in index only (no index, one stat).
+      if (source?.typed !== false) parts.push(await quietly(async () => (await import("../src/hooks/flows-skill-hints.mjs")).skillHintContext(input)));
       // Prompt-time recall (plan L6): only into a host that honours it, named by a positive
       // signal; a typed recall already answered.
       if (recallHost !== "unknown" && recallCmd === null && !(await pluginSkips("query-retrieve", host))) {
