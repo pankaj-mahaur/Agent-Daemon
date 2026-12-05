@@ -23,6 +23,9 @@ All notable changes to agent-daemon. Format: [Keep a Changelog](https://keepacha
 - **Test runs no longer leave folders in the temp folder.** A full run used to leave about 50 (`ad-uph`, `ad-apply-dedup`, `ad-journal`, `agent-daemon-launch`, `ad-drain`, `ad-tmux` and others), and hundreds with the real home (one `ad-test-locks-<pid>` and `ad-test-launch-<pid>` per test process). Those per-process folders are now removed when the process exits; the engine removes its temp launch folder when it exits; and each leaking test file removes its folders when done.
 - **The real-engine terminal UI test no longer leaves an empty `/tmp/.git`.** The engine's Linux sandbox mounted a read-only `.git` inside its writable `/tmp` root, and while that folder existed 5 other tests failed. The test engine home now keeps `/tmp` and `$TMPDIR` out of the sandbox's writable roots.
 
+### Held for after the launch
+- **Project binding per host (G1.1).** The memory server now knows what VS Code, Cursor and Kiro give it. It binds from `--project ${workspaceFolder}`, or from the working folder where the host documents it. It never binds a working folder inside a plugin root the host announced (`PLUGIN_ROOT`, `CLAUDE_PLUGIN_ROOT`, `CURSOR_PLUGIN_ROOT`), or any working folder on Kiro and Agent Plugins hosts. A value the host left unexpanded is skipped with a note. When unbound, every project tool says how to bind on that host. `--host kiro` is new. The spike results: [`docs/memory/host-binding.md`](docs/memory/host-binding.md).
+
 ## [3.2.0] — 2026-11-16
 
 ### Added

@@ -64,7 +64,7 @@ A host gets skills only when ad's memory is installed there. A skill you accepte
   - If a host leaves `${PLUGIN_ROOT}` as it is (Cursor does), Node can't find the server script, and the host shows the server as failed: use the installer for that host.
   - Any other argument left unexpanded stops the server with `agent-daemon-memory: the host didn't expand …; this host needs the installer route.` instead of reading a wrong path. An unexpanded `--project` is only skipped.
 - **The Gemini extension** gets only Gemini's safe variables (HOME, PATH…), so it uses `~/.agent-daemon`. If you set `AD_ROOT`, use the installer, which writes it into the entry. An installer entry and the extension don't run twice: Gemini lets the `settings.json` server of the same name win.
-- **Agent Plugins hosts** start the server in the plugin's folder. It never binds to that folder, or to a repository around it, so it serves no notes unless the host passes a project.
+- **Agent Plugins hosts** start the server in the plugin's folder. It never binds to that folder, or to a repository around it, so it serves no notes unless the host passes a project. Which signal binds on which host: [host-binding.md](host-binding.md).
 - **The installer's VS Code entry** goes in `~/.copilot/mcp-config.json`, which the Copilot CLI reads too: there the server runs with `--host vscode` as well. A `~/.copilot` folder made by the CLI alone also counts as VS Code being installed.
 
 ## Building the packages
