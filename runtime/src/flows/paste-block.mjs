@@ -1,9 +1,9 @@
 // `flows status --allow`: the allow-rule paste block (plugin-skills-workflows 03 §2.1 "Allow
 // rules", v15.2; FD44; S-WF 08 §8). Narrow rules only: the run's git lines as exact templates in
 // the `git -C` form with a mid-pattern wildcard (never `cd … && git`, which no rule can lift,
-// and never a prefix rule that would allow anything after `env GIT_INDEX_FILE=…`), the four
-// `Workflow(flow:<x>-run)` rules, the bare-name rule for the plugin's read-only bin/ command,
-// and in default mode the one Edit/Write path pair for the workspaces. Nothing for protected
+// and never a prefix rule that would allow anything after `env GIT_INDEX_FILE=…`), one
+// `Workflow(flow:<preset>-run)` rule per PRESETS entry, the bare-name rule for the plugin's
+// read-only bin/ command, and in default mode the one Edit/Write path pair for the workspaces. Nothing for protected
 // paths (they can't be pre-approved) and never `flows-apply`: its prompt is the user's consent.
 //
 // F1c's `flows status` (runtime/src/flows/cli.mjs, another lane) calls pasteBlock(); until it

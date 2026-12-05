@@ -266,7 +266,7 @@ test("the readers: tar (with a pax long name) and zip, stored and deflated", () 
   assert.deepEqual(flowsHits("x/src/flows", ""), [{ where: "x/src/flows", why: "the flows source folder" }]);
   assert.deepEqual(flowsHits("x/workflows/a.md", "OAuth flows; ad workflows"), []);
   // F1e/F1j text in the memory installer's shared files.
-  assert.deepEqual(flowsHits("npm/dist/src/memory-install/codex-skills.mjs", 'const M = ".flows-skill.json";'), [{ where: "npm/dist/src/memory-install/codex-skills.mjs", why: "the flows skill marker" }]);
+  assert.deepEqual(flowsHits("npm/dist/src/memory-install/skills.mjs", 'const M = ".flows-skill.json";'), [{ where: "npm/dist/src/memory-install/skills.mjs", why: "the flows skill marker" }]);
   assert.deepEqual(flowsHits("npm/dist/src/memory-install/ledger2.mjs", 'if (item.kind === "allow-rule") {}'), [{ where: "npm/dist/src/memory-install/ledger2.mjs", why: "a flows ledger kind" }]);
   assert.deepEqual(flowsHits("npm/dist/src/memory-install/ledger2.mjs", "an agent file; allow rules"), []);
 });

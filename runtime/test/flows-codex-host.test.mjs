@@ -81,6 +81,30 @@ test("setup → uninstall leaves the Codex home identical; user files kept", asy
   assert.equal(fs.existsSync(flowsLedgerPath(t.root)), false);
 });
 
+test("uninstall --host codex leaves the Claude Code allow rules; allow --remove and a bare uninstall take them back", async () => {
+  const t = setup();
+  const file = path.join(t.project, ".claude", "settings.local.json");
+  await run(["setup", "--host", "codex"], t);
+  assert.match((await run(["setup", "--host", "codex"], t)).text, /\$flow-fix/);
+  await run(["allow", "--write"], t);
+  const withRules = fs.readFileSync(file, "utf8");
+  const u = await run(["uninstall", "--host", "codex"], t);
+  assert.equal(u.code, 0, u.text);
+  assert.equal(fs.existsSync(path.join(t.codex, "skills", "flow-build")), false);
+  assert.equal(fs.readFileSync(file, "utf8"), withRules);
+  assert.ok(fs.existsSync(flowsLedgerPath(t.root)), "the allow-rule ledger items stay");
+  const r = await run(["allow", "--remove"], t);
+  assert.equal(r.code, 0, r.text);
+  assert.deepEqual(snapshot(t.project), {});
+  assert.equal(fs.existsSync(flowsLedgerPath(t.root)), false);
+  // A bare uninstall does both.
+  await run(["setup", "--host", "codex"], t);
+  await run(["allow", "--write"], t);
+  await run(["uninstall"], t);
+  assert.deepEqual(snapshot(t.project), {});
+  assert.equal(fs.existsSync(path.join(t.codex, "skills", "flow-build")), false);
+});
+
 test("uninstall keeps a flows file the user changed", async () => {
   const t = setup();
   await run(["setup", "--host", "codex"], t);

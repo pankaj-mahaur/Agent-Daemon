@@ -375,7 +375,8 @@ The plugin's server prints the same block without the npm package:
 
 Paste its JSON into `.claude/settings.local.json` under `permissions.allow`.
 It holds the run's snapshot and diff lines as exact `git -C` templates, the
-four `Workflow(flow:<preset>-run)` rules, `Bash(flows-pointer-check:*)` (a
+one `Workflow(flow:<preset>-run)` rule per preset (six: build, iterate,
+critique, parallel, fix, project), `Bash(flows-pointer-check:*)` (a
 read-only command), and in default mode one `Edit` / `Write` pair for
 `.claude/worktrees/**`. `--root` adds the main thread's base snapshot lines
 (leave it out and those still prompt). `flows status` shows whether the rules
@@ -392,15 +393,17 @@ subagent edit outside the workspace in either mode.
 `.claude/settings.local.json`, in your own terminal only (agents are refused).
 Each rule is recorded in flows' own ledger (`~/.agent-daemon/flows/ledger.json`);
 a rule you already had is recorded as yours. `flows allow --remove` or
-`flows uninstall` takes back exactly flows' rules: yours stay, and the file goes
-only if flows created it and nothing else is in it.
+`flows uninstall` (with no `--host`, which also removes the Codex items) takes
+back exactly flows' rules: yours stay, and the file goes only if flows created
+it and nothing else is in it. `flows uninstall --host codex` leaves these rules.
 
 ## Codex (full release)
 
 `npx agent-daemon-memory flows setup --host codex`, in your own terminal, puts
 the presets into your Codex CLI: one skill folder per preset and block
 (`$CODEX_HOME/skills/flow-<name>/`, typed `$flow-build`, `$flow-iterate`,
-`$flow-critique`, `$flow-parallel`; presets never start on their own) and one
+`$flow-critique`, `$flow-parallel`, `$flow-fix`; presets never start on their
+own; `project` comes to Codex with F2) and one
 agent file per role (`$CODEX_HOME/agents/flow-<role>.toml`, with no model or
 effort). Differences from Claude Code:
 
@@ -420,8 +423,11 @@ effort). Differences from Claude Code:
 
 Setup never overwrites a folder or file it didn't write, or one you changed.
 `flows uninstall --host codex` removes exactly what setup wrote and leaves the
-rest of `$CODEX_HOME` as it was; memory's own uninstall never touches flows'
-items (they live in flows' ledger, not memory's).
+rest of `$CODEX_HOME` as it was. It does not touch the Claude Code allow rules
+(`flows allow --write` wrote those): `flows allow --remove [--project <dir>]`
+takes them back, and a bare `flows uninstall` removes both. Memory's own
+uninstall never touches flows' items (they live in flows' ledger, not
+memory's).
 
 ## Fallbacks
 

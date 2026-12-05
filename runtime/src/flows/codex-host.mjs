@@ -127,7 +127,8 @@ export async function setupCodex(ctx, { now = new Date() } = {}) {
   }
   await writeLedger2(ctx.root, ledger, { file });
   lines.push(`flows for Codex: ${wrote} written, ${plan.filter((p) => p.action === "same").length} already current, ${plan.filter((p) => p.action === "keep").length} kept (profile ${profile}).`);
-  lines.push("Presets: $flow-build, $flow-iterate, $flow-critique, $flow-parallel. Workspaces on Codex are unguarded (no hook screens the agents' edits); the leak check and per-file undo still apply.");
+  const presets = plan.filter((p) => p.kind === "skill-dir" && p.action !== "keep").map((p) => `$${p.name}`);
+  lines.push(`Presets: ${presets.join(", ")}. Workspaces on Codex are unguarded (no hook screens the agents' edits); the leak check and per-file undo still apply.`);
   return { code: 0, lines };
 }
 
@@ -170,7 +171,8 @@ export async function uninstallCodex(ctx, { now = new Date() } = {}) {
 }
 
 const HOST_USAGE = `flows setup --host codex            install the presets into your Codex CLI (skill folders, agent files)
-flows uninstall [--host codex]      remove what flows setup and flows allow --write wrote (yours is kept)
+flows uninstall --host codex        remove what flows setup wrote into your Codex CLI (yours is kept; allow rules stay)
+flows uninstall                     the same, and take back the allow rules flows allow --write wrote
 flows allow --write [--mode acceptEdits] [--project <dir>]   write the allow rules into .claude/settings.local.json
 flows allow --remove [--project <dir>]                       take back exactly those rules`;
 
@@ -184,6 +186,8 @@ export async function hostVerbs(verb, rest, o) {
   else if (verb === "uninstall" && (rest.length === 0 || (host === "codex" && rest.length === 2)))
     run = async () => {
       const a = await uninstallCodex(ctxOf(o), { now });
+      // --host codex removes only the Codex items; a bare uninstall also takes back the allow rules.
+      if (host === "codex") return a;
       const { removeAllowRules } = await import("./allow-write.mjs");
       const b = await removeAllowRules({ root, now });
       return { code: Math.max(a.code, b.code), lines: [...a.lines, ...b.lines] };

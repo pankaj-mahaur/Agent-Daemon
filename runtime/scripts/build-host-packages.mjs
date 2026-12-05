@@ -44,6 +44,7 @@ import { EXEC_FORM_MIN_VERSION } from "../src/hooks/routes.mjs";
 import { iconPng } from "./plugin-icon.mjs";
 import { loadSources } from "../src/flows/sources.mjs";
 import { renderClaude } from "../src/flows/render-claude.mjs";
+import { PRESETS as FLOWS_PRESETS } from "../src/flows/paste-block.mjs";
 import { buildFlowsPacks } from "./build-flows-packs.mjs";
 
 const RUNTIME = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -374,7 +375,7 @@ function buildRegistry(out, version) {
 // built only on request (`--target flows`), never with the memory targets, so no memory release
 // carries it (F1r's release-flows-check fails any launch-line build that does).
 //   <out>/flows: .claude-plugin/marketplace.json, README.md
-//     plugins/flow/{.claude-plugin/plugin.json, skills/, agents/ (9), workflows/ (4),
+//     plugins/flow/{.claude-plugin/plugin.json, skills/, agents/ and workflows/ (one script per preset),
 //       hooks/hooks.json (the run guard), server/flows.mjs + its closure, bin/flows-apply,
 //       bin/flows-pointer-check, README.md, LICENSE, NOTICE}
 export const FLOWS_TARGET = "flows";
@@ -384,7 +385,7 @@ export const FLOWS_LISTED = `${PRODUCT.package} flows`;
 export const FLOWS_SERVER_ENTRY = "src/flows/server.mjs";
 /** The tools the guard screens (03 §2.1): memory's launch matchers plus two edit tools. */
 export const FLOWS_GUARD_MATCHER = "Edit|Write|MultiEdit|NotebookEdit|Bash|PowerShell";
-const FLOWS_DESCRIPTION = "Typed presets for Claude Code (build, iterate, critique, parallel) that run in a guarded git workspace and apply back per file, with undo. Preview.";
+const FLOWS_DESCRIPTION = `Typed presets for Claude Code (${FLOWS_PRESETS.join(", ")}) that run in a guarded git workspace and apply back per file, with undo. Preview.`;
 
 const FLOWS_SERVER_MAIN = `#!/usr/bin/env node
 // ${FLOWS_LISTED}: the plugin's server entry (built by runtime/scripts/build-host-packages.mjs).
@@ -412,7 +413,7 @@ export const flowsHooks = () => ({
 function flowsReadme(version) {
   return `# ${FLOWS_LISTED} (preview)
 
-Typed presets for Claude Code: \`/${FLOWS_PLUGIN}:build\`, \`/${FLOWS_PLUGIN}:iterate\`, \`/${FLOWS_PLUGIN}:critique\`, \`/${FLOWS_PLUGIN}:parallel\`. A run works in its own git worktree under \`.claude/worktrees/\`, made from a snapshot of your current state; nothing reaches your files until you pick **Apply**, which writes per file (checked right before each write) and can be undone with \`/${FLOWS_PLUGIN}:undo\`.
+Typed presets for Claude Code: ${FLOWS_PRESETS.map((p) => `\`/${FLOWS_PLUGIN}:${p}\``).join(", ")}. A run works in its own git worktree under \`.claude/worktrees/\`, made from a snapshot of your current state; nothing reaches your files until you pick **Apply**, which writes per file (checked right before each write) and can be undone with \`/${FLOWS_PLUGIN}:undo\`.
 
 Version ${version}. Preview: not part of the ${PRODUCT.package} launch release.
 
@@ -435,7 +436,7 @@ It is screening, not a sandbox: reads (Read, Grep, Glob) are not screened, a pro
 
 ## Allow rules
 
-\`node "<plugin>/server/flows.mjs" status --allow --project <your repo>\` prints narrow rules to paste into \`.claude/settings.local.json\`: the run's git lines in \`git -C\` form, the four workflows and, in default mode, one Edit/Write pair for \`.claude/worktrees\`. \`flows-apply\` is never in it: its prompt is your yes to writing your files.
+\`node "<plugin>/server/flows.mjs" status --allow --project <your repo>\` prints narrow rules to paste into \`.claude/settings.local.json\`: the run's git lines in \`git -C\` form, one \`Workflow(flow:<preset>-run)\` rule per preset and, in default mode, one Edit/Write pair for \`.claude/worktrees\`. \`flows-apply\` is never in it: its prompt is your yes to writing your files.
 
 ## Known limits
 

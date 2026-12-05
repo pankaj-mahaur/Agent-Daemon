@@ -159,7 +159,11 @@ export async function main(argv = process.argv.slice(2), { log = (l) => console.
   }
   // F1c (the held flows/preview branch only; F1r's release check flags this verb): the flows
   // preview's settings. Its set verbs need the review token, in your own terminal (F1s).
-  if (cmd === "flows") return (await import("../flows/cli.mjs")).flowsMain(rest, { out: log, env, isTTY, name: PRODUCT.package });
+  if (cmd === "flows") {
+    // The package version stamps the Codex skill marker and flows' ledger items.
+    const { version } = (await import("./install.mjs")).makeContext({ env, ...ctxOpts });
+    return (await import("../flows/cli.mjs")).flowsMain(rest, { out: log, env, isTTY, name: PRODUCT.package, version });
+  }
   // L8: your learnings (memory/learnings-cli.mjs): list, show, edit, forget, export, import.
   if (cmd === "learnings") return (await import("../memory/learnings-cli.mjs")).learningsMain(rest[0], rest.slice(1), { out: log });
   const flags = parseFlags(rest);

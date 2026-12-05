@@ -1451,13 +1451,13 @@ flows is a preview that isn't in the current release (it ships after the launch)
 
 **Fix:** usually none: the agent retries in the allowed form. If the pointer can't be read, stop the run and start again; the run's refs stay. The guard is screening, not a sandbox: see [flows: safety](memory/flows.md#safety).
 
-## 175. `flows` settings: "changed by the user, in their own terminal", "not in this preview", "the flows config can't be read"
+## 175. `flows` settings: "changed by the user, in their own terminal", "the flows config can't be read", the usage text
 
-**Symptom:** `flows profile set` or `flows caps set` prints "flows settings are changed by the user, in their own terminal. Nothing changed." or "nothing changed: this needs your own terminal"; `flows setup`, `uninstall`, `checks` or `bind` prints "not in this preview"; a set refuses because "the flows config can't be read"; or `flows status --allow` prints the usage.
+**Symptom:** `flows profile set`, `flows caps set`, `flows checks set`, `flows bind`, `flows setup`, `flows uninstall` or `flows allow --write` prints "flows settings are changed by the user, in their own terminal. Nothing changed." or "nothing changed: this needs your own terminal"; a set refuses because "the flows config can't be read"; or `flows status --allow`, `flows setup` or `flows allow` prints the usage.
 
-**Cause:** the set verbs run only in a terminal you typed into, never in an agent's shell (the same check as `review`). `setup`, `uninstall`, `checks` and `bind` come with the full release. A damaged `~/.agent-daemon/flows/config.json` is never overwritten. In this preview the allow-rule paste block is printed by the plugin, not by the npm CLI.
+**Cause:** the set verbs run only in a terminal you typed into, never in an agent's shell (the same check as `review`). A damaged `~/.agent-daemon/flows/config.json` is never overwritten. The usage text means the arguments weren't understood: `flows status --allow [--mode acceptEdits]` takes only `--mode`, `flows setup` needs the `--host` the usage names, and `flows allow` needs `--write` or `--remove`. The npm CLI prints the allow-rule paste block itself (`flows status --allow`), and so does the plugin.
 
-**Fix:** run the set yourself in a terminal. Fix or remove the config file. For the paste block: `node "<the flow plugin's folder>/server/flows.mjs" status --allow --project .` ([flows: allow rules](memory/flows.md#host-prompts-and-allow-rules)).
+**Fix:** run the set yourself in a terminal. Fix or remove the config file. For the paste block: `npx agent-daemon-memory flows status --allow`, run in the project folder (or `node "<the flow plugin's folder>/server/flows.mjs" status --allow --project .`) ([flows: allow rules](memory/flows.md#host-prompts-and-allow-rules)).
 
 ## Still stuck?
 
