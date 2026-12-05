@@ -45,6 +45,7 @@ const USAGE = (name) => `${name} flows: the flows preview's settings (presets ru
   flows enforce [on|off]            preview, off by default: ask when a flows run differs from the saved profile and caps
   flows checks [set "<cmd>" …]      the exit checks you saved (set with none clears them)
   flows bind [<slot> <skill>|<slot> --clear]   a skill you pick for a slot, by name
+  flows skills [scan|suggest|off]   opt-in index of your own skills (names and descriptions only)
   flows status --allow [--mode acceptEdits]   the allow rules to paste (fewer prompts in a run)
   flows helpers                     tools that help the presets (installs nothing)
   flows context [--project <dir>]   the block the presets read
@@ -118,6 +119,7 @@ export async function flowsMain(argv = [], o = {}) {
     return 0;
   }
   if (verb === "checks" || verb === "bind") return writeVerb(verb, rest, { out, env, isTTY, home, root, now, name, o, readConfig, writeConfig, versionsGate, askLine, configPath, packageName: PRODUCT.package });
+  if (verb === "skills") return (await import("./skills-cli.mjs")).skillsVerb(rest, { out, env, isTTY, home, root, cwd, now, o, versionsGate, askLine, packageName: PRODUCT.package });
   if (verb === "context") return contextVerb(rest, { out, env, home, root, cwd, git: o.git });
   if (verb === "helpers") return helpersVerb(rest, { out, env, home, cwd, which: o.which, mcpNames: o.mcpNames });
   if (verb === "status") return statusVerb(rest, { out, env, home, root, cwd, now, git: o.git });

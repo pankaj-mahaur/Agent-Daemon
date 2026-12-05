@@ -100,7 +100,11 @@ test("uninstall --host codex leaves the Claude Code allow rules; allow --remove 
   // A bare uninstall does both.
   await run(["setup", "--host", "codex"], t);
   await run(["allow", "--write"], t);
+  const skillsIndex = path.join(t.root, "flows", "skills-index.json");
+  fs.mkdirSync(path.dirname(skillsIndex), { recursive: true });
+  fs.writeFileSync(skillsIndex, '{"version":1,"user":[],"projects":{}}\n');
   await run(["uninstall"], t);
+  assert.equal(fs.existsSync(skillsIndex), false, "a bare flows uninstall leaves no skills index");
   assert.deepEqual(snapshot(t.project), {});
   assert.equal(fs.existsSync(path.join(t.codex, "skills", "flow-build")), false);
 });

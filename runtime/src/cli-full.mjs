@@ -1265,6 +1265,9 @@ async function cmdDoctor({ cwd = process.cwd(), tokens, limit, model } = {}) {
     const { flowsDoctorRows } = await import("./flows/replacements.mjs");
     const skillsDirs = [path.join(home, ".claude", "skills"), path.join(cwd, ".claude", "skills")];
     for (const r of flowsDoctorRows({ home, env: process.env, skillsDirs })) checks.push({ name: r.code, ok: r.ok, note: r.note });
+    // F3: a user skill named like a flows preset or block, from the opt-in index only.
+    const U = await import("./flows/user-skills.mjs");
+    for (const r of U.overlapRows({ index: U.readIndex((await import("./ad-root.mjs")).adRoot()), project: cwd, names: await U.flowsNames() })) checks.push({ name: r.code, ok: r.ok, note: r.note });
   } catch {
     // no flows layer in this build
   }

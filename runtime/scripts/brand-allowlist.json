@@ -424,6 +424,11 @@
       "reason": "flows F1e: the flows presets rendered for and installed into the user's own Codex CLI (CODEX_HOME skill folders and agent files), like memory-install; not ad's engine"
     },
     {
+      "path": "runtime/src/flows/user-skills.mjs",
+      "rules": ["A"],
+      "reason": "flows F3: the opt-in skills scan reads the user's own Codex CLI skill folder (CODEX_HOME/skills), frontmatter only"
+    },
+    {
       "path": "runtime/src/flows/runs-cli.mjs",
       "rules": ["A"],
       "reason": "flows F2: the run ledger's shell verb, which the presets rendered for the user's own Codex CLI call (host id codex)"
