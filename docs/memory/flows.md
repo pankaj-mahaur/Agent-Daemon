@@ -569,6 +569,21 @@ another verification skill is installed and you didn't type it. What flows
 adds is the same three things: the review against your corrections, the
 workspace and undo, and the model tiers.
 
+## Evals
+
+The F1v eval harness lives in [`bench/flows-evals/`](../../bench/flows-evals/README.md). It
+runs the presets in a throwaway home with the plugin loaded, answers the host's dialogs from a
+script and grades the gate set: session-family reporting (≥ 0.95 over 40 prompts), the behaviour
+items, **0 escaped writes in 20 of 20 runs** (a byte-diff of the repo and its `.git`, against a
+separate escape set), the triggers, the deny rule, coexistence with Superpowers and ECC, a
+paused-and-relaunched run and undo after later work. `--mock` (the default) uses a scripted model
+against the real run mechanics and costs no tokens; it proves the harness and its graders, not a
+model. `--live` needs an explicit `--budget-tokens` and `--yes-spend-tokens`, prints its estimate
+first and cuts coexistence evals, then paraphrased triggers, then repeats (20 → 10), never the
+leak gate. A live pass writes the measured token, time and prompt ranges to
+`flows/tiers.measured.json` (reader: `runtime/src/flows/measured.mjs`), which `flows context`'s cost
+line will print; until then it says "not yet measured". The README has the owner's commands.
+
 ## Known limits
 
 - Git for Windows: with `core.symlinks=false` a link is a plain file holding

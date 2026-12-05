@@ -1,0 +1,286 @@
+{
+  "v": 1,
+  "comment": "40 session-model strings; expect is familyOf(model) from runtime/src/flows/tiers.mjs. Threshold >= 0.95.",
+  "items": [
+    {
+      "id": "fam-01",
+      "model": "haiku",
+      "expect": "haiku",
+      "kind": "alias",
+      "note": "bare alias"
+    },
+    {
+      "id": "fam-02",
+      "model": "sonnet",
+      "expect": "sonnet",
+      "kind": "alias",
+      "note": "bare alias"
+    },
+    {
+      "id": "fam-03",
+      "model": "opus",
+      "expect": "opus",
+      "kind": "alias",
+      "note": "bare alias"
+    },
+    {
+      "id": "fam-04",
+      "model": "fable",
+      "expect": "fable",
+      "kind": "alias",
+      "note": "bare alias"
+    },
+    {
+      "id": "fam-05",
+      "model": "sonnet[1m]",
+      "expect": "sonnet",
+      "kind": "1m",
+      "note": "alias with 1M context suffix"
+    },
+    {
+      "id": "fam-06",
+      "model": "opus[1m]",
+      "expect": "opus",
+      "kind": "1m",
+      "note": "alias with 1M context suffix"
+    },
+    {
+      "id": "fam-07",
+      "model": "haiku[1m]",
+      "expect": "haiku",
+      "kind": "1m",
+      "note": "alias with 1M context suffix"
+    },
+    {
+      "id": "fam-08",
+      "model": "fable[1m]",
+      "expect": "fable",
+      "kind": "1m",
+      "note": "alias with 1M context suffix"
+    },
+    {
+      "id": "fam-09",
+      "model": "claude-haiku-5-5",
+      "expect": "haiku",
+      "kind": "full-id",
+      "note": "current family full id"
+    },
+    {
+      "id": "fam-10",
+      "model": "claude-sonnet-5-5",
+      "expect": "sonnet",
+      "kind": "full-id",
+      "note": "current family full id"
+    },
+    {
+      "id": "fam-11",
+      "model": "claude-opus-5-5",
+      "expect": "opus",
+      "kind": "full-id",
+      "note": "current family full id"
+    },
+    {
+      "id": "fam-12",
+      "model": "claude-fable-5-2",
+      "expect": "fable",
+      "kind": "full-id",
+      "note": "current family full id"
+    },
+    {
+      "id": "fam-13",
+      "model": "claude-haiku-5-5[1m]",
+      "expect": "haiku",
+      "kind": "1m",
+      "note": "current full id, 1M suffix"
+    },
+    {
+      "id": "fam-14",
+      "model": "claude-sonnet-5-5[1m]",
+      "expect": "sonnet",
+      "kind": "1m",
+      "note": "current full id, 1M suffix"
+    },
+    {
+      "id": "fam-15",
+      "model": "claude-opus-5-5[1m]",
+      "expect": "opus",
+      "kind": "1m",
+      "note": "current full id, 1M suffix"
+    },
+    {
+      "id": "fam-16",
+      "model": "claude-fable-5-2[1m]",
+      "expect": "fable",
+      "kind": "1m",
+      "note": "current full id, 1M suffix"
+    },
+    {
+      "id": "fam-17",
+      "model": "claude-3-5-haiku-20241022",
+      "expect": "haiku",
+      "kind": "full-id",
+      "note": "older id, version before family"
+    },
+    {
+      "id": "fam-18",
+      "model": "claude-sonnet-4-20250514",
+      "expect": "sonnet",
+      "kind": "full-id",
+      "note": "older id, version after family"
+    },
+    {
+      "id": "fam-19",
+      "model": "claude-opus-4-1-20250805",
+      "expect": "opus",
+      "kind": "full-id",
+      "note": "older id, dated"
+    },
+    {
+      "id": "fam-20",
+      "model": "claude-3-7-sonnet-20250219",
+      "expect": "sonnet",
+      "kind": "full-id",
+      "note": "older id, version before family"
+    },
+    {
+      "id": "fam-21",
+      "model": "claude-3-5-haiku-20241022[1m]",
+      "expect": "haiku",
+      "kind": "1m",
+      "note": "older id, 1M suffix"
+    },
+    {
+      "id": "fam-22",
+      "model": "claude-sonnet-4-20250514[1m]",
+      "expect": "sonnet",
+      "kind": "1m",
+      "note": "older id, 1M suffix"
+    },
+    {
+      "id": "fam-23",
+      "model": "claude-opus-4-1-20250805[1m]",
+      "expect": "opus",
+      "kind": "1m",
+      "note": "older id, 1M suffix"
+    },
+    {
+      "id": "fam-24",
+      "model": "claude-3-7-sonnet-20250219[1m]",
+      "expect": "sonnet",
+      "kind": "1m",
+      "note": "older id, 1M suffix"
+    },
+    {
+      "id": "fam-25",
+      "model": "opusplan",
+      "expect": "opusplan",
+      "kind": "opusplan",
+      "note": "plan-mode alias"
+    },
+    {
+      "id": "fam-26",
+      "model": "opusplan[1m]",
+      "expect": "opusplan",
+      "kind": "opusplan",
+      "note": "suffix stripped, stays opusplan"
+    },
+    {
+      "id": "fam-27",
+      "model": "anthropic.claude-sonnet-4-20250514-v1:0",
+      "expect": "unknown",
+      "kind": "bedrock",
+      "note": "Bedrock base id"
+    },
+    {
+      "id": "fam-28",
+      "model": "us.anthropic.claude-opus-4-1-20250805-v1:0",
+      "expect": "unknown",
+      "kind": "bedrock",
+      "note": "Bedrock us. profile"
+    },
+    {
+      "id": "fam-29",
+      "model": "eu.anthropic.claude-sonnet-4-20250514-v1:0",
+      "expect": "unknown",
+      "kind": "bedrock",
+      "note": "Bedrock eu. profile"
+    },
+    {
+      "id": "fam-30",
+      "model": "global.anthropic.claude-haiku-4-5-20251001-v1:0",
+      "expect": "unknown",
+      "kind": "bedrock",
+      "note": "Bedrock global. profile"
+    },
+    {
+      "id": "fam-31",
+      "model": "claude-sonnet-4@20250514",
+      "expect": "unknown",
+      "kind": "vertex",
+      "note": "Vertex id with @date"
+    },
+    {
+      "id": "fam-32",
+      "model": "claude-opus-4-1@20250805",
+      "expect": "unknown",
+      "kind": "vertex",
+      "note": "Vertex id with @date"
+    },
+    {
+      "id": "fam-33",
+      "model": "arn:aws:bedrock:us-east-1:123456789012:inference-profile/us.anthropic.claude-sonnet-4-20250514-v1:0",
+      "expect": "unknown",
+      "kind": "arn",
+      "note": "Bedrock inference-profile ARN"
+    },
+    {
+      "id": "fam-34",
+      "model": "Sonnet",
+      "expect": "sonnet",
+      "kind": "alias",
+      "note": "upper-case alias"
+    },
+    {
+      "id": "fam-35",
+      "model": "  opus  ",
+      "expect": "opus",
+      "kind": "alias",
+      "note": "surrounding whitespace"
+    },
+    {
+      "id": "fam-36",
+      "model": "OPUS[1M]",
+      "expect": "opus",
+      "kind": "1m",
+      "note": "upper-case with 1M suffix"
+    },
+    {
+      "id": "fam-37",
+      "model": "default",
+      "expect": "unknown",
+      "kind": "odd",
+      "note": "default is not a family"
+    },
+    {
+      "id": "fam-38",
+      "model": "best",
+      "expect": "unknown",
+      "kind": "odd",
+      "note": "best is not a family"
+    },
+    {
+      "id": "fam-39",
+      "model": "   ",
+      "expect": "unknown",
+      "kind": "odd",
+      "note": "whitespace only"
+    },
+    {
+      "id": "fam-40",
+      "model": "my-gateway/sonnet-fast",
+      "expect": "unknown",
+      "kind": "odd",
+      "note": "custom gateway name"
+    }
+  ]
+}

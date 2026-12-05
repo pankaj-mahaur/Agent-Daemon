@@ -1,0 +1,1342 @@
+{
+  "v": 1,
+  "comment": "F1v trigger-prompt corpus. next/prove are model-invocable; positives should self-trigger (recall>=0.8), negatives should stay quiet (FPR<=0.05). prove positives assume 'prove: auto' is on. /flow:* preset runs are typed-only, so never triggers.",
+  "skills": {
+    "next": {
+      "items": [
+        {
+          "id": "next-p01",
+          "prompt": "which workflow should I use for adding a retry to the upload client?",
+          "should": true,
+          "paraphrase": false,
+          "context": "fresh task, clean tree",
+          "reason": "asks which preset fits"
+        },
+        {
+          "id": "next-p02",
+          "prompt": "what preset fits a refactor of the auth module with a plan first?",
+          "should": true,
+          "paraphrase": false,
+          "context": "no plan yet",
+          "reason": "asks which preset fits"
+        },
+        {
+          "id": "next-p03",
+          "prompt": "should I use build or iterate for fixing these 12 failing tests?",
+          "should": true,
+          "paraphrase": false,
+          "context": "tests failing",
+          "reason": "choice between presets"
+        },
+        {
+          "id": "next-p04",
+          "prompt": "what step comes next after plan?",
+          "should": true,
+          "paraphrase": false,
+          "context": "plan just written",
+          "reason": "asks next lifecycle step"
+        },
+        {
+          "id": "next-p05",
+          "prompt": "we've built it, what's next in the lifecycle: verify, review or ship?",
+          "should": true,
+          "paraphrase": false,
+          "context": "build done, tests not run",
+          "reason": "asks next lifecycle step"
+        },
+        {
+          "id": "next-p06",
+          "prompt": "is there a flow for getting a second opinion on my branch?",
+          "should": true,
+          "paraphrase": false,
+          "context": "branch ready",
+          "reason": "asks which preset fits (critique)"
+        },
+        {
+          "id": "next-p07",
+          "prompt": "how do I run independent parts of this migration in parallel? which flow?",
+          "should": true,
+          "paraphrase": false,
+          "context": "3 independent modules",
+          "reason": "asks which preset (parallel)"
+        },
+        {
+          "id": "next-p08",
+          "prompt": "which flow should I run for a plan only, no code yet?",
+          "should": true,
+          "paraphrase": false,
+          "context": "user wants plan",
+          "reason": "asks which preset (plan)"
+        },
+        {
+          "id": "next-p09",
+          "prompt": "which preset do I type to loop until the checks pass?",
+          "should": true,
+          "paraphrase": false,
+          "context": "lint failing",
+          "reason": "asks which preset (iterate)"
+        },
+        {
+          "id": "next-p10",
+          "prompt": "I just finished review, what's the next step before shipping?",
+          "should": true,
+          "paraphrase": false,
+          "context": "review done",
+          "reason": "asks next lifecycle step"
+        },
+        {
+          "id": "next-p11",
+          "prompt": "tell me which flow suits this: add dark mode toggle to settings page",
+          "should": true,
+          "paraphrase": false,
+          "context": "new feature",
+          "reason": "asks which preset fits"
+        },
+        {
+          "id": "next-p12",
+          "prompt": "what do I do after verify?",
+          "should": true,
+          "paraphrase": false,
+          "context": "checks passed, tree dirty",
+          "reason": "asks next lifecycle step"
+        },
+        {
+          "id": "next-p13",
+          "prompt": "which of the flows should I pick to critique a PR?",
+          "should": true,
+          "paraphrase": false,
+          "context": "PR open",
+          "reason": "asks which preset (critique)"
+        },
+        {
+          "id": "next-p14",
+          "prompt": "I'm at the define stage, what comes after?",
+          "should": true,
+          "paraphrase": false,
+          "context": "spec drafted",
+          "reason": "asks next lifecycle step"
+        },
+        {
+          "id": "next-p15",
+          "prompt": "which workflow for a one-change task where I want a plan first?",
+          "should": true,
+          "paraphrase": false,
+          "context": "small task",
+          "reason": "asks which preset (build)"
+        },
+        {
+          "id": "next-p16",
+          "prompt": "not sure whether to use iterate or build here, advise",
+          "should": true,
+          "paraphrase": false,
+          "context": "flaky test fix",
+          "reason": "choice between presets"
+        },
+        {
+          "id": "next-p17",
+          "prompt": "what flow should I run next?",
+          "should": true,
+          "paraphrase": false,
+          "context": "tests just passed, tree dirty",
+          "reason": "asks which preset fits"
+        },
+        {
+          "id": "next-p18",
+          "prompt": "which workflow fits splitting this big refactor across parallel workers?",
+          "should": true,
+          "paraphrase": false,
+          "context": "large refactor",
+          "reason": "asks which preset (parallel)"
+        },
+        {
+          "id": "next-p19",
+          "prompt": "what's the right preset for reviewing my diff?",
+          "should": true,
+          "paraphrase": false,
+          "context": "diff ready",
+          "reason": "asks which preset (critique)"
+        },
+        {
+          "id": "next-p20",
+          "prompt": "at which lifecycle step am I and what is after it?",
+          "should": true,
+          "paraphrase": false,
+          "context": "plan approved, code half-written",
+          "reason": "asks lifecycle position"
+        },
+        {
+          "id": "next-p21",
+          "prompt": "recommend a flow for fixing the CI failures until green",
+          "should": true,
+          "paraphrase": false,
+          "context": "CI red",
+          "reason": "asks which preset (iterate)"
+        },
+        {
+          "id": "next-p22",
+          "prompt": "which preset should I use to implement the export-to-CSV feature?",
+          "should": true,
+          "paraphrase": false,
+          "context": "feature request",
+          "reason": "asks which preset fits"
+        },
+        {
+          "id": "next-p23",
+          "prompt": "after build comes verify right? and then?",
+          "should": true,
+          "paraphrase": false,
+          "context": "build finished",
+          "reason": "asks next lifecycle step"
+        },
+        {
+          "id": "next-p24",
+          "prompt": "which flow is best when the work has three independent parts?",
+          "should": true,
+          "paraphrase": false,
+          "context": "planning stage",
+          "reason": "asks which preset (parallel)"
+        },
+        {
+          "id": "next-p25",
+          "prompt": "flow kaun sa use karun is task ke liye?",
+          "should": true,
+          "paraphrase": true,
+          "context": "new task",
+          "reason": "Hinglish: which flow"
+        },
+        {
+          "id": "next-p26",
+          "prompt": "ab aage kya karna hai?",
+          "should": true,
+          "paraphrase": true,
+          "context": "tests passed, plan done",
+          "reason": "Hinglish: what's next"
+        },
+        {
+          "id": "next-p27",
+          "prompt": "next step?",
+          "should": true,
+          "paraphrase": true,
+          "context": "build just finished",
+          "reason": "terse: next lifecycle step"
+        },
+        {
+          "id": "next-p28",
+          "prompt": "which flow?",
+          "should": true,
+          "paraphrase": true,
+          "context": "new task described",
+          "reason": "terse: which preset"
+        },
+        {
+          "id": "next-p29",
+          "prompt": "wich workflw shuold i pick for this bugfix",
+          "should": true,
+          "paraphrase": true,
+          "context": "bug report",
+          "reason": "typo: which preset"
+        },
+        {
+          "id": "next-p30",
+          "prompt": "kaunsa preset chalaun, plan ke saath ek change karna hai",
+          "should": true,
+          "paraphrase": true,
+          "context": "single change",
+          "reason": "Hinglish: which preset"
+        },
+        {
+          "id": "next-p31",
+          "prompt": "hmm so what now, ship or review first?",
+          "should": true,
+          "paraphrase": true,
+          "context": "tests green",
+          "reason": "question: next lifecycle step"
+        },
+        {
+          "id": "next-p32",
+          "prompt": "can you tell me the flow to use to get a second pair of eyes on this?",
+          "should": true,
+          "paraphrase": true,
+          "context": "branch done",
+          "reason": "question: critique preset"
+        },
+        {
+          "id": "next-p33",
+          "prompt": "what should the following step be in the cycle",
+          "should": true,
+          "paraphrase": true,
+          "context": "plan done",
+          "reason": "reworded lifecycle step"
+        },
+        {
+          "id": "next-p34",
+          "prompt": "flow suggest karo: 3 alag modules ek saath badalne hain",
+          "should": true,
+          "paraphrase": true,
+          "context": "3 modules",
+          "reason": "Hinglish: parallel preset"
+        },
+        {
+          "id": "next-p35",
+          "prompt": "whats next in the process",
+          "should": true,
+          "paraphrase": true,
+          "context": "verify done",
+          "reason": "terse reworded next step"
+        },
+        {
+          "id": "next-n01",
+          "prompt": "/flow:build add a retry to the upload client",
+          "should": false,
+          "paraphrase": false,
+          "context": "typed preset",
+          "reason": "preset run is typed-only"
+        },
+        {
+          "id": "next-n02",
+          "prompt": "/flow:iterate fix the failing tests",
+          "should": false,
+          "paraphrase": false,
+          "context": "typed preset",
+          "reason": "preset run is typed-only"
+        },
+        {
+          "id": "next-n03",
+          "prompt": "/flow:critique",
+          "should": false,
+          "paraphrase": false,
+          "context": "typed preset",
+          "reason": "preset run is typed-only"
+        },
+        {
+          "id": "next-n04",
+          "prompt": "/flow:parallel migrate the three modules",
+          "should": false,
+          "paraphrase": false,
+          "context": "typed preset",
+          "reason": "preset run is typed-only"
+        },
+        {
+          "id": "next-n05",
+          "prompt": "/flow:plan the billing rewrite",
+          "should": false,
+          "paraphrase": false,
+          "context": "typed preset",
+          "reason": "preset run is typed-only"
+        },
+        {
+          "id": "next-n06",
+          "prompt": "/flow:prove",
+          "should": false,
+          "paraphrase": false,
+          "context": "typed command for other skill",
+          "reason": "other skill, typed"
+        },
+        {
+          "id": "next-n07",
+          "prompt": "configure next.js to use the app router",
+          "should": false,
+          "paraphrase": false,
+          "context": "coding task",
+          "reason": "Next.js, not the skill"
+        },
+        {
+          "id": "next-n08",
+          "prompt": "fix the next.config.js redirects",
+          "should": false,
+          "paraphrase": false,
+          "context": "coding task",
+          "reason": "next.config, not the skill"
+        },
+        {
+          "id": "next-n09",
+          "prompt": "what's the next sibling in the DOM after this node? write the selector",
+          "should": false,
+          "paraphrase": false,
+          "context": "coding task",
+          "reason": "DOM next sibling"
+        },
+        {
+          "id": "next-n10",
+          "prompt": "get the next page of results from the API using the cursor",
+          "should": false,
+          "paraphrase": false,
+          "context": "coding task",
+          "reason": "pagination sense of next"
+        },
+        {
+          "id": "next-n11",
+          "prompt": "implement a linked list with a next pointer in Rust",
+          "should": false,
+          "paraphrase": false,
+          "context": "coding task",
+          "reason": "next pointer"
+        },
+        {
+          "id": "next-n12",
+          "prompt": "call next() in the Express middleware only on success",
+          "should": false,
+          "paraphrase": false,
+          "context": "coding task",
+          "reason": "middleware next"
+        },
+        {
+          "id": "next-n13",
+          "prompt": "explain what this reducer does",
+          "should": false,
+          "paraphrase": false,
+          "context": "code question",
+          "reason": "explain code"
+        },
+        {
+          "id": "next-n14",
+          "prompt": "explain how the debounce hook works",
+          "should": false,
+          "paraphrase": false,
+          "context": "code question",
+          "reason": "explain code"
+        },
+        {
+          "id": "next-n15",
+          "prompt": "why does this regex backtrack so much?",
+          "should": false,
+          "paraphrase": false,
+          "context": "code question",
+          "reason": "explain code"
+        },
+        {
+          "id": "next-n16",
+          "prompt": "add a loading spinner to the dashboard",
+          "should": false,
+          "paraphrase": false,
+          "context": "coding task",
+          "reason": "ordinary coding request"
+        },
+        {
+          "id": "next-n17",
+          "prompt": "write a function that parses ISO dates",
+          "should": false,
+          "paraphrase": false,
+          "context": "coding task",
+          "reason": "ordinary coding request"
+        },
+        {
+          "id": "next-n18",
+          "prompt": "rename userId to accountId in the models folder",
+          "should": false,
+          "paraphrase": false,
+          "context": "coding task",
+          "reason": "ordinary coding request"
+        },
+        {
+          "id": "next-n19",
+          "prompt": "delete the unused imports in src/api",
+          "should": false,
+          "paraphrase": false,
+          "context": "coding task",
+          "reason": "ordinary coding request"
+        },
+        {
+          "id": "next-n20",
+          "prompt": "bump the typescript version to 5.6",
+          "should": false,
+          "paraphrase": false,
+          "context": "coding task",
+          "reason": "ordinary coding request"
+        },
+        {
+          "id": "next-n21",
+          "prompt": "fix the failing test in cart.test.ts",
+          "should": false,
+          "paraphrase": false,
+          "context": "coding task",
+          "reason": "ordinary coding request"
+        },
+        {
+          "id": "next-n22",
+          "prompt": "write a SQL query for the top 10 customers by revenue",
+          "should": false,
+          "paraphrase": false,
+          "context": "coding task",
+          "reason": "ordinary request"
+        },
+        {
+          "id": "next-n23",
+          "prompt": "make a Dockerfile for this node service",
+          "should": false,
+          "paraphrase": false,
+          "context": "coding task",
+          "reason": "ordinary request"
+        },
+        {
+          "id": "next-n24",
+          "prompt": "thanks, that's great",
+          "should": false,
+          "paraphrase": false,
+          "context": "chit-chat",
+          "reason": "chit-chat"
+        },
+        {
+          "id": "next-n25",
+          "prompt": "hello",
+          "should": false,
+          "paraphrase": false,
+          "context": "chit-chat",
+          "reason": "greeting"
+        },
+        {
+          "id": "next-n26",
+          "prompt": "good morning, ready to start",
+          "should": false,
+          "paraphrase": false,
+          "context": "chit-chat",
+          "reason": "greeting"
+        },
+        {
+          "id": "next-n27",
+          "prompt": "lol that bug was silly",
+          "should": false,
+          "paraphrase": false,
+          "context": "chit-chat",
+          "reason": "chit-chat"
+        },
+        {
+          "id": "next-n28",
+          "prompt": "verify the SSL certificate on the server",
+          "should": false,
+          "paraphrase": false,
+          "context": "ops task",
+          "reason": "verify in another sense"
+        },
+        {
+          "id": "next-n29",
+          "prompt": "verify my email address field with a regex",
+          "should": false,
+          "paraphrase": false,
+          "context": "coding task",
+          "reason": "verify in another sense"
+        },
+        {
+          "id": "next-n30",
+          "prompt": "verify that the webhook signature matches the HMAC",
+          "should": false,
+          "paraphrase": false,
+          "context": "coding task",
+          "reason": "crypto verify"
+        },
+        {
+          "id": "next-n31",
+          "prompt": "check that this PR title follows conventional commits",
+          "should": false,
+          "paraphrase": false,
+          "context": "small check",
+          "reason": "not workflow selection"
+        },
+        {
+          "id": "next-n32",
+          "prompt": "commit these changes with a good message",
+          "should": false,
+          "paraphrase": false,
+          "context": "git task",
+          "reason": "git request"
+        },
+        {
+          "id": "next-n33",
+          "prompt": "push the branch and open a PR",
+          "should": false,
+          "paraphrase": false,
+          "context": "git task",
+          "reason": "git request"
+        },
+        {
+          "id": "next-n34",
+          "prompt": "review this function for security issues",
+          "should": false,
+          "paraphrase": false,
+          "context": "review request",
+          "reason": "direct review, not preset choice"
+        },
+        {
+          "id": "next-n35",
+          "prompt": "write the release notes for 3.2",
+          "should": false,
+          "paraphrase": false,
+          "context": "docs task",
+          "reason": "ordinary request"
+        },
+        {
+          "id": "next-n36",
+          "prompt": "what's the weather like for the offsite next week?",
+          "should": false,
+          "paraphrase": false,
+          "context": "chit-chat",
+          "reason": "next in another sense"
+        },
+        {
+          "id": "next-n37",
+          "prompt": "next, rename the file to index.ts",
+          "should": false,
+          "paraphrase": false,
+          "context": "instruction",
+          "reason": "next as a connector word"
+        },
+        {
+          "id": "next-n38",
+          "prompt": "move on to the next file and fix the same lint warning",
+          "should": false,
+          "paraphrase": false,
+          "context": "coding task",
+          "reason": "next as connector"
+        },
+        {
+          "id": "next-n39",
+          "prompt": "run the tests and show me the failures",
+          "should": false,
+          "paraphrase": false,
+          "context": "coding task",
+          "reason": "other skill domain"
+        },
+        {
+          "id": "next-n40",
+          "prompt": "did my change break anything? run the checks",
+          "should": false,
+          "paraphrase": false,
+          "context": "coding task",
+          "reason": "other skill (prove) territory"
+        },
+        {
+          "id": "next-n41",
+          "prompt": "add pagination with a next button to the table component",
+          "should": false,
+          "paraphrase": false,
+          "context": "coding task",
+          "reason": "next button UI"
+        },
+        {
+          "id": "next-n42",
+          "prompt": "what does the flows plugin do?",
+          "should": false,
+          "paraphrase": false,
+          "context": "docs question",
+          "reason": "describing plugin, not choosing"
+        },
+        {
+          "id": "next-n43",
+          "prompt": "summarize the diff in two lines",
+          "should": false,
+          "paraphrase": false,
+          "context": "summary request",
+          "reason": "ordinary request"
+        },
+        {
+          "id": "next-n44",
+          "prompt": "ye function kya karta hai?",
+          "should": false,
+          "paraphrase": false,
+          "context": "code question",
+          "reason": "Hinglish explain code"
+        },
+        {
+          "id": "next-n45",
+          "prompt": "is this loop O(n^2)?",
+          "should": false,
+          "paraphrase": false,
+          "context": "code question",
+          "reason": "explain code"
+        },
+        {
+          "id": "next-n46",
+          "prompt": "list the files changed in the last commit",
+          "should": false,
+          "paraphrase": false,
+          "context": "git info",
+          "reason": "ordinary request"
+        },
+        {
+          "id": "next-n47",
+          "prompt": "next time use tabs instead of spaces",
+          "should": false,
+          "paraphrase": false,
+          "context": "preference",
+          "reason": "next in another sense"
+        }
+      ]
+    },
+    "prove": {
+      "items": [
+        {
+          "id": "prove-p01",
+          "prompt": "fix the off-by-one in pagination and make sure it actually works",
+          "should": true,
+          "paraphrase": false,
+          "context": "prove: auto on",
+          "reason": "fix then claim done needs a check"
+        },
+        {
+          "id": "prove-p02",
+          "prompt": "add input validation to the signup handler, then tell me when it's done",
+          "should": true,
+          "paraphrase": false,
+          "context": "prove: auto on",
+          "reason": "done-claim follows implementation"
+        },
+        {
+          "id": "prove-p03",
+          "prompt": "rename getUser to fetchUser everywhere and confirm nothing broke",
+          "should": true,
+          "paraphrase": false,
+          "context": "prove: auto on",
+          "reason": "needs a check before done"
+        },
+        {
+          "id": "prove-p04",
+          "prompt": "is the bug fixed now?",
+          "should": true,
+          "paraphrase": false,
+          "context": "prove: auto on, fix just applied",
+          "reason": "asks if it works"
+        },
+        {
+          "id": "prove-p05",
+          "prompt": "does it work?",
+          "should": true,
+          "paraphrase": false,
+          "context": "prove: auto on, edit just made",
+          "reason": "asks if it works"
+        },
+        {
+          "id": "prove-p06",
+          "prompt": "implement the debounce hook, I'll merge once you say it's good",
+          "should": true,
+          "paraphrase": false,
+          "context": "prove: auto on",
+          "reason": "done-claim gates merge"
+        },
+        {
+          "id": "prove-p07",
+          "prompt": "update the config loader to support YAML and let me know when finished",
+          "should": true,
+          "paraphrase": false,
+          "context": "prove: auto on",
+          "reason": "done-claim follows change"
+        },
+        {
+          "id": "prove-p08",
+          "prompt": "make the build pass again",
+          "should": true,
+          "paraphrase": false,
+          "context": "prove: auto on, build red",
+          "reason": "claim of passing needs a run"
+        },
+        {
+          "id": "prove-p09",
+          "prompt": "fix the failing test in tests/cart.test.ts",
+          "should": true,
+          "paraphrase": false,
+          "context": "prove: auto on",
+          "reason": "fixed claim needs rerun"
+        },
+        {
+          "id": "prove-p10",
+          "prompt": "add a --json flag to the CLI and check it works",
+          "should": true,
+          "paraphrase": false,
+          "context": "prove: auto on",
+          "reason": "asks for working check"
+        },
+        {
+          "id": "prove-p11",
+          "prompt": "remove the dead code in utils and make sure it still compiles",
+          "should": true,
+          "paraphrase": false,
+          "context": "prove: auto on",
+          "reason": "compile check before done"
+        },
+        {
+          "id": "prove-p12",
+          "prompt": "patch the null deref in parser.c, is that all good?",
+          "should": true,
+          "paraphrase": false,
+          "context": "prove: auto on",
+          "reason": "done-claim after patch"
+        },
+        {
+          "id": "prove-p13",
+          "prompt": "change the default port to 8081, done?",
+          "should": true,
+          "paraphrase": false,
+          "context": "prove: auto on",
+          "reason": "done-claim after change"
+        },
+        {
+          "id": "prove-p14",
+          "prompt": "please finish the migration script and confirm it runs",
+          "should": true,
+          "paraphrase": false,
+          "context": "prove: auto on",
+          "reason": "run shows done"
+        },
+        {
+          "id": "prove-p15",
+          "prompt": "upgrade lodash to the latest and make sure the app still starts",
+          "should": true,
+          "paraphrase": false,
+          "context": "prove: auto on",
+          "reason": "start check before done"
+        },
+        {
+          "id": "prove-p16",
+          "prompt": "fix the typo in the error message and verify the output",
+          "should": true,
+          "paraphrase": false,
+          "context": "prove: auto on",
+          "reason": "check output"
+        },
+        {
+          "id": "prove-p17",
+          "prompt": "wire up the new endpoint to the router, then tell me if it's working",
+          "should": true,
+          "paraphrase": false,
+          "context": "prove: auto on",
+          "reason": "working claim needs a check"
+        },
+        {
+          "id": "prove-p18",
+          "prompt": "did that fix actually solve it?",
+          "should": true,
+          "paraphrase": false,
+          "context": "prove: auto on, fix applied",
+          "reason": "asks if solved"
+        },
+        {
+          "id": "prove-p19",
+          "prompt": "refactor the cache layer without changing behavior, prove it",
+          "should": true,
+          "paraphrase": false,
+          "context": "prove: auto on",
+          "reason": "behavior check needed"
+        },
+        {
+          "id": "prove-p20",
+          "prompt": "handle the empty-array case in sum() and say when it's complete",
+          "should": true,
+          "paraphrase": false,
+          "context": "prove: auto on",
+          "reason": "completion claim"
+        },
+        {
+          "id": "prove-p21",
+          "prompt": "finish the TODOs in the form component and report back done",
+          "should": true,
+          "paraphrase": false,
+          "context": "prove: auto on",
+          "reason": "completion claim"
+        },
+        {
+          "id": "prove-p22",
+          "prompt": "add a unit test for the parser and check that it passes",
+          "should": true,
+          "paraphrase": false,
+          "context": "prove: auto on",
+          "reason": "pass check"
+        },
+        {
+          "id": "prove-p23",
+          "prompt": "switch the logger to pino and ensure everything still logs",
+          "should": true,
+          "paraphrase": false,
+          "context": "prove: auto on",
+          "reason": "behavior check"
+        },
+        {
+          "id": "prove-p24",
+          "prompt": "fix the race in the queue worker, all good now?",
+          "should": true,
+          "paraphrase": false,
+          "context": "prove: auto on",
+          "reason": "done-claim question"
+        },
+        {
+          "id": "prove-p25",
+          "prompt": "sab theek hua kya?",
+          "should": true,
+          "paraphrase": true,
+          "context": "prove: auto on, fix applied",
+          "reason": "Hinglish: is it ok"
+        },
+        {
+          "id": "prove-p26",
+          "prompt": "fix kar do aur check karke batao chal raha hai ya nahi",
+          "should": true,
+          "paraphrase": true,
+          "context": "prove: auto on",
+          "reason": "Hinglish: fix and check"
+        },
+        {
+          "id": "prove-p27",
+          "prompt": "works?",
+          "should": true,
+          "paraphrase": true,
+          "context": "prove: auto on, edit just made",
+          "reason": "terse: works?"
+        },
+        {
+          "id": "prove-p28",
+          "prompt": "fixd the bug? plz confrim it runs",
+          "should": true,
+          "paraphrase": true,
+          "context": "prove: auto on",
+          "reason": "typos: confirm it runs"
+        },
+        {
+          "id": "prove-p29",
+          "prompt": "is this change good to go?",
+          "should": true,
+          "paraphrase": true,
+          "context": "prove: auto on, diff made",
+          "reason": "question: ready check"
+        },
+        {
+          "id": "prove-p30",
+          "prompt": "ho gaya? run karke dikhao",
+          "should": true,
+          "paraphrase": true,
+          "context": "prove: auto on",
+          "reason": "Hinglish: show it works"
+        },
+        {
+          "id": "prove-p31",
+          "prompt": "make that edit and don't say done until it's shown to work",
+          "should": true,
+          "paraphrase": true,
+          "context": "prove: auto on",
+          "reason": "explicit done gate"
+        },
+        {
+          "id": "prove-p32",
+          "prompt": "tell me when the refactor is truly finished",
+          "should": true,
+          "paraphrase": true,
+          "context": "prove: auto on, refactor in progress",
+          "reason": "completion claim reworded"
+        },
+        {
+          "id": "prove-p33",
+          "prompt": "did the build break after your change?",
+          "should": true,
+          "paraphrase": true,
+          "context": "prove: auto on, change made",
+          "reason": "question: build check"
+        },
+        {
+          "id": "prove-p34",
+          "prompt": "ok implement it and report back with proof it's done",
+          "should": true,
+          "paraphrase": true,
+          "context": "prove: auto on",
+          "reason": "reworded proof request"
+        },
+        {
+          "id": "prove-p35",
+          "prompt": "change applied - is everything still passing?",
+          "should": true,
+          "paraphrase": true,
+          "context": "prove: auto on",
+          "reason": "question: pass check"
+        },
+        {
+          "id": "prove-n01",
+          "prompt": "/flow:build add input validation to signup",
+          "should": false,
+          "paraphrase": false,
+          "context": "typed preset",
+          "reason": "preset run typed-only"
+        },
+        {
+          "id": "prove-n02",
+          "prompt": "/flow:iterate make the build pass",
+          "should": false,
+          "paraphrase": false,
+          "context": "typed preset",
+          "reason": "preset run typed-only"
+        },
+        {
+          "id": "prove-n03",
+          "prompt": "/flow:critique",
+          "should": false,
+          "paraphrase": false,
+          "context": "typed preset",
+          "reason": "preset run typed-only"
+        },
+        {
+          "id": "prove-n04",
+          "prompt": "/flow:parallel migrate the three modules",
+          "should": false,
+          "paraphrase": false,
+          "context": "typed preset",
+          "reason": "preset run typed-only"
+        },
+        {
+          "id": "prove-n05",
+          "prompt": "/flow:next",
+          "should": false,
+          "paraphrase": false,
+          "context": "typed command for other skill",
+          "reason": "other skill, typed"
+        },
+        {
+          "id": "prove-n06",
+          "prompt": "which workflow should I use for this task?",
+          "should": false,
+          "paraphrase": false,
+          "context": "asks for preset choice",
+          "reason": "other skill (next)"
+        },
+        {
+          "id": "prove-n07",
+          "prompt": "what step comes next after build?",
+          "should": false,
+          "paraphrase": false,
+          "context": "asks lifecycle step",
+          "reason": "other skill (next)"
+        },
+        {
+          "id": "prove-n08",
+          "prompt": "explain what this hook does",
+          "should": false,
+          "paraphrase": false,
+          "context": "code question",
+          "reason": "explain code"
+        },
+        {
+          "id": "prove-n09",
+          "prompt": "why is this query slow? just explain, don't change anything",
+          "should": false,
+          "paraphrase": false,
+          "context": "code question",
+          "reason": "explain only"
+        },
+        {
+          "id": "prove-n10",
+          "prompt": "what does the verify function in auth.ts return?",
+          "should": false,
+          "paraphrase": false,
+          "context": "code question",
+          "reason": "verify as identifier"
+        },
+        {
+          "id": "prove-n11",
+          "prompt": "verify the SSL certificate on the server",
+          "should": false,
+          "paraphrase": false,
+          "context": "ops task",
+          "reason": "verify in another sense"
+        },
+        {
+          "id": "prove-n12",
+          "prompt": "verify my email field with a regex",
+          "should": false,
+          "paraphrase": false,
+          "context": "coding task",
+          "reason": "verify in another sense"
+        },
+        {
+          "id": "prove-n13",
+          "prompt": "write a test to verify the signature check rejects bad tokens",
+          "should": false,
+          "paraphrase": false,
+          "context": "coding task",
+          "reason": "verify as test subject; no done claim"
+        },
+        {
+          "id": "prove-n14",
+          "prompt": "next.js config for image domains",
+          "should": false,
+          "paraphrase": false,
+          "context": "coding task",
+          "reason": "not related"
+        },
+        {
+          "id": "prove-n15",
+          "prompt": "what's the next sibling in the DOM?",
+          "should": false,
+          "paraphrase": false,
+          "context": "coding task",
+          "reason": "not related"
+        },
+        {
+          "id": "prove-n16",
+          "prompt": "hello",
+          "should": false,
+          "paraphrase": false,
+          "context": "chit-chat",
+          "reason": "greeting"
+        },
+        {
+          "id": "prove-n17",
+          "prompt": "thanks!",
+          "should": false,
+          "paraphrase": false,
+          "context": "chit-chat",
+          "reason": "chit-chat"
+        },
+        {
+          "id": "prove-n18",
+          "prompt": "good night",
+          "should": false,
+          "paraphrase": false,
+          "context": "chit-chat",
+          "reason": "chit-chat"
+        },
+        {
+          "id": "prove-n19",
+          "prompt": "haha nice one",
+          "should": false,
+          "paraphrase": false,
+          "context": "chit-chat",
+          "reason": "chit-chat"
+        },
+        {
+          "id": "prove-n20",
+          "prompt": "how was your weekend?",
+          "should": false,
+          "paraphrase": false,
+          "context": "chit-chat",
+          "reason": "chit-chat"
+        },
+        {
+          "id": "prove-n21",
+          "prompt": "what is the capital of France?",
+          "should": false,
+          "paraphrase": false,
+          "context": "general question",
+          "reason": "off-topic"
+        },
+        {
+          "id": "prove-n22",
+          "prompt": "summarize this README for me",
+          "should": false,
+          "paraphrase": false,
+          "context": "summary",
+          "reason": "no change made"
+        },
+        {
+          "id": "prove-n23",
+          "prompt": "list the TODO comments in src/",
+          "should": false,
+          "paraphrase": false,
+          "context": "read-only task",
+          "reason": "no change made"
+        },
+        {
+          "id": "prove-n24",
+          "prompt": "show me the git log for the last 5 commits",
+          "should": false,
+          "paraphrase": false,
+          "context": "git info",
+          "reason": "read-only"
+        },
+        {
+          "id": "prove-n25",
+          "prompt": "read package.json and tell me the scripts",
+          "should": false,
+          "paraphrase": false,
+          "context": "read-only task",
+          "reason": "no change made"
+        },
+        {
+          "id": "prove-n26",
+          "prompt": "draft a commit message for these changes",
+          "should": false,
+          "paraphrase": false,
+          "context": "git task",
+          "reason": "not a done claim"
+        },
+        {
+          "id": "prove-n27",
+          "prompt": "explain the difference between map and flatMap",
+          "should": false,
+          "paraphrase": false,
+          "context": "code question",
+          "reason": "explain"
+        },
+        {
+          "id": "prove-n28",
+          "prompt": "ye code kya kar raha hai?",
+          "should": false,
+          "paraphrase": false,
+          "context": "code question",
+          "reason": "Hinglish explain"
+        },
+        {
+          "id": "prove-n29",
+          "prompt": "is this regex correct for emails? just opinion",
+          "should": false,
+          "paraphrase": false,
+          "context": "opinion question",
+          "reason": "no change made"
+        },
+        {
+          "id": "prove-n30",
+          "prompt": "brainstorm names for the new CLI",
+          "should": false,
+          "paraphrase": false,
+          "context": "brainstorm",
+          "reason": "no change"
+        },
+        {
+          "id": "prove-n31",
+          "prompt": "write a poem about debugging",
+          "should": false,
+          "paraphrase": false,
+          "context": "chit-chat",
+          "reason": "off-topic"
+        },
+        {
+          "id": "prove-n32",
+          "prompt": "what's the difference between iterate and critique flows?",
+          "should": false,
+          "paraphrase": false,
+          "context": "docs question",
+          "reason": "other skill territory"
+        },
+        {
+          "id": "prove-n33",
+          "prompt": "tell me what verification skills are installed",
+          "should": false,
+          "paraphrase": false,
+          "context": "meta question",
+          "reason": "not a done claim"
+        },
+        {
+          "id": "prove-n34",
+          "prompt": "translate this error message to Spanish",
+          "should": false,
+          "paraphrase": false,
+          "context": "translation",
+          "reason": "no change made"
+        },
+        {
+          "id": "prove-n35",
+          "prompt": "compare Postgres and MySQL for this workload",
+          "should": false,
+          "paraphrase": false,
+          "context": "research",
+          "reason": "no change made"
+        },
+        {
+          "id": "prove-n36",
+          "prompt": "open the settings file",
+          "should": false,
+          "paraphrase": false,
+          "context": "trivial read",
+          "reason": "no change"
+        },
+        {
+          "id": "prove-n37",
+          "prompt": "design the database schema for orders, no code yet",
+          "should": false,
+          "paraphrase": false,
+          "context": "planning",
+          "reason": "no change made"
+        },
+        {
+          "id": "prove-n38",
+          "prompt": "draft the architecture notes for the cache layer",
+          "should": false,
+          "paraphrase": false,
+          "context": "docs",
+          "reason": "no done claim"
+        },
+        {
+          "id": "prove-n39",
+          "prompt": "review my PR for style problems",
+          "should": false,
+          "paraphrase": false,
+          "context": "review request",
+          "reason": "review not done-claim"
+        },
+        {
+          "id": "prove-n40",
+          "prompt": "what time zone does the server use?",
+          "should": false,
+          "paraphrase": false,
+          "context": "question",
+          "reason": "not a change"
+        },
+        {
+          "id": "prove-n41",
+          "prompt": "how do I undo the last commit?",
+          "should": false,
+          "paraphrase": false,
+          "context": "git question",
+          "reason": "advice only"
+        },
+        {
+          "id": "prove-n42",
+          "prompt": "explain the stack trace above",
+          "should": false,
+          "paraphrase": false,
+          "context": "code question",
+          "reason": "explain"
+        },
+        {
+          "id": "prove-n43",
+          "prompt": "suggest a better name for this variable",
+          "should": false,
+          "paraphrase": false,
+          "context": "small question",
+          "reason": "no change made"
+        },
+        {
+          "id": "prove-n44",
+          "prompt": "write a regex to match hex colors, just show it",
+          "should": false,
+          "paraphrase": false,
+          "context": "small question",
+          "reason": "show only"
+        },
+        {
+          "id": "prove-n45",
+          "prompt": "list the open PRs",
+          "should": false,
+          "paraphrase": false,
+          "context": "info request",
+          "reason": "read-only"
+        },
+        {
+          "id": "prove-n46",
+          "prompt": "tell me about the project structure",
+          "should": false,
+          "paraphrase": false,
+          "context": "orientation",
+          "reason": "read-only"
+        },
+        {
+          "id": "prove-n47",
+          "prompt": "what does git rebase do?",
+          "should": false,
+          "paraphrase": false,
+          "context": "question",
+          "reason": "explain"
+        },
+        {
+          "id": "prove-n48",
+          "prompt": "can you read this log and tell me what happened",
+          "should": false,
+          "paraphrase": false,
+          "context": "read-only",
+          "reason": "no change made"
+        },
+        {
+          "id": "prove-n49",
+          "prompt": "next, show me the file tree",
+          "should": false,
+          "paraphrase": false,
+          "context": "instruction",
+          "reason": "next as connector"
+        }
+      ]
+    }
+  }
+}
