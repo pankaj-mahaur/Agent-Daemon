@@ -18,7 +18,8 @@ const CHECKED = ["valid", "relocated", "changed"];
  * Each named path that exists at HEAD gets one anchor per named symbol found in it,
  * or one file-level anchor when none is.
  */
-export function captureAnchors(handle, run, head, rows, { now = new Date() } = {}) {
+export function captureAnchors(handle, run, head, rows, o = {}) {
+  const now = o.now ?? new Date();
   const wants = [];
   const paths = new Set();
   for (const r of rows) {
@@ -28,7 +29,7 @@ export function captureAnchors(handle, run, head, rows, { now = new Date() } = {
     for (const p of refs.paths) paths.add(p);
   }
   if (!wants.length) return 0;
-  const blobs = catBatch(run, [...paths].map((p) => `${head}:${p}`));
+  const blobs = catBatch(run, [...paths].map((p) => `${head}:${p}`)) ?? new Map();
   // A path written without its folders ("recall.mjs") resolves to the one tracked file
   // that ends with it; two candidates resolve to none.
   let tree = null;
@@ -43,7 +44,7 @@ export function captureAnchors(handle, run, head, rows, { now = new Date() } = {
     if (hits.length === 1) resolved.set(p, hits[0]);
   }
   const extra = [...new Set(resolved.values())].filter((p) => !blobs.has(`${head}:${p}`));
-  for (const [k, v] of catBatch(run, extra.map((p) => `${head}:${p}`))) blobs.set(k, v);
+  for (const [k, v] of catBatch(run, extra.map((p) => `${head}:${p}`)) ?? []) blobs.set(k, v);
 
   const at = now.toISOString();
   let written = 0;
@@ -56,7 +57,9 @@ export function captureAnchors(handle, run, head, rows, { now = new Date() } = {
     written++;
   };
   const indexed = new Map();
+  const perNote = new Map();
   for (const w of wants) {
+    const before = written;
     for (const p of w.refs.paths) {
       const file = resolved.get(p);
       const b = file ? blobs.get(`${head}:${file}`) : null;
@@ -72,7 +75,9 @@ export function captureAnchors(handle, run, head, rows, { now = new Date() } = {
       }
       if (!any) insert(w.id, file, null, b.oid);
     }
+    perNote.set(w.id, written - before);
   }
+  if (o.perNote) for (const [k, v] of perNote) o.perNote.set(k, v);
   return written;
 }
 
@@ -98,8 +103,15 @@ export function runAnchors(handle, { root, keys, run, now = new Date() }) {
   const again = handle.all(`SELECT DISTINCT l.id, l.text FROM learning_anchors a JOIN learnings l ON l.id = a.learning_id WHERE a.status = 'pending' AND ${pc.sql}`, pc.params);
   const scannedTo = fresh.length ? fresh.at(-1).id : state.scanned_to;
   handle.transaction(() => {
-    for (const r of again) handle.run("DELETE FROM learning_anchors WHERE learning_id = ?", [r.id]);
-    out.captured = captureAnchors(handle, run, head, [...fresh, ...again], { now });
+    // A note sent back by review loses its old anchors only when the new capture wrote
+    // some; otherwise they go back to detached (flagged, never silently dropped).
+    const old = new Map(again.map((r) => [r.id, handle.all("SELECT id FROM learning_anchors WHERE learning_id = ?", [r.id]).map((x) => x.id)]));
+    const perNote = new Map();
+    out.captured = captureAnchors(handle, run, head, [...fresh, ...again], { now, perNote });
+    for (const [id, ids] of old) {
+      const drop = (perNote.get(id) ?? 0) > 0;
+      for (const aid of ids) handle.run(drop ? "DELETE FROM learning_anchors WHERE id = ?" : "UPDATE learning_anchors SET status = 'detached' WHERE id = ?", [aid]);
+    }
   });
 
   // 2. Re-check what was anchored at another commit.
@@ -114,6 +126,7 @@ export function runAnchors(handle, { root, keys, run, now = new Date() }) {
     out.full = full;
     handle.transaction(() => {
       for (const r of results) {
+        if (r.retry) continue;
         handle.run(
           "UPDATE learning_anchors SET status = ?, path = ?, symbol = ?, line_start = ?, line_end = ?, blob = ?, commit_sha = ?, validated_at = ? WHERE id = ?",
           [r.status, r.path, r.symbol, r.line_start ?? null, r.line_end ?? null, r.blob ?? null, head, at, r.id]

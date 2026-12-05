@@ -297,3 +297,15 @@ test("perf: re-checking 1,000 anchored notes after a mixed change set stays with
   assert.deepEqual(last.counts, { relocated: 100, changed: 30, detached: 35, valid: 835 });
   assert.ok(ms[0] <= budget, `best of 3 ${ms[0].toFixed(1)} ms > ${budget} ms`);
 });
+
+test("a git failure is never a verdict: anchors keep their status and base, the next pass retries", async () => {
+  const s = await scenario({ "src/a.mjs": fn("alpha", 1) }, "src/a.mjs `alpha`", null);
+  const before = s.anchors(s.id)[0];
+  s.commit({ "src/a.mjs": fn("alpha", 2) });
+  const broken = (args, input) => (args[0] === "cat-file" && args[1] === "--batch" ? null : s.run(args, input));
+  runAnchors(s.h, { root: s.repo, keys: KEYS, run: broken });
+  const kept = s.anchors(s.id)[0];
+  assert.deepEqual([kept.status, kept.commit_sha], [before.status, before.commit_sha]);
+  s.pass();
+  assert.equal(s.anchors(s.id)[0].status, "changed");
+});

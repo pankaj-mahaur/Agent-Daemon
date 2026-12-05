@@ -80,14 +80,14 @@ export function listTree(run, commit) {
 
 /**
  * Many objects in one `git cat-file --batch`: specs like "<commit>:<path>".
- * → Map<spec, {oid, text}> (missing specs are left out).
+ * → Map<spec, {oid, text}> (missing specs are left out), or null when git failed.
  */
 export function catBatch(run, specs) {
   const out = new Map();
   if (!specs.length) return out;
   for (const s of specs) if (/[\n\r]/.test(s)) return out; // a newline would split the request
   const buf = run(["cat-file", "--batch"], specs.join("\n") + "\n");
-  if (!buf) return out;
+  if (!buf) return null;
   let off = 0;
   for (const spec of specs) {
     const nl = buf.indexOf(10, off);

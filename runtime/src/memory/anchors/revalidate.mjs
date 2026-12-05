@@ -32,11 +32,13 @@ export function revalidate(anchors, to, run) {
   let tree = null;
   for (const base of groups.keys()) {
     if (base === to) continue;
-    const d = base && hasCommit(run, base) ? diffTrees(run, base, to) : null;
+    const known = Boolean(base) && hasCommit(run, base);
+    const d = known ? diffTrees(run, base, to) : null;
     if (d) {
       diffs.set(base, d);
       continue;
     }
+    if (known) continue; // git failed (timeout, buffer): retry next run, never a full read
     // Fallback: every anchored path counts as touched; every code file at HEAD is a candidate.
     full = true;
     tree ??= listTree(run, to) ?? [];
@@ -48,8 +50,15 @@ export function revalidate(anchors, to, run) {
 
   // One read for every changed file of every diff.
   const wanted = new Set();
-  for (const d of diffs.values()) for (const p of [...d.modified, ...d.added]) wanted.add(p);
+  // Only code files and the anchored paths themselves: a changed binary asset is never read.
+  const anchored = new Set(anchors.map((a) => a.path));
+  for (const d of diffs.values()) {
+    for (const p of [...d.modified, ...d.added]) if (familyOf(p) || anchored.has(p)) wanted.add(p);
+    for (const [from, p] of d.renamed) if (anchored.has(from)) wanted.add(p);
+  }
   const blobs = catBatch(run, [...wanted].map((p) => `${to}:${p}`));
+  // A failed read says nothing about the code: every anchor keeps its verdict and base.
+  if (blobs === null) return { results: anchors.map((a) => ({ id: a.id, retry: true })), full, read: 0 };
   const files = new Map(); // path → {oid, symbols, names}
   for (const p of wanted) {
     const b = blobs.get(`${to}:${p}`);
@@ -65,6 +74,10 @@ export function revalidate(anchors, to, run) {
     let pool = null;
     for (const a of list) {
       const keep = { id: a.id, status: a.status, path: a.path, symbol: a.symbol, line_start: a.line_start, line_end: a.line_end, blob: a.blob };
+      if (!d && base !== to) {
+        results.push({ id: a.id, retry: true }); // this group's diff failed
+        continue;
+      }
       if (!d || (!d.modified.has(a.path) && !d.renamed.has(a.path) && !d.deleted.has(a.path))) {
         results.push(keep); // untouched: the verdict stands
         continue;
