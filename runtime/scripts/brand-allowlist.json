@@ -424,6 +424,21 @@
       "reason": "flows F1e: the flows presets rendered for and installed into the user's own Codex CLI (CODEX_HOME skill folders and agent files), like memory-install; not ad's engine"
     },
     {
+      "path": "runtime/src/flows/runs-cli.mjs",
+      "rules": ["A"],
+      "reason": "flows F2: the run ledger's shell verb, which the presets rendered for the user's own Codex CLI call (host id codex)"
+    },
+    {
+      "path": "runtime/src/memory/flow-runs.mjs",
+      "rules": ["A"],
+      "reason": "flows F2: a run records which host ran it (claude-code or codex, the user's own CLIs)"
+    },
+    {
+      "path": "runtime/test/flows-f2.test.mjs",
+      "rules": ["A"],
+      "reason": "flows F2 tests: brake fixtures for the presets rendered for the user's own Codex CLI"
+    },
+    {
       "path": "runtime/src/flows/cli.mjs",
       "rules": ["A"],
       "match": "\\./codex-host\\.mjs|--host codex",
