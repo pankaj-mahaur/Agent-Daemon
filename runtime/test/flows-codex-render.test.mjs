@@ -25,7 +25,20 @@ test("every preset and block is a skill folder, every role an agent file", () =>
     assert.equal(TREE[`skills/flow-${s.name}/agents/openai.yaml`], "policy:\n  allow_implicit_invocation: false\n");
   }
   for (const b of SRC.blocks) assert.ok(TREE[`skills/flow-${b.name}/SKILL.md`], b.name);
-  for (const r of SRC.roles) assert.match(TREE[`agents/flow-${r.name}.toml`], new RegExp(`^name = "flow-${r.name}"`));
+  for (const r of SRC.roles.filter((r) => r.name !== "researcher")) assert.match(TREE[`agents/flow-${r.name}.toml`], new RegExp(`^name = "flow-${r.name}"`));
+});
+
+test("a role only the held-back presets spawn gets no agent file, and the held-back presets still render", () => {
+  assert.ok(!("agents/flow-researcher.toml" in TREE), "researcher is spawned only by project");
+  assert.equal(Object.keys(TREE).filter((p) => p.startsWith("agents/")).length, SRC.roles.length - 1);
+  // Enabling project at F2 must not throw on a missing part or variable: rendering it is part of every render.
+  assert.doesNotThrow(() => renderCodex({ ...SRC, presets: SRC.presets.filter((s) => s.name === "project") }));
+});
+
+test("fix carries no workflow-script text on Codex (args, relaunch, result state)", () => {
+  const fix = TREE["skills/flow-fix/SKILL.md"];
+  assert.doesNotMatch(fix, /relaunch|`args`|`hint`|needs-input|replayed/);
+  assert.match(fix, /`depth` \(`full` or `light`/);
 });
 
 test("goldens: default profile", () => {

@@ -46,7 +46,7 @@ Caps: {{caps}}. Stop and ask when: the bug cannot be reproduced; the cause is no
 
 {{> workflow}}
 
-This workflow's `args` also carry `task` (the bug report) and `depth` (`full` or `light`; light skips the review). When it stops and asks, show the reason and the agent's report; if the user answers, relaunch the same run with their words in `hint`: the agents before the stop are replayed, not run again. Its result `state` is `done` or `needs-input` with a `reason`.
+{{> workflow-args-fix}}
 
 {{> finish}}
 

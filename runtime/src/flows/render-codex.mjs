@@ -72,17 +72,23 @@ export function renderCodex(src, { profile = "default", server = SERVER_PLACEHOL
     f: PREFIX,
     profile,
     "fallback-table": codexTierTable(table, "default"),
+    // The Codex role table already lists every role (the researcher included), so the lite and the full fallback are one table.
+    "fallback-table-full": codexTierTable(table, "default"),
     "codex-tier-table": codexTierTable(table, profile),
     "inplace-command": `${server} inplace`,
   };
   const out = {};
+  // Which roles a rendered preset or block names (`role` in backticks, or its agent name `flow-role`): a role that only
+  // the CODEX_LATER presets name has no caller on Codex yet, so its agent file is not written (F2 turns it on with them).
+  const named = (text, role) => new RegExp(`\`${role}\`|\\b${PREFIX}-${role}(?![\\w-])`).test(text);
+  const usedBy = { now: [], later: [] };
   const put = (p, text) => {
     if (p in out) throw new Error(`two sources render to ${p}`);
     out[p] = text;
   };
   for (const [kind, list] of [["preset", src.presets], ["block", src.blocks]]) {
     for (const s of list) {
-      if (kind === "preset" && CODEX_LATER.has(s.front.name)) continue;
+      const later = kind === "preset" && CODEX_LATER.has(s.front.name);
       for (const k of Object.keys(s.front)) if (!SOURCE_KEYS[kind].includes(k)) throw new Error(`${s.file}: frontmatter key ${k} isn't allowed in a ${kind}`);
       const script = s.front.script ?? "";
       const preset = script.replace(/-run$/, "");
@@ -92,11 +98,16 @@ export function renderCodex(src, { profile = "default", server = SERVER_PLACEHOL
       const typed = kind === "preset" || s.front.invocation === "typed";
       const desc = toCodex(compose(s.front.description ?? "", { parts: {}, vars }));
       const front = ["---", `name: ${name}`, `description: ${q(desc)}`, "---", ""].join("\n");
-      put(`skills/${name}/SKILL.md`, tidy(front + toCodex(compose(s.body, { parts, vars }))));
+      const text = tidy(front + toCodex(compose(s.body, { parts, vars })));
+      usedBy[later ? "later" : "now"].push(text);
+      if (later) continue; // rendered anyway, so a missing part or variable fails now and not at F2
+      put(`skills/${name}/SKILL.md`, text);
       put(`skills/${name}/agents/openai.yaml`, `policy:\n  allow_implicit_invocation: ${typed ? "false" : "true"}\n`);
     }
   }
   for (const r of src.roles) {
+    const role = r.front.name;
+    if (usedBy.later.some((t) => named(t, role)) && !usedBy.now.some((t) => named(t, role))) continue;
     for (const k of Object.keys(r.front)) if (!SOURCE_KEYS.role.includes(k)) throw new Error(`${r.file}: frontmatter key ${k} isn't allowed in a role`);
     const body = tidy(toCodex(compose(r.body, { parts, vars: base })));
     const desc = toCodex(compose(r.front.description ?? "", { parts: {}, vars: base }));

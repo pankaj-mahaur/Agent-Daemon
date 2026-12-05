@@ -106,7 +106,7 @@ Caps: wave 3, at most 8 agents per run, at most 1 review round. Stop and ask whe
 
 Codex has no workflow scripts: run the steps yourself, in order. Spawn each role as the agent `flow-<role>` with the round count, the run's root and the effort from the role table in the spawn text. Planning and review may run in parallel; **writes and tests run one part at a time**, never two writers at once. Count the rounds yourself against the caps; stop at the cap even if the bar isn't met, and say so. `/goal` may hold the exit check instead of your count.
 
-This workflow's `args` also carry `task` (the bug report) and `depth` (`full` or `light`; light skips the review). When it stops and asks, show the reason and the agent's report; if the user answers, relaunch the same run with their words in `hint`: the agents before the stop are replayed, not run again. Its result `state` is `done` or `needs-input` with a `reason`.
+The run takes the bug report and `depth` (`full` or `light`; light skips the review). When a step stops and asks, show the reason and the agent's report; if the user answers, carry on from the stopped step with their words as the hint: the steps already done are not run again. The run ends `done`, or stopped with a reason and a question for the user.
 
 ### Evidence, retro, run table, end dialog
 

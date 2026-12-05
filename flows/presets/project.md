@@ -45,7 +45,7 @@ The planning stage reads and never edits: it runs read-only, like `/{{f}}:critiq
 
 {{> workflow}}
 
-This workflow's `args` carry `goal`, `questions` (the sets, at most 3) and `scope` (the clarified scope, constraints and taste decisions) instead of a plan and check commands; a relaunch adds `plan` and `notes`. Its result `state` is `final` or `needs-input` with a `reason` (`plan-not-final`, `validator-silent`, `cap-reached`); show the reason, and never treat a stop as a final plan.
+{{> workflow-args-project}}
 
 ### Approve the final plan (host dialog)
 

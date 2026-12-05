@@ -1,0 +1,1 @@
+The run takes `goal`, `questions` (the sets, at most 3) and `scope` (the clarified scope, constraints and taste decisions) instead of a plan and check commands; a revision adds `plan` and `notes`. It ends `final`, or stopped with a reason (`plan-not-final`, `validator-silent`, `cap-reached`); show the reason, and never treat a stop as a final plan.

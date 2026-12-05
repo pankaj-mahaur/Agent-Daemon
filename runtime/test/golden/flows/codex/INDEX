@@ -3,7 +3,6 @@ agents/flow-implementer-skills.toml
 agents/flow-implementer.toml
 agents/flow-integrator.toml
 agents/flow-planner.toml
-agents/flow-researcher.toml
 agents/flow-reviewer.toml
 agents/flow-scout.toml
 agents/flow-tester.toml

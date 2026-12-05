@@ -1,0 +1,1 @@
+The run takes the bug report and `depth` (`full` or `light`; light skips the review). When a step stops and asks, show the reason and the agent's report; if the user answers, carry on from the stopped step with their words as the hint: the steps already done are not run again. The run ends `done`, or stopped with a reason and a question for the user.
