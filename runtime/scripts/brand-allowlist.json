@@ -1162,6 +1162,12 @@
       "path": "docs/whats-new-3.2.md",
       "rules": ["A"],
       "reason": "the 3.2 release in plain words: memory, recall and rules in the user's own hosts (Claude Code and Codex), not ad's engine"
+    },
+    {
+      "path": "runtime/src/flows/packs.mjs",
+      "rules": ["A"],
+      "match": "claude\\|codex\\|agent-daemon",
+      "reason": "flows F1g: the packs' personal-content check names the home folders it refuses (~/.claude, ~/.codex, ~/.agent-daemon)"
     }
   ]
 }

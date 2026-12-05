@@ -112,8 +112,8 @@ test("review tokens are requested only by the CLI review verbs and ad's own term
   // the rules verbs' changes (L7 P4); memory/safety-offer.mjs: the policy offered once at
   // setup's end, the token asked for only after a yes (L7b).
   // flows/cli.mjs: the flows preview's profile set and caps set (F1s, held flows/preview branch);
-  // flows/write-verbs.mjs: its checks set and bind (F1f); flows/gate.mjs: setup/uninstall --host
-  // codex and allow --write|--remove (F1e, F1j).
+  // flows/write-verbs.mjs: its checks set and bind (F1f); flows/gate.mjs: the second host's setup
+  // and uninstall, and allow --write|--remove (F1e, F1j).
   // init-gate.mjs: ad init rewriting its own rules-check entry while rules exist (L7 D16).
   assert.deepEqual(callers, ["cli-full.mjs", "flows/cli.mjs", "flows/gate.mjs", "flows/write-verbs.mjs", "init-gate.mjs", "memory/held.mjs", "memory/memory-cli.mjs", "memory/review-service.mjs", "memory/rules-cli.mjs", "memory/safety-cli.mjs", "memory/safety-offer.mjs", "portability/import.mjs", "review.mjs", "tui/ad-layer.mjs"]);
   // The sync check mints a token from injected probes: only the service itself (and the testkit) may call it.
