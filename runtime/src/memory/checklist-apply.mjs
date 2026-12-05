@@ -21,6 +21,7 @@ import { restoreLearning } from "./forget.mjs";
 import { recordEvent } from "./l5-tables.mjs";
 import { projectClause } from "./projects.mjs";
 import { openSql } from "./trust.mjs";
+import { reanchor } from "./anchors/tables.mjs";
 
 /**
  * @param {object} handle
@@ -35,7 +36,7 @@ export async function applyPlan(handle, token, p, o) {
   const { keys, now = new Date() } = o;
   // Without this project's keys every scope check would match every project.
   if (!Array.isArray(keys) || !keys.length) throw new Error("the review checklist applies only within one project (no project keys)");
-  const res = { accepted: [], deleted: [], forgotten: [], kept: [], restored: [], unmarked: [] };
+  const res = { accepted: [], deleted: [], forgotten: [], kept: [], restored: [], unmarked: [], reanchored: [] };
   const acceptedRows = [];
 
   for (const a of p.accept) {
@@ -88,6 +89,8 @@ export async function applyPlan(handle, token, p, o) {
     if (r.status === "restored") res.restored.push(id);
   }
   for (const id of p.unmark) if (clearMark(handle, token, id, { keys })) res.unmarked.push(id);
+  // G2.2: "keep" on a note whose code changed: the next anchor pass anchors it on the current code.
+  for (const id of p.reanchor ?? []) if (inProject(handle, id, keys) && reanchor(handle, [id])) res.reanchored.push(id);
 
   // The project's memory file gets each accepted note's line, as the older review did
   // (acceptMemory); forgetting one drops it again.

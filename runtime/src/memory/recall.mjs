@@ -12,6 +12,7 @@
 //     words (`own`) and accepted in the last 14 days.
 // Nothing here writes.
 
+import { anchorFlags } from "./anchors/tables.mjs";
 import { recallSql, pendingSql, statusSql, provisionalSql, ownWordsAnySql } from "./trust.mjs";
 import { learningVisibility } from "./episodic.mjs";
 import { isStrict } from "./review-mode.mjs";
@@ -71,6 +72,8 @@ export function recallRows(handle, keys, { now = Date.now(), global = false, fts
     rows = rows.concat(handle.all(`SELECT ${cols} FROM learnings l WHERE ${recallSql("l", { strict: true })} AND ${g.sql} ORDER BY COALESCE(l.accepted_at, l.created_at) DESC LIMIT ${PREFILTER_TOP}`, g.params).map((r) => ({ ...r, global: true })));
   }
   const recentFrom = now - RECENT_DAYS * DAY;
+  // G2.2: a note whose code changed or went away is flagged, still served.
+  const code = anchorFlags(handle, rows.map((r) => r.id));
   return rows.map((r) => {
     const accepted = Date.parse(iso(r.accepted_at) ?? "");
     const own = Boolean(r.own) && !r.global;
@@ -86,6 +89,7 @@ export function recallRows(handle, keys, { now = Date.now(), global = false, fts
       provenance: r.provenance ?? null,
       standing: recent,
       global: Boolean(r.global),
+      code: code.get(r.id) ?? null,
     };
   });
 }

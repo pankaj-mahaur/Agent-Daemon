@@ -24,6 +24,7 @@ import { projectClause } from "./projects.mjs";
 import { acceptLearning } from "./review-service.mjs";
 import { hasProposalTables } from "./proposal-tables.mjs";
 import { fileRank, latestImports } from "./instruction-import.mjs";
+import { FLAG_TEXT, hasAnchorTables } from "./anchors/tables.mjs";
 
 export const FIRST_SCREEN = 10;
 export const SAMPLE = 3;
@@ -113,11 +114,32 @@ export function reviewQueue(handle, keys, { first = FIRST_SCREEN, now = Date.now
   const flagged = handle
     .all(`SELECT id, text FROM learnings WHERE status = 'quarantined' AND ${fk.sql} ORDER BY id`, fk.params)
     .map((l) => ({ kind: "flagged", ids: [l.id], text: l.text, count: 0, flagged: true }));
-  const items = [...early, ...repeats, ...files, ...late, ...removed, ...flagged];
+  const code = codeRows(handle, keys);
+  const items = [...early, ...repeats, ...files, ...late, ...removed, ...code, ...flagged];
   return { items, firstScreen: items.slice(0, first), total: items.length };
 }
 
 const fileText = (row) => `${row.files.join(" = ")}: ${row.ids.length} ${row.ids.length === 1 ? "instruction" : "instructions"}${row.held ? ` (${row.held} held back)` : ""}`;
+
+// G2.2: notes in use whose code changed or went away (anchors/tables.mjs), for keep or forget.
+function codeRows(handle, keys) {
+  if (!hasAnchorTables(handle)) return [];
+  const lk = projectClause("l", keys);
+  const rows = handle.all(
+    `SELECT l.id, l.text, a.status, a.path FROM learning_anchors a JOIN learnings l ON l.id = a.learning_id
+      WHERE a.status IN ('changed', 'detached') AND l.status IN ('active', 'forget-requested') AND ${lk.sql}
+      ORDER BY l.id`,
+    lk.params
+  );
+  const byId = new Map();
+  for (const r of rows) {
+    const item = byId.get(r.id) ?? { kind: "code", ids: [r.id], text: r.text, files: [], status: FLAG_TEXT.changed, count: 0 };
+    if (r.status === "detached") item.status = FLAG_TEXT.detached;
+    if (!item.files.includes(r.path)) item.files.push(r.path);
+    byId.set(r.id, item);
+  }
+  return [...byId.values()];
+}
 
 // Accepted notes an earlier version of a file held that no file's latest version holds.
 function removedRows(handle, keys, linksOf) {

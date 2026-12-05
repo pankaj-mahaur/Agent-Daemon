@@ -11,6 +11,18 @@ import { isProjectId } from "./projects.mjs";
 
 export const RECALL_JOB = fileURLToPath(new URL("./recall-context-job.mjs", import.meta.url));
 export const JOB_WINDOW_MS = 10 * 60_000;
+export const ANCHOR_JOB = fileURLToPath(new URL("./anchors/anchor-job.mjs", import.meta.url));
+
+/** Start the code-anchor job for this repository (G2.2; single-flight per root). */
+export async function spawnAnchorJob(cwd, keys) {
+  const { repoRoot } = await import("./repo-head.mjs");
+  const found = repoRoot(cwd);
+  if (!found || !keys?.length) return null;
+  const { spawnDetached } = await import("../hooks/detached.mjs");
+  const { createHash } = await import("node:crypto");
+  const key = `anchors-${createHash("sha256").update(found.root).digest("hex").slice(0, 16)}`;
+  return spawnDetached([ANCHOR_JOB, found.root, ...keys], { key, windowMs: JOB_WINDOW_MS });
+}
 
 /** Start the context job for a stale cache (single-flight per root and branch). */
 export async function spawnContextJob(ctx) {
@@ -48,6 +60,15 @@ export async function sessionBrief(handle, { cwd, keys, product, review = null, 
       await (spawn || spawnContextJob)(ctx);
     } catch {
       // the next session start tries again; the brief still goes out
+    }
+  }
+  // Code anchors are re-checked after the brief, never awaited; a caller that passes its
+  // own spawn (or false) starts no job of its own.
+  if (spawn === undefined) {
+    try {
+      await spawnAnchorJob(cwd, keys);
+    } catch {
+      // the next session start tries again
     }
   }
   return b.text ? { text: b.text, ids: b.ids, tokens: b.tokens, fallback: b.fallback } : null;

@@ -20,6 +20,7 @@ export const GROUPS = Object.freeze([
   { id: "history", title: "From your history" },
   { id: "files", title: "From your instruction files" },
   { id: "gone", title: "No longer in your instruction files" },
+  { id: "code", title: "The code it names changed or is gone" },
   { id: "flagged", title: "Flagged for a closer look" },
   { id: "marked", title: "You asked to remove" },
   { id: "removed", title: "Removed (restore within 7 days)" },
@@ -35,6 +36,7 @@ export const VERBS = Object.freeze({
   "flagged-secret": { yes: null, no: "delete (it holds what looks like a secret)" },
   "forget-requested": { yes: "keep in use", no: "forget for good" },
   removed: { yes: "keep", no: "forget for good" },
+  code: { yes: "keep (anchor it on the current code)", no: "forget for good" },
   marked: { yes: "keep it", no: "delete" },
   hidden: { yes: "restore", no: "leave removed" },
 });
@@ -313,13 +315,17 @@ function pressEdit(s, key, screen) {
  *   keep     [ids]               a forget request answered "keep in use"
  *   restore  [ids]               a removed note back to waiting
  *   unmark   [ids]               "You asked to remove", kept
+ *   reanchor [ids]               a note whose code changed, kept: anchored again on the current code
  */
 export function plan(s) {
-  const out = { accept: [], delete: [], forget: [], keep: [], restore: [], unmark: [] };
+  const out = { accept: [], delete: [], forget: [], keep: [], restore: [], unmark: [], reanchor: [] };
   for (const r of s.rows) {
     const c = s.choice[r.key];
     if (!c) continue;
-    if (r.kind === "forget-requested" || r.kind === "removed") {
+    if (r.kind === "code") {
+      if (c === "yes") out.reanchor.push(...r.ids);
+      else out.forget.push(...r.ids);
+    } else if (r.kind === "forget-requested" || r.kind === "removed") {
       if (c === "yes" && r.kind === "forget-requested") out.keep.push(...r.ids);
       if (c === "no") out.forget.push(...r.ids);
     } else if (r.kind === "hidden") {
@@ -357,5 +363,6 @@ export function summaryLine(p) {
   if (p.keep.length) parts.push(`Keep ${p.keep.length} in use`);
   if (p.restore.length) parts.push(`Restore ${p.restore.length}`);
   if (p.unmark.length) parts.push(`Keep ${p.unmark.length} you asked to remove`);
+  if (p.reanchor?.length) parts.push(`Keep ${p.reanchor.length} whose code changed (anchored again)`);
   return `${parts.join(" · ")} · y/n`;
 }
