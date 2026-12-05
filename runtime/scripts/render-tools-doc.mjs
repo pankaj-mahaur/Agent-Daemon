@@ -72,7 +72,7 @@ export function renderToolsDoc() {
     "",
     "| Feature | Who gets it | Otherwise |",
     "|---|---|---|",
-    "| `structuredContent` (`memory_stats` answers `{scope, learnings, facts}`) | Clients on 2025-06-18 or later, and 2026-07-28 | The text answer alone. The text is always sent, also next to `structuredContent`. |",
+    "| `structuredContent` (`memory_stats` answers `{scope, learnings, facts}`) | Clients on 2025-06-18 or later (and 2026-07-28) whose host is verified to still show the text next to it. No host is verified yet, so none gets it today; one host is known to show `structuredContent` in place of the text. | The text answer alone. The text is always sent, also next to `structuredContent`. |",
     "| Read-only resource `agent-daemon://memory/stats` (`resources/list`, `resources/read`) | Every client that reads resources | The `memory_stats` tool. No subscriptions. |",
     "| Confirm in the host before a record tool saves (`elicitation/create`, form) | Claude Code only, on a 2025-11-25-or-earlier session that announces form elicitation | No question: the note goes to your review as before. |",
     "| Progress notifications | A call that carries a `progressToken` | None. The result is always synchronous; MCP Tasks are not offered. |",
