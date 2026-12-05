@@ -1,0 +1,38 @@
+{
+  "name": "release",
+  "plugin": "flow-release",
+  "description": "Take finished work out the door safely: a ship recipe with a per-action yes and a live check, a docs-update workflow, and a skill that closes a session with the docs in step. Nothing here ever pushes.",
+  "keywords": [
+    "release",
+    "ship",
+    "deploy",
+    "docs",
+    "changelog"
+  ],
+  "items": [
+    {
+      "id": "ship-it",
+      "kind": "preset",
+      "from": "the project's own writing, 2026 (presets/ship-it)",
+      "origin": "own",
+      "license": "MIT",
+      "note": "rewritten in this product's voice; renamed from ship because the host bundles /ship"
+    },
+    {
+      "id": "docs-update",
+      "kind": "workflow",
+      "from": "the project's own writing, 2026 (workflows/docs-update)",
+      "origin": "own",
+      "license": "MIT",
+      "note": "rewritten in this product's voice"
+    },
+    {
+      "id": "session-docs-sync",
+      "kind": "skill",
+      "from": "the project's own writing, 2026 (skills/session-docs-sync)",
+      "origin": "own",
+      "license": "MIT",
+      "note": "rewritten in this product's voice"
+    }
+  ]
+}

@@ -1,0 +1,46 @@
+{
+  "name": "security",
+  "plugin": "flow-security",
+  "description": "Defensive security habits: a careful procedure for changing a live server, plus skills for triaging advisories, web app security patterns and safe hands-on server work.",
+  "keywords": [
+    "security",
+    "advisory",
+    "cve",
+    "server",
+    "hardening"
+  ],
+  "items": [
+    {
+      "id": "server-change",
+      "kind": "preset",
+      "from": "the project's own writing, 2026 (presets/server-change)",
+      "origin": "own",
+      "license": "MIT",
+      "note": "rewritten in this product's voice"
+    },
+    {
+      "id": "security-advisory-triage",
+      "kind": "skill",
+      "from": "the project's own writing, 2026 (skills/security-advisory-triage)",
+      "origin": "own",
+      "license": "MIT",
+      "note": "rewritten in this product's voice"
+    },
+    {
+      "id": "web-app-security-patterns",
+      "kind": "skill",
+      "from": "the project's own writing, 2026 (skills/web-app-security-patterns)",
+      "origin": "own",
+      "license": "MIT",
+      "note": "rewritten in this product's voice"
+    },
+    {
+      "id": "server-ops-safety",
+      "kind": "skill",
+      "from": "the project's own writing, 2026 (skills/server-ops-safety)",
+      "origin": "own",
+      "license": "MIT",
+      "note": "rewritten in this product's voice"
+    }
+  ]
+}

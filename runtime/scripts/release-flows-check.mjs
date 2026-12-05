@@ -9,6 +9,7 @@
 //   - the <flows> plugin's own artifact paths (F1b): server/flows.mjs, bin/flows-apply and
 //     bin/flows-pointer-check, workflows/<preset>-run.js, a plugins/flow/ folder, and its run
 //     guard hook (flows.mjs guard|post) in any hooks file
+//   - the packs (F1g): a plugins/flow-<name>/ folder and the flows/packs/ source folder
 // It covers the launch line only: versions up to LAUNCH_VERSION. Until the launch is
 // tagged (LAUNCH_VERSION null) every version is the launch line; set it to the launch
 // version right after the launch tag, so the first minor after it may carry flows.
@@ -30,6 +31,8 @@ const PATH_RULES = [
   [/(?:^|\/)bin\/flows-(?:apply|pointer-check)$/, "a flows bin command"],
   [/(?:^|\/)workflows\/(?:build|iterate|critique|parallel|fix|project)-run\.js$/, "a flows workflow script"],
   [/(?:^|\/)plugins\/flow(?:\/|$)/, "the flows plugin"],
+  [/(?:^|\/)plugins\/flow-[a-z]+(?:\/|$)/, "a flows pack plugin (F1g)"],
+  [/(?:^|\/)flows\/packs(?:\/|$)/, "the flows packs' source folder (F1g)"],
 ];
 const TEXT_RULES = [
   [/\b(?:command|cmd|verb)\s*===\s*["'`]flows["'`]/, "a flows CLI verb"],
