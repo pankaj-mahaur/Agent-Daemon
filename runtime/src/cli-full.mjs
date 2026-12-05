@@ -87,6 +87,7 @@ Commands:
                          → proposals only; --apply-merges / --apply-stale execute after review
   memory install [--host <id>] [--yes] [--dry-run]   Add ad's memory server to other agents (setup, doctor, accept, repair, status, uninstall)
   memory report [--days 30] [--weeks 4] [--all-projects] [--json] [--share] [--share-link] [--purge]   Is memory working: repeated corrections, what was shown, feedback
+  memory regress [--weeks 4] [--json] [--check] | list | add <kind> ... | remove <id>   Repeat-mistake rate: learned checks vs later sessions' tool events
                          --all-projects       span every project (default: current --cwd only)
   mistakes [--all-projects] [--share | --json] [--yes]   Read-only report of the corrections you typed to your coding agents (offline, stores nothing)
   mistakes --save [--import-history] [--import-files]   Save this project's repeated corrections and instruction-file rules for review (asks first)

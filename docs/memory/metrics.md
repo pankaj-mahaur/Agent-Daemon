@@ -67,6 +67,48 @@ one project can't sink a lesson for every other project.
   happened without memory. The controlled comparison (no memory, the host's own
   memory, a rules file, ad) is the [correction benchmark](../../bench/correction-bench/PROTOCOL.md).
 
+## The repeat-mistake rate
+
+The repeated-correction count above needs *you* to correct the agent again. The
+repeat-mistake rate asks the store directly: after a lesson was learned, did a later
+session break it? It needs the opt-in tool-event log (`ad config tool-events on`,
+see [privacy](../privacy.md)); with the log off, `ad memory regress` and the report say
+they cannot measure and show no number.
+
+A lesson becomes a **check**, one of four kinds:
+
+| Kind | Relevant session | Violation |
+|---|---|---|
+| `forbidden-command` | it ran any shell command | it ran one of the named programs |
+| `forbidden-pattern` | it wrote any file | it wrote a file directly in one of the globs' folders with that extension (not a subfolder) |
+| `required-convention` | it touched the scope glob | none of the named programs ran at or after its last touch |
+| `must-mention` | it touched the scope glob | no assistant message of the session holds a phrase (case-insensitive) |
+
+A session with no stored transcript is *unmeasured* for `must-mention`: shown
+separately, never counted either way. Globs are a folder and an extension
+(`src/memory/*.mjs`), the same shape the tool-event log hashes, so `**`, a bare `*.js`
+or a path outside the project are refused rather than silently never matching; a file
+path inside the project is turned into its glob. Programs are names only (`npm`, `yarn`), never arguments.
+
+**The rate**, per ISO week (Monday 00:00 UTC; a session belongs to the week of its first
+tool event): violations ÷ relevant sessions. With several checks both sides count
+(session, check) pairs. A week with no relevant session has no rate, not 0%. The tool-event
+log keeps no project, so the rate covers this machine's store.
+
+```
+ad memory regress add forbidden-command yarn --learning 12
+ad memory regress add required-convention --scope src/*.mjs --require npm
+ad memory regress add must-mention --scope db/*.sql --phrase migration
+ad memory regress list
+ad memory regress --weeks 4            # rate by week, in total and per check
+ad memory regress --check              # exit 1 when this week has a violation
+ad memory regress remove c2
+```
+
+`ad memory report` shows the same rate in one line, by week, for this machine (not just
+the project the report is about); `--share`, with or without `--json`, leaves out the
+checks' programs, globs and phrases.
+
 ## Week by week, the weekly line and sharing
 
 `report` ends with a `Week by week` table for the last 4 weeks (`--weeks N`, up to 25):

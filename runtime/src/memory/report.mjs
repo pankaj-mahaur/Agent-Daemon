@@ -13,6 +13,7 @@ import { PROVISIONAL_DAYS } from "./purge.mjs";
 import { idOfKeys } from "./projects.mjs";
 import { rulesLines, rulesSection } from "./rules-read.mjs";
 import { PRODUCT } from "../product.mjs";
+import { repeatMistakeRate, regressLines, shareSafe } from "./regress.mjs";
 import { weeklyCounts, weeklyRuleCounts, ruleEventsSince, shareLink } from "./weekly.mjs";
 
 const median = (xs) => {
@@ -77,7 +78,17 @@ export function memoryReport(handle, { keys, days = 30, now = Date.now(), weeks 
     weekly: mergeWeeks(weeklyCounts(handle, { keys, weeks, now }), weeklyRuleCounts(ruleEvents, { projectId: idOfKeys(keys), all: keys === null, weeks, now }), ruleEventsSince(ruleEvents)),
     // L7 (design decision 20): rules, their asks and stops, pauses and ad's own files guarded.
     rules: rulesOf(handle, { keys, ruleEvents, days, now }),
+    // G2.1: the repeat-mistake rate (null when the store can't be read for it).
+    repeatMistakes: safeRate(handle, { weeks, now }),
   };
+}
+
+function safeRate(handle, o) {
+  try {
+    return repeatMistakeRate(handle, o);
+  } catch {
+    return null;
+  }
 }
 
 function rulesOf(handle, { keys, ruleEvents, days, now }) {
@@ -168,7 +179,7 @@ export async function reportCommand({ cwd = process.cwd(), days = 30, weeks = 4,
     out(shareLink(r.weekly, { expiring: r.expiringThisWeek }));
     return 0;
   }
-  out(json ? JSON.stringify(r) : renderReport(r, { share }));
+  out(json ? JSON.stringify(share ? { ...r, repeatMistakes: shareSafe(r.repeatMistakes) } : r) : renderReport(r, { share }));
   return 0;
 }
 
@@ -196,6 +207,7 @@ export function renderReport(r, { share = false } = {}) {
     if (r.weekly.some((w) => w.asked === null)) lines.push("    (– : the rule events log keeps only its most recent entries)");
   }
   if (r.rules && (r.rules.rules || r.rules.asked || r.rules.stopped || r.rules.selfProtect.stopped || r.rules.selfProtect.asked)) lines.push(...rulesLines(r.rules, { share }));
+  if (r.repeatMistakes) lines.push(...regressLines(r.repeatMistakes, { share }));
   if (share) lines.push("  (numbers only: no project, path, lesson or session; nothing was sent anywhere)");
   return lines.join("\n");
 }
