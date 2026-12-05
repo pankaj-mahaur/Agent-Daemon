@@ -115,14 +115,14 @@ export async function learningsMain(verb, argv = [], o = {}) {
       out(a.error ?? usage);
       return 1;
     }
-    const L = await import("./learnings.mjs");
-    const labels = !a.status ? L.DEFAULT_LABELS : a.status === "all" ? L.LABELS : a.status.split(",");
-    if (labels.some((x) => !L.LABELS.includes(x))) {
-      out(`--status takes ${L.LABELS.join(", ")} or all`);
+    // Plan H2: the service returns data (or a refusal kind); this verb only renders it.
+    const S = await import("../services/learnings.mjs");
+    const check = S.learningsList(null, { keys: [], status: a.status, limit: a.limit, dryRun: true });
+    if (check.error === "bad-status") {
+      out(`--status takes ${check.labels.join(", ")} or all`);
       return 1;
     }
-    const limit = a.limit === undefined ? 200 : Number(a.limit);
-    if (!Number.isInteger(limit) || limit <= 0) {
+    if (check.error === "bad-limit") {
       out("--limit takes a whole number");
       return 1;
     }
@@ -130,8 +130,7 @@ export async function learningsMain(verb, argv = [], o = {}) {
       out(`${PRODUCT.displayName}: Nothing shown: --all-projects needs your own terminal (agents see this project's learnings only).`);
       return 2;
     }
-    const keys = a["all-projects"] ? null : await keysOf();
-    const rows = L.listLearnings(handle, { keys, labels, limit });
+    const { rows, limit, keys } = S.learningsList(handle, { keys: a["all-projects"] ? null : await keysOf(), status: a.status, limit: a.limit });
     if (a.json) {
       const shown = [];
       for (const r of rows) {
@@ -175,8 +174,7 @@ export async function learningsMain(verb, argv = [], o = {}) {
       out(`${PRODUCT.displayName}: Nothing shown: --all-projects needs your own terminal (agents see this project's learnings only).`);
       return 2;
     }
-    const L = await import("./learnings.mjs");
-    const r = L.showLearning(handle, id, { keys: a["all-projects"] ? null : await keysOf() });
+    const r = (await import("../services/learnings.mjs")).learningShow(handle, id, { keys: a["all-projects"] ? null : await keysOf() });
     if (r.none) {
       out(`${PRODUCT.displayName}: there is no learning #${id}.`);
       return 1;
