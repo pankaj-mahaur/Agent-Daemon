@@ -341,7 +341,11 @@ export async function hygieneGroups(handle, { projectSlug = null, now = Date.now
   if (!handle) return [];
   const groups = [];
   const analysis = await analyzeConsolidation({ handle, projectSlug });
+  // A note in a merge cluster waits for that group (its survivor may be archived next run, alone);
+  // a note with a rule is never archived (L7 D2).
+  const skip = ruledIds(handle);
   for (const c of analysis.mergeClusters) {
+    for (const x of [c.survivor, ...c.duplicates]) skip.add(x.id);
     groups.push(group("consolidate", [c.survivor, ...c.duplicates].map(note), { survivor: c.survivor.id, similarity: c.similarity }));
   }
   const scope = projectSlug ? " AND l.project_slug = ?" : "";
@@ -360,6 +364,7 @@ export async function hygieneGroups(handle, { projectSlug = null, now = Date.now
     } catch {
       // unreadable anchors: no anchor groups this time
     }
+    rows = rows.filter((r) => !skip.has(r.id));
     const changed = rows.filter((r) => r.worst === 1).map(note);
     const detached = rows.filter((r) => r.worst === 2).map(note);
     if (changed.length) groups.push(group("anchors-changed", changed));
@@ -369,7 +374,7 @@ export async function hygieneGroups(handle, { projectSlug = null, now = Date.now
     `SELECT l.id, l.text, l.confidence, l.observed_count FROM learnings l
       WHERE l.valid_until IS NOT NULL AND l.valid_until <> '' AND l.valid_until < ? AND ${accepted}${scope} ORDER BY l.id`,
     [new Date(now).toISOString(), ...params]
-  ).map(note);
+  ).filter((r) => !skip.has(r.id)).map(note);
   if (expired.length) groups.push(group("expired", expired));
   return groups;
 }
@@ -381,20 +386,42 @@ export async function hygieneGroups(handle, { projectSlug = null, now = Date.now
 export function applyHygieneGroup(handle, token, g, action = g?.actions?.[0], { now = new Date() } = {}) {
   if (!isReviewToken(token)) throw new Error("hygiene: applying a group needs a review token (ad memory hygiene accept, in your own terminal)");
   if (!g || !ACTIONS[g.kind]?.includes(action)) throw new Error(`hygiene: "${action}" is not a choice for ${g?.kind ?? "this group"}`);
-  const ids = g.notes.map((n) => n.id);
-  if (action === "merge") {
-    const survivor = g.notes.find((n) => n.id === g.survivor);
-    const duplicates = g.notes.filter((n) => n.id !== g.survivor);
-    const n = supersedeLearnings(handle, token, [{ survivor, duplicates }]);
-    for (const d of duplicates) {
-      recordEvent(handle, { kind: "reviewed", learningId: d.id, actor: "review", detail: { hygiene: "consolidate", superseded_by: survivor.id }, at: now });
+  // Re-read each note now: a group was listed before the prompt, and an earlier group of
+  // this run (or another terminal) may have changed it. Only notes still active count, and a
+  // note with a rule is never archived (L7 D2); events name only the rows that changed.
+  const active = new Set(handle.all(
+    `SELECT id FROM learnings WHERE status = 'active' AND accepted_by IS NOT NULL AND id IN (${g.notes.map(() => "?").join(",")})`,
+    g.notes.map((x) => x.id)
+  ).map((r) => r.id));
+  let n = 0;
+  handle.transaction(() => {
+    if (action === "merge") {
+      const survivor = g.notes.find((x) => x.id === g.survivor);
+      const duplicates = g.notes.filter((x) => x.id !== g.survivor && active.has(x.id));
+      if (!survivor || !active.has(survivor.id) || !duplicates.length) return;
+      n = supersedeLearnings(handle, token, [{ survivor, duplicates }]);
+      for (const d of duplicates) recordEvent(handle, { kind: "reviewed", learningId: d.id, actor: "review", detail: { hygiene: "consolidate", superseded_by: survivor.id }, at: now });
+      return;
     }
-    return n;
-  }
-  if (action === "reanchor") return reanchor(handle, ids);
-  const n = archiveStale(handle, token, ids);
-  for (const id of ids) recordEvent(handle, { kind: "reviewed", learningId: id, actor: "review", detail: { hygiene: g.kind, action }, at: now });
+    let ids = g.notes.map((x) => x.id).filter((id) => active.has(id));
+    if (action === "reanchor") {
+      n = reanchor(handle, ids);
+    } else {
+      const ruled = ruledIds(handle);
+      ids = ids.filter((id) => !ruled.has(id));
+      n = archiveStale(handle, token, ids);
+    }
+    for (const id of ids) recordEvent(handle, { kind: "reviewed", learningId: id, actor: "review", detail: { hygiene: g.kind, action }, at: now });
+  });
   return n;
+}
+
+function ruledIds(handle) {
+  try {
+    return new Set(handle.all("SELECT DISTINCT learning_id AS id FROM rules WHERE learning_id IS NOT NULL").map((r) => r.id));
+  } catch {
+    return new Set(); // an older store with no rules table
+  }
 }
 
 /** One line for the review checklist when hygiene groups wait, else null. */

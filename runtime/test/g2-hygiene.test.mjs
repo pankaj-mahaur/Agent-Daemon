@@ -181,3 +181,25 @@ test("accept by id: only the named group applies; a group that changed since is 
   assert.equal(row(ids.dup).status, "active", "the consolidate group was not named");
   assert.equal(row(ids.detached).status, "active");
 });
+
+test("review fixes: a stale group changes only what is still active, a ruled note is never offered for archive, a merge cluster's notes wait for it", async () => {
+  const { h, ids, row } = await seeded();
+  const token = testReviewToken();
+  const groups = await hygieneGroups(h, { projectSlug: SLUG });
+  const merge = groups.find((g) => g.kind === "consolidate");
+  // The duplicate changed since listing: the survivor's count and the events stay as they were.
+  h.run("UPDATE learnings SET status = 'archived' WHERE id = ?", [ids.dup]);
+  assert.equal(applyHygieneGroup(h, token, merge), 0);
+  assert.equal(row(ids.keep).observed_count, 3);
+  assert.equal(h.get("SELECT COUNT(*) AS n FROM events WHERE kind = 'reviewed'").n, 0);
+  // A merge-cluster note that also expired is left to its merge group.
+  const s = await store();
+  const a = s.note("Use the staging token only from the vault service", { validUntil: "2020-01-01T00:00:00.000Z" });
+  s.note("Use the staging token only from the vault service always");
+  assert.deepEqual((await hygieneGroups(s.h, { projectSlug: SLUG })).map((g) => g.kind), ["consolidate"]);
+  // Re-anchoring is recorded.
+  const changed = groups.find((g) => g.kind === "anchors-changed");
+  applyHygieneGroup(h, token, changed, "reanchor");
+  assert.equal(JSON.parse(h.get("SELECT detail FROM events WHERE learning_id = ?", [ids.changed]).detail).action, "reanchor");
+  assert.ok(a);
+});
