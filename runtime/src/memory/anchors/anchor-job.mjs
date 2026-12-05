@@ -8,7 +8,7 @@
 import path from "node:path";
 import { open } from "../sqlite.mjs";
 import { repoRoot } from "../repo-head.mjs";
-import { jobAllowed } from "../recall-context.mjs";
+import { clearJobMarker, jobAllowed } from "../recall-context.mjs";
 import { gitRunner } from "./git.mjs";
 import { runAnchors } from "./job.mjs";
 
@@ -29,6 +29,11 @@ try {
     handle?.close();
   } catch {
     // already closed
+  }
+  try {
+    clearJobMarker(); // the marker session-recall wrote for this pid
+  } catch {
+    // a stale marker is pruned by the next context job
   }
 }
 process.exit(0);

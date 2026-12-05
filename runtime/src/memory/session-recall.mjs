@@ -21,7 +21,10 @@ export async function spawnAnchorJob(cwd, keys) {
   const { spawnDetached } = await import("../hooks/detached.mjs");
   const { createHash } = await import("node:crypto");
   const key = `anchors-${createHash("sha256").update(found.root).digest("hex").slice(0, 16)}`;
-  return spawnDetached([ANCHOR_JOB, found.root, ...keys], { key, windowMs: JOB_WINDOW_MS });
+  // Marked like the context job, so waits for recall jobs (tests, uninstall) also wait for this
+  // one: on Windows an open store or a git child in the folder blocks deleting it (EBUSY).
+  const { markJobRunning } = await import("./recall-context.mjs");
+  return spawnDetached([ANCHOR_JOB, found.root, ...keys], { key, windowMs: JOB_WINDOW_MS, onSpawn: (child) => markJobRunning(child.pid, found.root) });
 }
 
 /** Start the context job for a stale cache (single-flight per root and branch). */
