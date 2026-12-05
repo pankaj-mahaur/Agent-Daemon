@@ -13,7 +13,7 @@ import path from "node:path";
 
 export const BUDGETS = Object.freeze({
   // Measured 5 Dec 2026: 196 files, 1,984,414 bytes.
-  // 5 Dec 2026, Phase D: 230 files, 2,193,201 bytes; raised to 230. Each addition is reached from
+  // 5 Dec 2026, Phase D: raised 225 -> 230 (measured 230 files, 2,193,201 bytes). Each addition is reached from
   // the package's own entries: G2.1 memory/regress.mjs (report read side); G1.2
   // hooks/host-adapters.mjs (dispatcher); G4.2/G4.3 hooks/claim-check.mjs, memory/claims.mjs,
   // memory/session-extras.mjs (the Stop route, the schema v7 migration); G1.4
