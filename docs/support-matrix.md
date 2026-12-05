@@ -26,6 +26,11 @@ check, the date) and link it in the Evidence column.
 | OpenHands | Agent Plugins | built | `runtime/test/host-packages.test.mjs` (unbound by design) |
 | Gemini CLI | installer | built | `runtime/test/memory-install.test.mjs`, install matrix; owner acceptance pending |
 | Gemini CLI | extension | built | `runtime/test/host-packages.test.mjs`; owner acceptance pending |
+| Cursor | hook adapter (plugin `hooks.json`) | beta, untested | `runtime/test/hook-adapters.test.mjs` replays doc-derived payloads; no real Cursor run yet |
+| Copilot (CLI, cloud agent, VS Code) | hook adapter (Agent Plugins `com.github.copilot/hooks`) | beta, untested | `runtime/test/hook-adapters.test.mjs`; no real Copilot run yet |
+| Gemini CLI | hook adapter (extension `hooks/hooks.json`) | beta, untested | `runtime/test/hook-adapters.test.mjs`, `runtime/test/host-packages.test.mjs`; no real Gemini run yet |
+| Devin Local (Windsurf) | hook adapter (`--host devin`, not packaged) and MCP entry | beta, untested | `runtime/test/hook-adapters.test.mjs`, `runtime/test/host-packages.test.mjs` |
+| OpenCode | MCP entry (`opencode.jsonc`) | beta, untested | `runtime/test/host-packages.test.mjs` |
 
 ## Operating systems and Node
 
