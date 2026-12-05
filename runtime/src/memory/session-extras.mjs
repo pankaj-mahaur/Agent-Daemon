@@ -8,7 +8,7 @@
 //   label      a fixed label from a closed list, never typed text:
 //                test: "npm test", "pytest", "go test", ... (TEST_COMMANDS below)
 //                file: "edit" | "write"
-//                git:  "git commit" | "git push"
+//                git:  "git commit" | "git push" | "gh pr"
 //   path_hash  file rows only: 16 hex chars of HMAC-SHA-256 over the project-relative
 //              path, keyed by a random per-store salt (so the hash can't be looked up
 //              in a table of common paths, or matched across machines); NULL otherwise
@@ -127,7 +127,7 @@ export function commandLabels(command) {
     if (t) out.push({ kind: "test", label: t[0] });
     const g = /^git\s+(?:-\S+\s+(?:\S+\s+)?)*?(commit|push)\b/.exec(seg);
     if (g) out.push({ kind: "git", label: `git ${g[1]}` });
-    if (/^gh\s+pr\s+(?:create|merge)\b/.test(seg)) out.push({ kind: "git", label: "git push" });
+    if (/^gh\s+pr\s+(?:create|merge)\b/.test(seg)) out.push({ kind: "git", label: "gh pr" });
   }
   return out;
 }

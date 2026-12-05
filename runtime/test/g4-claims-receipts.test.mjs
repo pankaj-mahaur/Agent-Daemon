@@ -65,6 +65,7 @@ test("commandLabels: test runners and git, not look-alikes", () => {
   assert.deepEqual(l("node --test test/a.test.mjs"), ["node --test"]);
   assert.deepEqual(l("go test ./..."), ["go test"]);
   assert.deepEqual(l("git -C repo push"), ["git push"]);
+  assert.deepEqual(l("gh pr create --fill"), ["gh pr"]);
   assert.deepEqual(l("npm install && git log --grep push && echo pytest"), []);
 });
 
@@ -88,7 +89,7 @@ test("judgeClaims: supported by tool_events or extras; unchecked with no log", (
   // A named file in another folder than any edit.
   const e = CL.extractClaims("Edited `src/a/x.ts`.");
   const ev = { events: [{ tool: "Edit", family: null, path_hash: TE.hashGlob("src/b/*.ts") }], extras: null };
-  assert.equal(CL.judgeClaims(e, ev)[0].status, "unsupported");
+  assert.equal(CL.judgeClaims(e, ev)[0].status, "unchecked");
   ev.events.push({ tool: "Edit", family: null, path_hash: TE.hashGlob("src/a/*.ts") });
   assert.equal(CL.judgeClaims(e, ev)[0].status, "supported");
 });

@@ -135,7 +135,7 @@ export function judgeClaims(claims, ev, { handle = null, cwd = "" } = {}) {
       ok = extra("git", "git commit") || bash(new Set(["git"]));
       reason = "no git command ran this session";
     } else if (c.kind === "push") {
-      ok = extra("git", "git push") || bash(new Set(["git", "gh"]));
+      ok = extra("git", "git push") || extra("git", "gh pr") || bash(new Set(["git", "gh"]));
       reason = "no git push ran this session";
     } else {
       const edits = events.filter((e) => EDIT_TOOLS.has(e.tool));
@@ -148,10 +148,8 @@ export function judgeClaims(claims, ev, { handle = null, cwd = "" } = {}) {
         const key = handle ? pathKey(handle, c.path, cwd) : null;
         const known = edits.some((e) => e.path_hash) || extras.some((x) => x.kind === "file" && x.path_hash);
         const hit = edits.some((e) => e.path_hash === glob) || (key && extras.some((x) => x.kind === "file" && x.path_hash === key));
-        if (known && !hit) {
-          ok = false;
-          reason = "no edit under that file's folder this session";
-        }
+        // The hook's cwd can move with `cd`, so a miss is not proof: leave it unchecked.
+        if (known && !hit) return { ...c, status: "unchecked", reason: "no edit matched that path (the working folder may have changed)" };
       }
     }
     return ok ? { ...c, status: "supported" } : { ...c, status: "unsupported", reason };
