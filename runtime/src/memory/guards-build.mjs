@@ -49,13 +49,17 @@ const parse = (s) => {
  * FD33: the `flows` entry `flows enforce on` compiled into the flows config (flows/enforce.mjs),
  * or null when enforcement is off (the default) or the entry isn't well formed.
  */
-function compiledFlows(root) {
+function compiledFlows(root, previous = null) {
+  // Only an explicit "off" (or no enforce setting) drops the entry; a config that can't be read
+  // or an entry that isn't well formed keeps the previous one (a token run never loses it silently).
+  let c;
   try {
-    const c = JSON.parse(fs.readFileSync(path.join(root, "flows", "config.json"), "utf8"));
-    return c?.enforce?.value === "on" && validFlows(c.enforce.compiled) ? c.enforce.compiled : null;
-  } catch {
-    return null;
+    c = JSON.parse(fs.readFileSync(path.join(root, "flows", "config.json"), "utf8"));
+  } catch (e) {
+    return e?.code === "ENOENT" ? null : previous;
   }
+  if (!c?.enforce || c.enforce.value === "off") return null;
+  return c.enforce.value === "on" && validFlows(c.enforce.compiled) ? c.enforce.compiled : previous;
 }
 
 /** The rules the hook enforces: every rule whose learning was ever accepted, or that has no learning (L7b). */
@@ -186,7 +190,7 @@ export function buildSnapshot(handle, { root, now = new Date(), cmd = null, prev
   const ruleCount = Object.values(projects).reduce((n, p) => n + p.rules.length, 0) + global.rules.length;
   // FD33 (F2, off by default): the saved flows profile and caps, compiled only by a review
   // token rebuild; a tokenless one keeps the previous entry exactly (it can't lift or change it).
-  const flows = trusted ? compiledFlows(root) : previous?.flows ?? null;
+  const flows = trusted ? compiledFlows(root, previous?.flows ?? null) : previous?.flows ?? null;
   return {
     ...(flows ? { flows } : {}),
     version: 1,

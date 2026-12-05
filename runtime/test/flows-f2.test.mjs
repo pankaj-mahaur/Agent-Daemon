@@ -234,6 +234,8 @@ test("FD33 verdicts: a mismatch asks, a match and non-flows calls pass", () => {
   assert.match(flowsVerdict(wf({ profile: "budget", caps: { wave: 3 } }), flowsOn).reason, /saved cap is 2/);
   assert.ok(flowsVerdict(wf({ caps: { wave: 0 } }), flowsOn));
   assert.equal(flowsVerdict({ tool_name: "Workflow", tool_input: { name: "someone-else", args: { profile: "quality" } } }, flowsOn), null);
+  assert.ok(flowsVerdict({ tool_name: "Workflow", tool_input: { name: "decoy", workflow: "flow:build-run", args: { profile: "quality" } } }, flowsOn), "a decoy field doesn't hide a flows workflow");
+  assert.match(flowsVerdict(agent("constructor", "x"), flowsOn).reason, /no saved tier/);
   const roles = allowedModels("budget");
   const scoutModel = roles.scout.models[0];
   assert.equal(flowsVerdict(agent("scout", scoutModel), flowsOn), null);
@@ -275,9 +277,14 @@ test("FD33 compile: only a review-token rebuild with enforce on writes the entry
   saveConfig(dir, { profile: { value: "budget" }, enforce: { value: "on", compiled: flowsOn } });
   const trusted = buildSnapshot(h, { root: dir, token });
   assert.deepEqual(trusted.flows, flowsOn);
-  // A forged compiled entry in the config is dropped, not copied.
+  // A forged or broken compiled entry is never copied; the previous one stays.
   saveConfig(dir, { enforce: { value: "on", compiled: { ...flowsOn, wave: 7 } } });
   assert.equal(buildSnapshot(h, { root: dir, token }).flows, undefined);
+  assert.deepEqual(buildSnapshot(h, { root: dir, token, previous: { ...trusted, generation: 1 } }).flows, flowsOn);
+  fs.writeFileSync(path.join(dir, "flows", "config.json"), "{broken");
+  assert.deepEqual(buildSnapshot(h, { root: dir, token, previous: { ...trusted, generation: 1 } }).flows, flowsOn, "an unreadable config keeps it");
+  saveConfig(dir, { enforce: { value: "off" } });
+  assert.equal(buildSnapshot(h, { root: dir, token, previous: { ...trusted, generation: 1 } }).flows, undefined, "only off drops it");
   // Tokenless: the config is not read; the previous entry stays, and none is added.
   saveConfig(dir, { enforce: { value: "on", compiled: compileFlows({ profile: { value: "quality" } }) } });
   assert.deepEqual(buildSnapshot(h, { root: dir, previous: { ...trusted, generation: 1 } }).flows, flowsOn);

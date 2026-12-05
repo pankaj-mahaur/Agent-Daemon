@@ -161,14 +161,23 @@ export async function finishRun(h, { run_id, outcome, lessons = [], propose_prof
   const at = now.toISOString();
   // Candidates through the pending journal (the drain stores them as pending, from the agent):
   // the review gate is the only way any of them becomes a note.
+  // The hashes go in first: a lesson in the journal always has its hash (a failed journal write removes them).
+  for (const text of texts) h.run("INSERT OR IGNORE INTO flow_lessons (hash, run_id, printed_at) VALUES (?, ?, ?)", [lessonHash(text), run_id, at]);
   if (texts.length) {
     const entries = texts.map((text) => ({ ts: at, type: "pattern", text, evidence_quote: text, confidence: 0.5, rule_id: "flows-retro", tags: ["flows-retro", `flows-run:${run_id}`], sessionId: "", source_speaker: "agent", prompt_source: "flows-retro", provisional_eligible: false }));
-    const res = await journal(entries);
-    if (res && res.ok === false) fail("journal");
+    let res;
+    try {
+      res = await journal(entries);
+    } catch {
+      res = { ok: false };
+    }
+    if (res && res.ok === false) {
+      h.run("DELETE FROM flow_lessons WHERE run_id = ? AND printed_at = ?", [run_id, at]);
+      fail("journal");
+    }
   }
   const proposal = propose_profile && propose_profile !== r.profile ? propose_profile : null;
   h.transaction(() => {
-    for (const text of texts) h.run("INSERT OR IGNORE INTO flow_lessons (hash, run_id, printed_at) VALUES (?, ?, ?)", [lessonHash(text), run_id, at]);
     h.run("UPDATE flow_runs SET outcome = ?, lessons = ?, proposal = ?, finished_at = ? WHERE run_id = ?", [outcome, texts.length, proposal, at, run_id]);
   });
   lines.push(runLine(getRun(h, run_id)));

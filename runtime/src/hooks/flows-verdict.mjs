@@ -15,7 +15,8 @@ export function validFlows(f) {
   return Object.values(f.roles).every((r) => isObj(r) && Array.isArray(r.models) && r.models.every((m) => typeof m === "string") && typeof r.none === "boolean");
 }
 
-const workflowName = (tin) => [tin.name, tin.workflow, tin.workflow_name, tin.script].find((v) => typeof v === "string") ?? null;
+// Every field a workflow may be named by: a flows name in any of them makes it a flows call.
+const workflowName = (tin) => [tin.name, tin.workflow, tin.workflow_name, tin.script].find((v) => typeof v === "string" && FLOW_WORKFLOW.test(v)) ?? null;
 
 /**
  * The verdict for one Workflow or Agent call against the snapshot's `flows` entry.
@@ -37,7 +38,7 @@ export function flowsVerdict(input, flows) {
     if (wave !== undefined && !(Number.isInteger(wave) && wave >= 1 && wave <= flows.wave)) return { reason: `this run asks for wave ${String(wave).slice(0, 8)}; your saved cap is ${flows.wave}` };
     return null;
   }
-  const role = flows.roles[named[1]];
+  const role = Object.hasOwn(flows.roles, named[1]) ? flows.roles[named[1]] : null;
   if (!role) return { reason: `no saved tier for the role ${named[1]}` };
   const model = tin.model;
   if (model === undefined || model === null || model === "") return role.none ? null : { reason: `the role ${named[1]} runs on a set model in your saved profile ${flows.profile}` };
