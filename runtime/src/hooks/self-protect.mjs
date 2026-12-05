@@ -554,8 +554,7 @@ const MEMORY_TOKEN = new Set(["held", "install", "setup", "uninstall", "repair",
 const HOOK_VERBS = new Set(["hook", "session-start", "user-prompt-extract", "query-retrieve", "bash-pre", "bash-post", "edit-post", "mcp-pre", "session-end-digest", "skill-use", "capability-route-advice"]);
 const LEARNINGS_TOKEN = new Set(["edit", "forget", "export", "import"]);
 // F1j: `flows allow --write|--remove` writes the user's settings (`status --allow` is a flag, so stays a read).
-// F3: `flows skills scan` writes the opt-in skills index (use|evidence|propose stay open to the presets).
-const FLOWS_WRITES = new Set(["set", "setup", "uninstall", "bind", "allow", "prove", "scan"]);
+const FLOWS_WRITES = new Set(["set", "setup", "uninstall", "bind", "allow", "prove"]);
 const READS = new Set(["report", "doctor", "status", "serve", "help", "--help", "-h", "--version", "-v", "-V"]);
 const AD_VALUE_OPTIONS = new Set(["--cwd", "--profile", "--home", "--root", "--host", "--project", "--model"]);
 const SUB_VALUE_OPTIONS = new Set(["--days", "--project", "--limit", "--format", "--since", "--cwd", "--host", "--id", "--learning", "--table"]);
@@ -640,6 +639,9 @@ export function verbClass(kind, args, { ps = false } = {}) {
     case "flows":
       // F1s (03 §9): profile set, caps set, prove auto|typed; F1-full's setup, uninstall, checks set, bind.
       // prove writes only with a mode (prove auto|typed); bare prove and context --section prove read.
+      // F3: `flows skills scan` (the subcommand only) writes the opt-in skills index; use|evidence|propose
+      // stay open to the presets, whatever the skill is called.
+      if (lower(words[0] ?? "") === "skills") return { cls: lower(words[1] ?? "") === "scan" ? "token" : "read", verb: v };
       return { cls: words.some((w, i) => FLOWS_WRITES.has(lower(w)) && (lower(w) !== "prove" || ["auto", "typed"].includes(lower(words[i + 1] ?? "")))) ? "token" : "read", verb: v };
     case "skills":
       // F3's index: scan writes it.

@@ -218,7 +218,7 @@ test("every reviewToken( call site maps to verbs self-protection keeps from the 
   walk(path.join(RUNTIME, "src"));
   assert.deepEqual(files.filter((f) => f !== DEFINITION).sort(), Object.keys(SITES).sort(), "a new reviewToken( site needs its verbs here and in D12a");
   // flows prove without a mode, and context's prove section, only read.
-  for (const c of ["agent-daemon-memory flows prove", "agent-daemon-memory flows context --section prove", "agent-daemon-memory flows skills use run-1 tdd", "agent-daemon-memory flows skills evidence tdd", "agent-daemon-memory flows skills propose tdd --file d.md"]) assert.equal(sp(c), null, c);
+  for (const c of ["agent-daemon-memory flows prove", "agent-daemon-memory flows context --section prove", "agent-daemon-memory flows skills use run-1 tdd", "agent-daemon-memory flows skills evidence tdd", "agent-daemon-memory flows skills propose tdd --file d.md", "agent-daemon-memory flows skills evidence scan", "agent-daemon-memory flows skills use run-1 scan"]) assert.equal(sp(c), null, c);
   for (const [file, { token = [], variant = [] }] of Object.entries(SITES)) {
     for (const c of token) assert.equal(sp(c)?.decision, "deny", `${file}: ${c}`);
     for (const c of variant) {
