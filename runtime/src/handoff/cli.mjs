@@ -22,7 +22,7 @@ const USAGE = `Usage: ad handoff <write|list|show|resume-from|from-transcript> [
   list [--json]
   show [latest|<id>|<file.json>] [--json|--md]
   resume-from [latest|<id>|<file.json>] [--for codex|claude-code] [--json] [--keep]
-Guide: docs/memory/handoff.md`;
+Guide: docs/memory/cross-agent-handoff.md`;
 
 const hostArg = (v) => (v === "claude" ? "claude-code" : v);
 

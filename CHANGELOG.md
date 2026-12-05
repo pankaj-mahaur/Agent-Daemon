@@ -20,6 +20,9 @@ All notable changes to agent-daemon. Format: [Keep a Changelog](https://keepacha
 - **Test runs no longer leave folders in the temp folder.** A full run used to leave about 50 (`ad-uph`, `ad-apply-dedup`, `ad-journal`, `agent-daemon-launch`, `ad-drain`, `ad-tmux` and others), and hundreds with the real home (one `ad-test-locks-<pid>` and `ad-test-launch-<pid>` per test process). Those per-process folders are now removed when the process exits; the engine removes its temp launch folder when it exits; and each leaking test file removes its folders when done.
 - **The real-engine terminal UI test no longer leaves an empty `/tmp/.git`.** The engine's Linux sandbox mounted a read-only `.git` inside its writable `/tmp` root, and while that folder existed 5 other tests failed. The test engine home now keeps `/tmp` and `$TMPDIR` out of the sandbox's writable roots.
 
+### Held for after the launch (Phase D, preview branch only)
+- **Handoff between agents (`handoff.v1`).** When Claude Code or Codex stops on a usage limit, ad leaves a small JSON packet in `.agent-daemon/handoffs/` (with a Markdown view) that the other agent continues from: `codex "$(ad resume-from --for codex)"`, or `/resume-from` in Claude Code. A packet is also written before each compaction (new PreCompact hook on both hosts); `ad handoff write|list|show` and `/handoff` leave one by hand. Only the host's own limit message counts, never your prompt; text is redacted and capped; the newest 20 automatic packets are kept. Guide: [`docs/memory/cross-agent-handoff.md`](docs/memory/cross-agent-handoff.md).
+
 ## [3.2.0] — 2026-11-16
 
 ### Added

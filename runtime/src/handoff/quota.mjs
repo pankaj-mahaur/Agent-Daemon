@@ -4,7 +4,7 @@
 // Only what the HOST said goes in (an assistant/system/error message at the end of
 // a session), never the user's prompts: a user writing "usage limit" must not
 // trigger a handoff. Wording changes between host versions, so each pattern is
-// loose and the raw text is kept. Sources: docs/memory/handoff.md §Recognisers.
+// loose and the raw text is kept. Sources: docs/memory/cross-agent-handoff.md §Recognisers.
 
 const PATTERNS = [
   // Claude Code, older CLI: "Claude AI usage limit reached|1767225600" (epoch seconds). Unverified on a primary page.

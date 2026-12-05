@@ -1,7 +1,7 @@
 // handoff.v1 (Phase D, G3.1; decision D17): an open, versioned packet one coding
 // agent leaves for another — Claude Code to Codex and back, or a later session of
 // the same host. JSON is the record; the Markdown beside it is a view. Design and
-// the format comparison: docs/memory/handoff.md.
+// the format comparison: docs/memory/cross-agent-handoff.md.
 //
 // Compatibility: `schema` names the major version. A v1 reader ignores fields it
 // doesn't know (a later v1.x may add optional ones); vendor data goes under `ext`,

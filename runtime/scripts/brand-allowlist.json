@@ -499,6 +499,41 @@
       "reason": "names the context the user's Codex host injects as a user message"
     },
     {
+      "path": "runtime/src/handoff/",
+      "rules": ["A", "C"],
+      "reason": "cross-agent handoff (G3.1): the packet names its source and target host, the user's Codex among them, reads that host's session log and recognises its usage-limit message (the user's own CLI, not ad's engine)"
+    },
+    {
+      "path": "runtime/test/handoff.test.mjs",
+      "rules": ["A"],
+      "reason": "tests the handoff round trip between the user's Claude Code and Codex hosts"
+    },
+    {
+      "path": "runtime/test/fixtures/handoff/",
+      "rules": ["A"],
+      "reason": "a hand-written Codex session log for the handoff reader"
+    },
+    {
+      "path": "skills/handoff/SKILL.md",
+      "rules": ["A"],
+      "reason": "tells the agent how the user continues in their Codex host (`codex \"$(ad resume-from --for codex)\"`)"
+    },
+    {
+      "path": "commands/resume-from.md",
+      "rules": ["A"],
+      "reason": "names the hosts a handoff packet comes from, the user's Codex among them"
+    },
+    {
+      "path": "commands/handoff.md",
+      "rules": ["A"],
+      "reason": "names how the user continues in their Codex host"
+    },
+    {
+      "path": "docs/memory/cross-agent-handoff.md",
+      "rules": ["A"],
+      "reason": "the handoff guide: the packet moves between the user's Claude Code and Codex hosts; the format comparison cites Codex's own docs"
+    },
+    {
       "path": "runtime/test/install-import-step.test.mjs",
       "rules": ["A"],
       "reason": "L3 D26's test installs into a temp home with the user's own Codex as the host setup has work for (its folder, CODEX_HOME, setup's ✓ Codex lines)"

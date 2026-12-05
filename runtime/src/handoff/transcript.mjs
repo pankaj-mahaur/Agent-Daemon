@@ -2,7 +2,7 @@
 //
 // Neither format is a stable interface (Codex's hooks docs say so; Claude Code's is
 // undocumented), so every reader is tolerant: an unknown or broken line is skipped,
-// and only a few well-known shapes are used. The shapes are in docs/memory/handoff.md
+// and only a few well-known shapes are used. The shapes are in docs/memory/cross-agent-handoff.md
 // and in the fixtures under runtime/test/fixtures/handoff/.
 //
 //   Claude Code  JSONL lines {type:"user"|"assistant"|"system", message:{content}, cwd, sessionId, gitBranch}

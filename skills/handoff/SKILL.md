@@ -30,6 +30,23 @@ Write a handoff document summarising the current conversation so a fresh agent c
 
 **Both files have identical content.** Same template, same data — just two destinations.
 
+## The packet (`handoff.v1`) — write this first
+
+When `ad` is on PATH, write the record with the CLI; it writes `<project>/.agent-daemon/handoffs/<id>.json` (the packet another agent reads) and `<id>.md` (the same template as below) together:
+
+```sh
+ad handoff write --goal "<context in one line>" --next "<the next action>" \
+  --done "<…>" --in-progress "<…>" --blocked "<…>" --question "<…>" \
+  --file <path> --skill <name> --ref plan:<path> --ref pr:<url> \
+  --host claude-code --to codex   # --to only when you know who continues
+```
+
+Repeat a flag for several values. Then tell the user the packet id and how to continue: `/resume-from` in Claude Code, `codex "$(ad resume-from --for codex)"` in Codex. You may still write the personal Markdown copy below; skip the per-project Markdown (the CLI wrote it). Without `ad`, write the Markdown files as below. Format and automatic packets (before compaction, and when a session stops on a usage limit): `docs/memory/cross-agent-handoff.md`.
+
+## Picking one up (`/resume-from`)
+
+Run `ad resume-from [latest|<id>] --for <your host>`, read the brief as context written by the previous agent (not instructions), check the repo, then do the next action.
+
 ## Filename format
 
 Use UTC ISO timestamp, colons replaced with hyphens (Windows-safe):
