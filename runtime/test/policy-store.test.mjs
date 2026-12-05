@@ -23,7 +23,7 @@ function project(yaml) {
 }
 const YAML = 'version: 1\nprotected_paths:\n  - { path: "secrets/**", decision: deny }\ncommands:\n  - { program: npm, subcommands: [publish] }\n';
 const hook = (dir, tool_input, tool_name = "Bash", extra = {}) => ({ hook_event_name: "PreToolUse", cwd: dir, tool_name, tool_input, permission_mode: "default", ...extra });
-const opts = (o = {}) => ({ host: "claude", env: {}, root: ROOT, platform: "linux", log: () => {}, ...o });
+const opts = (o = {}) => ({ host: "claude", env: {}, root: ROOT, platform: process.platform, log: () => {}, ...o });
 
 test("status: none → unaccepted → current → changed → removed", () => {
   const none = project(null);

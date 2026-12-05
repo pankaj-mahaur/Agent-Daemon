@@ -37,7 +37,9 @@ export function createSession() {
 
 // H4 (Phase D): protocol breadth, each part behind negotiation with a fallback.
 //   structuredContent (H4a): sent, always next to the text content, only to clients on
-//     2025-06-18 or later (both eras); older clients get the text alone.
+//     2025-06-18 or later (both eras) whose host is verified to still show the text
+//     (STRUCTURED_HOSTS). One real host shows structuredContent in place of the text, so
+//     every unverified host gets the text alone.
 //   resources (H4a): read-only, listed only when a pack serves some; tools stay the path.
 //   elicitation (H4d, C-ELICIT): server-to-client elicitation/create, legacy era only,
 //     only for Claude Code with the form capability. Elsewhere elicit() answers null
@@ -48,15 +50,18 @@ export function createSession() {
 //   completions (H4b) and subscriptions (H4c): parked (spike: no host uses them).
 const STRUCTURED_SINCE = "2025-06-18";
 const ELICIT_HOSTS = ["claude-code"];
+// Hosts verified to show the text next to structuredContent. None yet: add a host only
+// after a real-host check (a real-engine test caught one host showing structuredContent alone).
+export const STRUCTURED_HOSTS = Object.freeze([]);
 
 /** The per-host profile of what this server will use with a client. */
-export function hostProfile({ era, version, clientInfo, capabilities } = {}) {
+export function hostProfile({ era, version, clientInfo, capabilities, structuredHosts = STRUCTURED_HOSTS } = {}) {
   const host = typeof clientInfo?.name === "string" ? clientInfo.name : "unknown";
   const elicitCap = capabilities?.elicitation;
   const form = !!elicitCap && typeof elicitCap === "object" && (Object.keys(elicitCap).length === 0 || "form" in elicitCap);
   return {
     host,
-    structuredContent: era === "modern" || (typeof version === "string" && version >= STRUCTURED_SINCE),
+    structuredContent: structuredHosts.includes(host) && (era === "modern" || (typeof version === "string" && version >= STRUCTURED_SINCE)),
     elicitation: era === "legacy" && form && ELICIT_HOSTS.includes(host),
     progress: true,
     tasks: false,
@@ -201,7 +206,7 @@ export async function handle(session, msg, ctx) {
         return ok(id, { resultType: "complete", tools: listTools(), ttlMs: TTL_MS, cacheScope: "private", ...stamp });
       case "tools/call":
         return answer(async () => {
-          const profile = hostProfile({ era: "modern", version: requested, clientInfo: meta["io.modelcontextprotocol/clientInfo"], capabilities: meta[META_CAPS] });
+          const profile = hostProfile({ era: "modern", version: requested, clientInfo: meta["io.modelcontextprotocol/clientInfo"], capabilities: meta[META_CAPS], ...(ctx.structuredHosts ? { structuredHosts: ctx.structuredHosts } : {}) });
           const r = await runTool(session, id, params, ctx, profile);
           return r.error ? fail(id, ...r.error) : ok(id, { resultType: "complete", ...r.result, ...stamp });
         });
@@ -225,7 +230,7 @@ export async function handle(session, msg, ctx) {
       return ok(id, { tools: listTools() });
     case "tools/call":
       return answer(async () => {
-        const profile = hostProfile({ era: "legacy", version: session.legacyVersion, clientInfo: session.clientInfo, capabilities: session.clientCaps });
+        const profile = hostProfile({ era: "legacy", version: session.legacyVersion, clientInfo: session.clientInfo, capabilities: session.clientCaps, ...(ctx.structuredHosts ? { structuredHosts: ctx.structuredHosts } : {}) });
         const r = await runTool(session, id, params, ctx, profile);
         return r.error ? fail(id, ...r.error) : ok(id, r.result);
       });

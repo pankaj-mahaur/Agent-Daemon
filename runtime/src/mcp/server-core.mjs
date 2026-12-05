@@ -9,14 +9,14 @@ import { createRegistry } from "./registry.mjs";
  * @param {{serverInfo: {name: string, version: string}, instructions?: string, packs?: object[], send?: (msg: object) => void}} opts
  * @returns {{registry: ReturnType<typeof createRegistry>, use(pack: object): object, handle(msg: object): Promise<object|null>}}
  */
-export function createServer({ serverInfo, instructions, packs = [], send } = {}) {
+export function createServer({ serverInfo, instructions, packs = [], send, structuredHosts } = {}) {
   if (!serverInfo || typeof serverInfo.name !== "string") throw new TypeError("createServer needs serverInfo.name");
   const registry = createRegistry();
   for (const p of packs) registry.register(p);
   const session = createSession();
   // send (H4): how server-to-client messages (progress, elicitation/create) leave; without
   // it, progress is dropped and elicitation falls back (elicit() answers null).
-  const ctx = { serverInfo, instructions, listTools: registry.listTools, callTool: registry.callTool, listResources: registry.listResources, readResource: registry.readResource, send };
+  const ctx = { serverInfo, instructions, listTools: registry.listTools, callTool: registry.callTool, listResources: registry.listResources, readResource: registry.readResource, send, structuredHosts };
   const server = {
     registry,
     use(pack) {

@@ -187,7 +187,7 @@ async function callTool(name, args, extras) {
       const st = await svc.stats();
       if (!st) throw new Error(storeUnavailable("no database"));
       const text = `scope: ${s.kind === "cross-project" ? "every project (--allow-cross-project)" : `project (${s.source})`} | learnings: ${st.learnings}, user facts: ${st.facts}`;
-      // H4a: the same answer as data for clients on 2025-06-18 or later; the text always goes too.
+      // H4a: the same answer as data for verified hosts on 2025-06-18 or later; the text always goes too.
       return { text, structuredContent: { scope: s.kind, learnings: st.learnings, facts: st.facts } };
     }
     case "user_facts_list":

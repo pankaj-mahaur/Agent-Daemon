@@ -57,7 +57,7 @@ function breadthPack() {
 
 const legacy = async (version, opts = {}) => {
   const b = breadthPack();
-  const server = createServer({ serverInfo: INFO, packs: [b.pack] });
+  const server = createServer({ serverInfo: INFO, packs: [b.pack], structuredHosts: opts.structuredHosts ?? [opts.clientInfo?.name ?? "in-process-test"] });
   const c = createInProcessClient(server, opts);
   const init = await c.initialize(version);
   return { b, c, init };
@@ -74,7 +74,24 @@ test("hostProfile: elicitation only for Claude Code, legacy era, form capability
   assert.equal(hostProfile({ era: "modern", version: "2026-07-28", clientInfo: CC, capabilities: FORM }).elicitation, false);
   const p = hostProfile({ era: "legacy", version: "2025-03-26" });
   assert.deepEqual([p.structuredContent, p.tasks, p.completions, p.subscriptions], [false, false, false, false]);
-  assert.equal(hostProfile({ era: "legacy", version: "2025-06-18" }).structuredContent, true);
+  assert.equal(hostProfile({ era: "legacy", version: "2025-06-18", clientInfo: { name: "c" }, structuredHosts: ["c"] }).structuredContent, true);
+});
+
+test("hostProfile: structuredContent only for verified hosts; unverified and unknown hosts get the text alone", () => {
+  for (const era of ["legacy", "modern"]) {
+    for (const clientInfo of [{ name: "other-cli", version: "0.174" }, CC, { name: "Visual Studio Code" }, undefined]) {
+      assert.equal(hostProfile({ era, version: "2025-11-25", clientInfo }).structuredContent, false, `${era} ${clientInfo?.name}`);
+    }
+  }
+});
+
+test("H4a: an unverified host on 2025-11-25 gets memory_stats as text only, and the text names the scope", async () => {
+  const pack = memoryPack({ call: async (name) => (name === "memory_stats" ? { text: "scope: project (cwd) | learnings: 0, user facts: 0", structuredContent: { scope: "project", learnings: 0, facts: 0 } } : "") });
+  const c = createInProcessClient(createServer({ serverInfo: INFO, packs: [pack] }), { clientInfo: { name: "other-cli", version: "0.174" } });
+  await c.initialize("2025-11-25");
+  const r = await c.callTool("memory_stats");
+  assert.equal("structuredContent" in r, false);
+  assert.match(r.content[0].text, /scope: project \(cwd\)/);
 });
 
 test("H4a legacy: structuredContent only from 2025-06-18, text always", async () => {
@@ -88,9 +105,10 @@ test("H4a legacy: structuredContent only from 2025-06-18, text always", async ()
 });
 
 test("H4a modern: structuredContent with text, per-request _meta", async () => {
-  const server = createServer({ serverInfo: INFO, packs: [breadthPack().pack] });
+  const server = createServer({ serverInfo: INFO, packs: [breadthPack().pack], structuredHosts: ["c"] });
   const c = createInProcessClient(server);
   const r = await c.rpc("tools/call", { name: "stats", arguments: {}, _meta: META() });
+  assert.equal("structuredContent" in (await c.rpc("tools/call", { name: "stats", arguments: {}, _meta: META({}, { name: "other-cli", version: "0.174" }) })), false);
   assert.equal(r.resultType, "complete");
   assert.deepEqual(r.content, [{ type: "text", text: "learnings: 3" }]);
   assert.deepEqual(r.structuredContent, { learnings: 3 });

@@ -41,6 +41,8 @@ test("importing and creating the core has no side effects", () => {
     const { memoryPack } = await import(${JSON.stringify(pathToFileURL(path.join(RUNTIME, "src/mcp/packs/memory.mjs")).href)});
     await import(${JSON.stringify(pathToFileURL(path.join(RUNTIME, "src/mcp/in-process-client.mjs")).href)});
     createServer({ serverInfo: { name: "x", version: "0" }, packs: [memoryPack({ call: async () => "" })] });
+    // Node 22's module loader can leave an fs close in flight right after import(): let it settle.
+    for (let i = 0; i < 50 && process.getActiveResourcesInfo().includes("CloseReq"); i++) await new Promise((r) => setImmediate(r));
     process.stderr.write(JSON.stringify({ logSame: console.log === log, stdin: process.stdin.listenerCount("data") - before, handles: process.getActiveResourcesInfo().filter((r) => r !== "TTYWrap" && r !== "PipeWrap") }));
   `;
   const r = spawnSync(process.execPath, ["--input-type=module", "-e", probe], { encoding: "utf8", env: { ...process.env, AD_MEMORY_DB: path.join(TMP, "never.db") }, timeout: 30_000 });
