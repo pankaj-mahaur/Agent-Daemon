@@ -76,7 +76,7 @@ function takeResponse(session, msg) {
 
 const ELICIT_TIMEOUT_MS = 600000;
 
-function extrasFor(session, params, profile, send) {
+function extrasFor(session, reqId, params, profile, send) {
   const token = params?._meta?.progressToken;
   const progress = (value, total, message) => {
     if (!send || (typeof token !== "string" && typeof token !== "number")) return;
@@ -91,9 +91,12 @@ function extrasFor(session, params, profile, send) {
         resolve(null);
       }, ELICIT_TIMEOUT_MS);
       timer.unref?.();
-      session.outbound.set(id, { resolve: (v) => (clearTimeout(timer), resolve(v)) });
-      send({ jsonrpc: "2.0", id, method: "elicitation/create", params: { mode: "form", message, requestedSchema } });
+      session.outbound.set(id, { resolve: (v) => (clearTimeout(timer), resolve(v)), requestId: reqId });
+      // mode exists from 2025-11-25; older sessions get the plain form request.
+      const withMode = (session.legacyVersion ?? "") >= "2025-11-25";
+      send({ jsonrpc: "2.0", id, method: "elicitation/create", params: { ...(withMode ? { mode: "form" } : {}), message, requestedSchema } });
     });
+    if (reply?.requestCancelled) return { action: "cancel", requestCancelled: true };
     const action = reply?.action;
     if (action !== "accept" && action !== "decline" && action !== "cancel") return { action: "cancel" };
     return action === "accept" ? { action, content: reply.content && typeof reply.content === "object" ? reply.content : {} } : { action };
@@ -111,7 +114,7 @@ async function runTool(session, id, params, { listTools, callTool, send }, profi
   if (typeof name !== "string" || !listTools().some((t) => t.name === name)) return { error: [-32602, `Unknown tool: ${name}`] };
   session.inFlight.set(id, true);
   try {
-    const out = await callTool(name, params?.arguments && typeof params.arguments === "object" ? params.arguments : {}, extrasFor(session, params, profile, send));
+    const out = await callTool(name, params?.arguments && typeof params.arguments === "object" ? params.arguments : {}, extrasFor(session, id, params, profile, send));
     // A pack answers text, or {text, structuredContent}: the text is always sent.
     if (out && typeof out === "object" && "text" in out) {
       const sc = out.structuredContent;
@@ -159,7 +162,16 @@ export async function handle(session, msg, ctx) {
   if (id === undefined) {
     // Only a request still running can be cancelled: a late cancel for a finished id
     // must not swallow the reply to a later request that reuses that id.
-    if (method === "notifications/cancelled" && params && session.inFlight.has(params.requestId)) session.cancelled.add(params.requestId);
+    if (method === "notifications/cancelled" && params && session.inFlight.has(params.requestId)) {
+      session.cancelled.add(params.requestId);
+      // Withdraw any question that call has open in the host; the tool sees requestCancelled.
+      for (const [outId, w] of session.outbound) {
+        if (w.requestId !== params.requestId) continue;
+        session.outbound.delete(outId);
+        ctx.send?.({ jsonrpc: "2.0", method: "notifications/cancelled", params: { requestId: outId, reason: "request cancelled" } });
+        w.resolve({ requestCancelled: true });
+      }
+    }
     return null;
   }
   const answer = async (fn) => {

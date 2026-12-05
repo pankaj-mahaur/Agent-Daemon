@@ -147,6 +147,7 @@ async function confirmRecord(name, args, extras) {
     message: `Save this note to agent-daemon memory for review?\n\n${safeNoteText(what).slice(0, 400)}`,
     requestedSchema: { type: "object", properties: { save: { type: "boolean", title: "Save for review", default: true } }, required: ["save"] },
   });
+  if (r?.requestCancelled) return "Not saved: the call was cancelled.";
   if (r?.action === "decline" || (r?.action === "accept" && r.content?.save === false)) return "Not saved: the user declined in the host.";
   return null;
 }

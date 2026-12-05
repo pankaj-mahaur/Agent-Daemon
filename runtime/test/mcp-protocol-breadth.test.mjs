@@ -189,3 +189,18 @@ test("memory pack: tools/list golden unchanged; stats resource listed; new featu
     assert.equal((await c.rpc("resources/read", { uri: STATS_RESOURCE.uri })).contents[0].text, "scope: project (x) | learnings: 1, user facts: 0");
   }
 });
+
+test("H4d cancelling the call withdraws its open question; mode only from 2025-11-25", async () => {
+  const { c } = await legacy("2025-11-25", { clientInfo: CC, capabilities: FORM, onRequest: () => new Promise(() => {}) });
+  const call = c.send({ jsonrpc: "2.0", id: 99, method: "tools/call", params: { name: "confirm", arguments: {} } });
+  await new Promise((r) => setImmediate(r));
+  const ask = c.received.find((m) => m.method === "elicitation/create");
+  assert.ok(ask);
+  await c.notify("notifications/cancelled", { requestId: 99 });
+  assert.equal(await call, null, "a cancelled call gets no reply");
+  assert.deepEqual(c.received.at(-1), { jsonrpc: "2.0", method: "notifications/cancelled", params: { requestId: ask.id, reason: "request cancelled" } });
+
+  const old = await legacy("2025-06-18", { clientInfo: CC, capabilities: { elicitation: {} }, onRequest: async () => ({ action: "accept", content: {} }) });
+  await old.c.callTool("confirm");
+  assert.equal("mode" in old.c.received[0].params, false);
+});
