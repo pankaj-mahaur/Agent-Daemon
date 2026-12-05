@@ -18,7 +18,10 @@ export const SAFE_BRANCH = /^[\w./-]{1,80}$/;
 const SAFE_NAME = /^[a-z0-9][a-z0-9-]{0,63}$/;
 const PROFILES = ["default", "quality", "budget", "inherit"];
 const PROVE_VALUES = ["typed", "auto"];
-const PRESETS = ["build", "iterate", "critique", "parallel"];
+const PRESETS = ["build", "iterate", "critique", "parallel", "fix", "project"];
+/** The skill slots `flows bind` saves a pick for (02 §1.6), and what a bound skill's name may look like (name only). */
+export const BIND_SLOTS = Object.freeze(["clarify", "plan", "tdd", "debug", "review", "verify", "research", "finish"]);
+export const BIND_NAME = /^[a-z0-9][a-z0-9_.:-]{0,63}$/;
 const WORKFLOW_RULES = PRESETS.map((p) => `Workflow(flow:${p}-run)`);
 export const MIN_GIT = [2, 31, 0];
 /** Exec-form plugin hooks need Claude Code 2.1.314 (03 §2.1); the guard records the host's version. */
@@ -258,6 +261,7 @@ export function readinessFacts({ project, top, env = process.env, home = os.home
 
   const skills = new Set();
   let unsafe = 0;
+  const boundItems = c.bindings?.items && typeof c.bindings.items === "object" && !Array.isArray(c.bindings.items) ? Object.entries(c.bindings.items) : [];
   for (const d of dirs) {
     let names = [];
     try {
@@ -299,6 +303,7 @@ export function readinessFacts({ project, top, env = process.env, home = os.home
     proveSaved: c.prove === undefined ? "none" : PROVE_VALUES.includes(c.prove?.value) ? savedDay(c.prove.saved) ?? "invalid" : "invalid",
     checks: list(c.checks?.items, c.checks?.saved),
     bindings: list(c.bindings?.items, c.bindings?.saved),
+    bound: boundItems.filter(([slot, name]) => BIND_SLOTS.includes(slot) && typeof name === "string" && BIND_NAME.test(name)).sort(([a], [b]) => BIND_SLOTS.indexOf(a) - BIND_SLOTS.indexOf(b)).map(([slot, name]) => ({ slot, name, repo: skills.has(name) })),
     skills: [...skills].sort().slice(0, 20),
     skillCount: skills.size,
     unsafeSkills: unsafe,
@@ -343,6 +348,9 @@ export function formatContext({ host, g, r, table = TIERS, section = null }) {
     const v = r[k];
     lines.push(v.count ? `${k}: count=${v.count} sha=${v.sha} saved=${v.saved}` : `${k}: count=0`);
   }
+  // Bound skills by name (validated when saved, again here); a name that is also a skill of this repo is flagged,
+  // never re-ticked (02 §1.6).
+  if (r.bound.length) lines.push(`bound: ${r.bound.map((b) => `${b.slot}=${b.name}${b.repo ? "(repo)" : ""}`).join(",")}`);
   lines.push(`repo-skills: count=${r.skillCount}${r.skills.length ? ` names=${r.skills.join(",")}` : ""} unsafe=${r.unsafeSkills}`);
   lines.push(`versions: ${r.versions}`);
   const profiles = ["default", "quality", ...(["budget", "inherit"].includes(r.profile.name) ? [r.profile.name] : [])];
@@ -384,10 +392,11 @@ export const LINE_PATTERNS = Object.freeze([
   new RegExp(`^caps: wave=[1-3] saved=(?:none|invalid|${DATE})$`),
   new RegExp(`^prove: (?:typed|auto) saved=(?:none|invalid|${DATE})$`),
   new RegExp(`^(?:checks|bindings): (?:count=0|count=\\d+ sha=[0-9a-f]{12} saved=(?:invalid|${DATE}))$`),
+  /^bound: [a-z]+=[a-z0-9_.:-]{1,64}(?:\(repo\))?(?:,[a-z]+=[a-z0-9_.:-]{1,64}(?:\(repo\))?){0,7}$/,
   new RegExp(`^repo-skills: count=\\d+(?: names=${TOKEN}(?:,${TOKEN}){0,19})? unsafe=\\d+$`),
   /^versions: (?:match|differ|unknown)$/,
   /^tier (?:default|quality|budget|inherit) (?:haiku|sonnet|opus|fable|opusplan|unknown):(?: [a-z-]+=(?:-|haiku|sonnet|opus)\/(?:low|medium|high|xhigh|session))+$/,
-  /^cost (?:build|iterate|critique|parallel): agents<=\d+ wave=[1-3] rounds<=\d+(?: per-round<=\d+)?(?: parts<=\d+)?$/,
+  /^cost (?:build|iterate|critique|parallel|fix|project): agents<=\d+ wave=[1-3] rounds<=\d+(?: per-round<=\d+)?(?: parts<=\d+)?$/,
 ]);
 
 /** The lines that match no pattern (empty when the output is safe to inject). */

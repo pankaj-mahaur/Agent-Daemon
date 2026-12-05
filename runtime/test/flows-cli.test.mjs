@@ -218,7 +218,7 @@ test("usage: unknown verbs and options exit 1; F1-full verbs say so", async () =
   const t = fresh();
   assert.equal((await run(["frob"], t)).code, 1);
   assert.equal((await run(["status", "--bogus"], t)).code, 1);
-  const r = await run(["checks", "set", "npm test"], t, { token: TOKEN });
+  const r = await run(["setup"], t, { token: TOKEN });
   assert.equal(r.code, 1);
   assert.match(r.out, /not in this preview/);
   assert.equal((await run(["--help"], t)).code, 0);

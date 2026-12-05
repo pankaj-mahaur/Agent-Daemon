@@ -111,9 +111,10 @@ test("review tokens are requested only by the CLI review verbs and ad's own term
   // memory/safety-cli.mjs: the starter safety policy's on and off (L7b); memory/rules-cli.mjs:
   // the rules verbs' changes (L7 P4); memory/safety-offer.mjs: the policy offered once at
   // setup's end, the token asked for only after a yes (L7b).
-  // flows/cli.mjs: the flows preview's profile set and caps set (F1s, held flows/preview branch).
+  // flows/cli.mjs: the flows preview's profile set and caps set (F1s, held flows/preview branch);
+  // flows/write-verbs.mjs: its checks set and bind (F1f).
   // init-gate.mjs: ad init rewriting its own rules-check entry while rules exist (L7 D16).
-  assert.deepEqual(callers, ["cli-full.mjs", "flows/cli.mjs", "init-gate.mjs", "memory/held.mjs", "memory/memory-cli.mjs", "memory/review-service.mjs", "memory/rules-cli.mjs", "memory/safety-cli.mjs", "memory/safety-offer.mjs", "portability/import.mjs", "review.mjs", "tui/ad-layer.mjs"]);
+  assert.deepEqual(callers, ["cli-full.mjs", "flows/cli.mjs", "flows/write-verbs.mjs", "init-gate.mjs", "memory/held.mjs", "memory/memory-cli.mjs", "memory/review-service.mjs", "memory/rules-cli.mjs", "memory/safety-cli.mjs", "memory/safety-offer.mjs", "portability/import.mjs", "review.mjs", "tui/ad-layer.mjs"]);
   // The sync check mints a token from injected probes: only the service itself (and the testkit) may call it.
   const syncCallers = sources().filter((f) => /\bcheckReviewToken\(/.test(readFileSync(f, "utf8"))).map(rel);
   assert.deepEqual(syncCallers, ["memory/review-service.mjs"]);

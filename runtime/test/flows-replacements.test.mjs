@@ -19,17 +19,17 @@ import {
   skippedRecipes,
   withoutReplaced,
 } from "../src/flows/replacements.mjs";
-import { MODEL_SKILLS, PRESETS, TYPED_BLOCKS } from "../src/flows/catalog.mjs";
+import { FULL_PRESETS, LITE_PRESETS, MODEL_SKILLS, TYPED_BLOCKS } from "../src/flows/catalog.mjs";
 import { buildSkillIndex } from "../src/skills-source.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const CLI = path.resolve(HERE, "..", "src", "cli.mjs");
 const SKILLS = path.resolve(HERE, "..", "..", "skills");
 
-const LITE_SKILLS = [...PRESETS, ...TYPED_BLOCKS, ...MODEL_SKILLS];
-const FULL_SKILLS = [...LITE_SKILLS, "fix", "project"];
+const LITE_SKILLS = [...LITE_PRESETS, ...TYPED_BLOCKS, ...MODEL_SKILLS];
+const FULL_SKILLS = [...LITE_SKILLS, ...FULL_PRESETS];
 const ID = "flow@agent-daemon-memory-preview";
-const RECIPES = ["bootstrap-daemon", "orchestrate-team", "session-close", "feature-flow", "review-slice", "verification-loop", "bug-flow"];
+const RECIPES = ["bootstrap-daemon", "orchestrate-team", "session-close", "feature-flow", "review-slice", "verification-loop", "bug-flow", "big-feature-flow", "debug-triage"];
 
 /** A temp HOME, with <flows> installed when `skills` is given. */
 function makeHome({ skills, version = "3.5.0", enabled } = {}) {
@@ -101,15 +101,15 @@ test("lite <flows>: three overlaps reported, none replaces (modes differ), nothi
   }
 });
 
-test("full <flows>: its map adds bug-flow ↔ fix; still typed, so nothing skipped", () => {
+test("full <flows>: its map adds bug-flow ↔ fix and big-feature-flow ↔ project; still typed, so nothing skipped", () => {
   const home = makeHome({ skills: FULL_SKILLS, version: "3.7.0" });
   try {
     const flows = installedFlows(ctx(home));
     assert.equal(flows.edition, "full");
     const o = flowsOverlaps(flows);
-    assert.deepEqual(o.map((x) => x.recipe), ["feature-flow", "review-slice", "verification-loop", "bug-flow"]);
+    assert.deepEqual(o.map((x) => x.recipe), ["feature-flow", "review-slice", "verification-loop", "bug-flow", "big-feature-flow"]);
     assert.equal(skippedRecipes(flows).size, 0);
-    assert.equal(flowsDoctorRows(ctx(home)).length, 4);
+    assert.equal(flowsDoctorRows(ctx(home)).length, 5);
   } finally {
     rm(home);
   }

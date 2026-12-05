@@ -45,7 +45,8 @@ export default Object.freeze({
     "reviewer",
     "validator",
     "evaluator",
-    "integrator"
+    "integrator",
+    "researcher"
   ],
   "profiles": {
     "default": {
@@ -57,6 +58,7 @@ export default Object.freeze({
       "validator": "deep",
       "evaluator": "fast",
       "integrator": "balanced",
+      "researcher": "balanced",
       "ceiling": "deep"
     },
     "quality": {
@@ -68,6 +70,7 @@ export default Object.freeze({
       "validator": "deep",
       "evaluator": "balanced",
       "integrator": "deep",
+      "researcher": "deep",
       "ceiling": "max"
     },
     "budget": {
@@ -79,6 +82,7 @@ export default Object.freeze({
       "validator": "balanced",
       "evaluator": "fast",
       "integrator": "balanced",
+      "researcher": "fast",
       "ceiling": "balanced"
     },
     "inherit": {
@@ -90,6 +94,7 @@ export default Object.freeze({
       "validator": "inherit",
       "evaluator": "inherit",
       "integrator": "inherit",
+      "researcher": "inherit",
       "ceiling": "inherit"
     }
   },
@@ -122,6 +127,20 @@ export default Object.freeze({
       "perRun": 18,
       "rounds": 2,
       "parts": 6
+    },
+    "fix": {
+      "script": "fix-run",
+      "wave": 3,
+      "perRound": null,
+      "perRun": 8,
+      "rounds": 1
+    },
+    "project": {
+      "script": "project-run",
+      "wave": 3,
+      "perRound": 4,
+      "perRun": 24,
+      "rounds": 5
     }
   }
 });

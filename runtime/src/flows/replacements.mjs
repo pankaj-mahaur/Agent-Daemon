@@ -6,7 +6,11 @@
 //
 // F1-lite replaces none: `feature-flow`, `review-slice` and `verification-loop` trigger on
 // their own, while `build` and `critique` are typed and `prove` runs only when the user
-// typed it or turned automatic checks on. `ad doctor` reports these overlaps.
+// typed it or turned automatic checks on. `ad doctor` reports these overlaps. The full version
+// (F1f) adds `bug-flow` ↔ `fix` and `big-feature-flow` ↔ `project`: both recipes trigger on their
+// own and both presets are typed, so those are reported too and nothing is skipped. `debug-triage`
+// (a triage catalog the model picks up on its own) has no flows counterpart and always installs;
+// `fix` points at it as the `debug` pick instead of copying it.
 //
 // Invocation modes: "auto" (the model picks it up on its own), "typed" (only a typed
 // command), "opt-in" (model-invoked, but only after the user turned it on).
@@ -37,6 +41,7 @@ export const REPLACEMENTS = Object.freeze({
   full: Object.freeze([
     ...LITE,
     row("bug-flow", "fix", "a bug, reproduced, fixed and proven", "auto", "typed"),
+    row("big-feature-flow", "project", "a multi-part build: research, a reviewed plan, then part by part", "auto", "typed"),
   ]),
 });
 

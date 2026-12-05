@@ -1,16 +1,22 @@
-// What F1-lite ships, by kind (plugin-skills-workflows 02 §0, §2, §4), and the host's bundled
+// What the flows layer ships (F1-lite plus F1f's `fix` and `project`), by kind (plugin-skills-workflows 02 §0, §2, §4), and the host's bundled
 // skill names no flows name may take (S-PLUGIN, 08 §6; O19 renamed `verify` to `prove`).
 // Data only; the checks in validate.mjs and budgets.mjs read it.
 
-export const PRESETS = Object.freeze(["build", "iterate", "critique", "parallel"]);
+/** The F1-lite presets, and the ones only F1-full ships (O3: an install with both is a full version). */
+export const LITE_PRESETS = Object.freeze(["build", "iterate", "critique", "parallel"]);
+export const FULL_PRESETS = Object.freeze(["fix", "project"]);
+export const PRESETS = Object.freeze([...LITE_PRESETS, ...FULL_PRESETS]);
 export const TYPED_BLOCKS = Object.freeze(["plan", "retro", "apply", "undo"]);
 /** Self-triggering skills: the only ones in the host's listing (03 §4). */
 export const MODEL_SKILLS = Object.freeze(["next", "prove"]);
-export const ROLES = Object.freeze(["scout", "planner", "implementer", "implementer-skills", "tester", "reviewer", "validator", "evaluator", "integrator"]);
-export const WORKFLOWS = Object.freeze(["build-run", "iterate-run", "critique-run", "parallel-run"]);
+export const ROLES = Object.freeze(["scout", "planner", "implementer", "implementer-skills", "tester", "reviewer", "validator", "evaluator", "integrator", "researcher"]);
+export const WORKFLOWS = Object.freeze(["build-run", "iterate-run", "critique-run", "parallel-run", "fix-run", "project-run"]);
 
 /** Roles that only read: no shell, no edits, no Skill tool. */
-export const READ_ONLY_ROLES = Object.freeze(["scout", "planner", "reviewer", "validator", "evaluator"]);
+export const READ_ONLY_ROLES = Object.freeze(["scout", "planner", "reviewer", "validator", "evaluator", "researcher"]);
+/** Web tools: only the researcher gets them, and only to read (02 §2). */
+export const WEB_TOOLS = Object.freeze(["WebSearch", "WebFetch"]);
+export const WEB_ROLES = Object.freeze(["researcher"]);
 /** The only role with the Skill tool (02 §1.6). */
 export const SKILL_ROLE = "implementer-skills";
 export const READ_TOOLS = Object.freeze(["Read", "Grep", "Glob"]);

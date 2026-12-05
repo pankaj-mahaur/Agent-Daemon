@@ -18,7 +18,7 @@ export const contextCommand = (section) =>
 /** The one allowed-tools entry a skill with an injection may carry (scoped to the command). */
 export const CONTEXT_ALLOWED_TOOLS = 'Bash(node "${CLAUDE_PLUGIN_ROOT}/server/flows.mjs" context:*)';
 
-const ROUND_WORDS = { build: "review rounds", iterate: "rounds", critique: "round", parallel: "fix rounds" };
+const ROUND_WORDS = { build: "review rounds", iterate: "rounds", critique: "round", parallel: "fix rounds", fix: "review round", project: "plan-review rounds" };
 
 /** The caps sentence a preset's text carries, from tiers.json. */
 export function capsText(table, preset) {
@@ -32,13 +32,17 @@ export function capsText(table, preset) {
   return bits.join(", ");
 }
 
-const LITE_ROLES = (table) => table.roles.filter((r) => r !== "implementer-skills");
+const LITE_ROLES = (table) => table.roles.filter((r) => r !== "implementer-skills" && r !== "researcher");
+const FULL_ROLES = (table) => table.roles.filter((r) => r !== "implementer-skills");
 const cell = (c) => `${c.model ?? "-"}/${c.effort ?? "session"}`;
 
-/** The default profile's rows as a Markdown table (the presets' fallback when injection is off). */
-export function fallbackTable(table) {
+/**
+ * The default profile's rows as a Markdown table (the presets' fallback when injection is off).
+ * The lite table leaves out the researcher, which only `project` spawns; `full` adds its column.
+ */
+export function fallbackTable(table, full = false) {
   const t = tierTable(table, "default");
-  const roles = LITE_ROLES(table);
+  const roles = full ? FULL_ROLES(table) : LITE_ROLES(table);
   const head = `| session | ${roles.join(" | ")} |`;
   const rule = `|---|${roles.map(() => "---").join("|")}|`;
   const rows = table.families.map((f) => `| ${f} | ${roles.map((r) => cell(t[f][r])).join(" | ")} |`);
@@ -109,7 +113,7 @@ const tidy = (s) => s.replace(/\n{3,}/g, "\n\n").replace(/\s+$/, "") + "\n";
  */
 export function renderClaude(src) {
   const table = src.tiers;
-  const base = { pkg: PRODUCT.bin, f: PREFIX, "fallback-table": fallbackTable(table) };
+  const base = { pkg: PRODUCT.bin, f: PREFIX, "fallback-table": fallbackTable(table), "fallback-table-full": fallbackTable(table, true) };
   const out = {};
   const put = (p, text) => {
     if (p in out) throw new Error(`two sources render to ${p}`);

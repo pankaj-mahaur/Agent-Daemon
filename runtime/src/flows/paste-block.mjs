@@ -12,7 +12,7 @@
 import path from "node:path";
 import { DIFF_FLAGS, IDENTITY, META_DIR } from "./templates.mjs";
 
-export const PRESETS = Object.freeze(["build", "iterate", "critique", "parallel"]);
+export const PRESETS = Object.freeze(["build", "iterate", "critique", "parallel", "fix", "project"]);
 /** The plugin prefix (render-claude.mjs PREFIX; a test keeps them equal). */
 export const PREFIX = "flow";
 
