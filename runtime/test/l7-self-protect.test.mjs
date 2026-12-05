@@ -196,6 +196,8 @@ test("every reviewToken( call site maps to verbs self-protection keeps from the 
     // L7b: the starter safety policy's offer at setup's end and after review's rule step.
     "src/memory/safety-offer.mjs": { token: ["ad setup", "teachonce setup", "ad review"] },
     "src/memory/rules-cli.mjs": { token: ["ad rules rm 1", "ad rules pause --all", "ad rules allow-once 1 abc123", "ad rules resume", "ad rules add 3", "teachonce rules pause"] },
+    // G1.4: rule sync's --write and --uninstall; its --check is a read.
+    "src/memory/rule-sync-cli.mjs": { token: ["ad rules sync --write", "ad rules sync --uninstall", "teachonce rules sync --write"] },
     "src/portability/import.mjs": { token: ["ad review --import x.json"] },
     "src/tui/ad-layer.mjs": { variant: ["ad tui"] },
   };

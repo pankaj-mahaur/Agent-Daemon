@@ -26,6 +26,7 @@ export const rulesUsage = ({ fromAgent = false, command = (v) => `ad ${v}` } = {
         `       ${command("rules pause")} [--all] [--for 30m|1h|2d | --until-resume]`,
         `       ${command("rules resume")} [--all]`,
         `       ${command("rules allow-once")} <rule> [<call-id>] [--pick N] [--minutes N]`,
+        `       ${command("rules sync")} [--check [--json] | --write | --uninstall]`,
       ].join("\n");
 
 /** "30m" | "1h" | "2d" → ms, or null. */
@@ -79,6 +80,8 @@ export async function rulesMain(argv = [], o = {}) {
   const sub = argv[0] ?? "list";
   // The project policy (Phase D G4.1b): its own subcommands (memory/policy-cli.mjs).
   if (sub === "policy") return (await import("./policy-cli.mjs")).policyMain(argv.slice(1), { ...o, out, env, isTTY, command });
+  // Rule sync from rules.lock (Phase D G1.4): its own flags (memory/rule-sync-cli.mjs).
+  if (sub === "sync") return (await import("./rule-sync-cli.mjs")).syncMain(argv.slice(1), { ...o, out, env, isTTY, command, ask: o.ask ?? askLine });
   if (sub === "--help" || sub === "-h" || sub === "help") {
     out(rulesUsage({ fromAgent, command }));
     return 0;

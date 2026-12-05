@@ -63,13 +63,59 @@ Run them as `npx agent-daemon-memory rules …` or `ad rules …`.
 | `rules resume [--all]` | Ends a pause | your own terminal |
 | `rules allow-once <rule> [<call-id>] [--pick N] [--minutes N]` | Lets one stopped call through, once | your own terminal, with a typed code |
 
-From the agent's shell, only `rules list` runs; the others change nothing and say
+From the agent's shell, only `rules list` and `rules sync --check` run; the others change nothing and say
 that you decide in your own terminal.
 
 A learning that has a rule keeps it until you say otherwise. When you forget,
 delete, archive or reject such a learning (in review or with `forget`), ad shows
 "also removes rule N" after the run and asks for the typed code. Without the
 code the rule stays, and `rules list` and `doctor` mark its learning as gone.
+
+## Rule sync into instruction files (rules.lock)
+
+Hosts without hooks read rules only from their instruction files. Rule sync puts
+your project rules there, inside one managed block per file, from a committed
+`.agent-daemon/rules.lock` that your team reviews like any other change. Your
+local store only proposes; the lock decides.
+
+```json
+{
+  "version": 1,
+  "targets": ["agents", "claude", "gemini", "cursor", "copilot"],
+  "rules": [
+    { "id": "pnpm", "text": "Use pnpm, not npm.", "scope": "project",
+      "provenance": "user-cli", "approved": "<first 12+ hex of the rendered line's sha256>" }
+  ]
+}
+```
+
+| Target | File |
+|---|---|
+| `agents` | `AGENTS.md` |
+| `claude` | `CLAUDE.md` |
+| `gemini` | `GEMINI.md` |
+| `cursor` | `.cursor/rules/agent-daemon-rules.mdc` (created with `alwaysApply: true`) |
+| `copilot` | `.github/copilot-instructions.md` |
+
+A note is synced only when it is project scope, from you (`user-prompt` or
+`user-cli`), not a user fact, and `approved` matches the exact line it renders to.
+Links, images and HTML comments are stripped and marker text is escaped. `rules
+sync --check` names each note that isn't synced, and why, with the approval value
+to copy after you read the line.
+
+| Command | What it does | Where |
+|---|---|---|
+| `rules sync [--check] [--json]` | Compares the files with the lock. Exit 0 in sync, 1 drift, 2 missing, 3 invalid (a bad lock or damaged markers). Use it in CI | anywhere |
+| `rules sync --write` | Writes or updates the blocks, and removes blocks for targets the lock no longer lists | your own terminal; no `--yes` |
+| `rules sync --uninstall` | Removes every block | your own terminal |
+
+Only the text between `<!-- agent-daemon-rules:start … -->` and
+`<!-- agent-daemon-rules:end -->` is ever written; the start marker carries the
+block's hash. If you edit inside a block, `--check` reports drift and `--write`
+refuses rather than overwrite it: move your text outside the markers, or uninstall
+and write again (`--uninstall` refuses an edited block too). Rule sync never writes
+through a symlink. Uninstall gives each file back byte for byte (line endings
+included), and deletes a file, and only the folders it made, when ad created it.
 
 ## Ask or stop, per host
 
