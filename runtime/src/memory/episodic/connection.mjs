@@ -21,7 +21,7 @@ let _dbPromise = null;
  * we don't re-attempt every call; a rejected open() resets so a later call can
  * retry.
  *
- * @returns {Promise<import("./sqlite.mjs").Db | null>}
+ * @returns {Promise<import("../sqlite.mjs").Db | null>}
  */
 export async function db() {
   if (_db) return _db;

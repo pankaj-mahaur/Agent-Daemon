@@ -160,7 +160,7 @@ function reinforceById(handle, id) {
  * collision). Confidence saturates at 0.95 — certainty stays earned, never
  * absolute.
  *
- * @param {import("./sqlite.mjs").Db} handle
+ * @param {import("../sqlite.mjs").Db} handle
  * @param {string} contentHash
  */
 function reinforceLearning(handle, contentHash) {
