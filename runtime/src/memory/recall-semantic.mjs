@@ -13,6 +13,7 @@ import path from "node:path";
 import { createHash } from "node:crypto";
 import { createRequire } from "node:module";
 import { pathToFileURL } from "node:url";
+import { resolveCommand, resolvedArgv } from "../safe-spawn.mjs";
 import { indexNotes, scoreNotes, promptQuery, promptScore, supersededNotes, PROMPT } from "./recall-rank.mjs";
 
 export const SEMANTIC_LIBRARY = "@huggingface/transformers";
@@ -188,12 +189,14 @@ export async function semanticPick(root, notes, prompt, { own = null, max = SEMA
  * Setup (the user's explicit opt-in): install the pinned library into
  * <root>/semantic and download the model once. → {ok, step, detail}
  */
-export async function setupSemantic(root, { spawn, npm = process.platform === "win32" ? "npm.cmd" : "npm" } = {}) {
+export async function setupSemantic(root, { spawn, npm = resolveCommand("npm") } = {}) {
   const dir = semanticDir(root);
   fs.mkdirSync(dir, { recursive: true });
   if (!fs.existsSync(path.join(dir, "package.json"))) fs.writeFileSync(path.join(dir, "package.json"), JSON.stringify({ name: "semantic-recall", private: true }) + "\n");
   if (!resolveLibrary(root)) {
-    const r = spawn(npm, ["install", "--prefix", dir, "--no-audit", "--no-fund", `${SEMANTIC_LIBRARY}@${SEMANTIC_LIBRARY_VERSION}`], { stdio: "inherit", shell: process.platform === "win32" });
+    // No shell: on Windows npm.cmd resolves to its npm-cli.js and runs under node (safe-spawn.mjs).
+    if (!npm?.cmd) return { ok: false, step: "install", detail: "npm isn't on PATH" };
+    const r = spawn(...resolvedArgv(npm, ["install", "--prefix", dir, "--no-audit", "--no-fund", `${SEMANTIC_LIBRARY}@${SEMANTIC_LIBRARY_VERSION}`]), { stdio: "inherit", shell: false, windowsHide: true });
     if (r.status !== 0) return { ok: false, step: "install", detail: `npm exited ${r.status}` };
   }
   const embed = await loadEmbedder(root, { allowRemote: true });
