@@ -432,6 +432,7 @@ async function main() {
 const done = () => (adapted ? adapted.flush(() => process.exit(0)) : process.stdout.write("", () => process.exit(0)));
 main().then(done, async (err) => {
   await log(`failed: ${err?.message ?? err}`);
-  process.stdout.write("{}");
+  // An adapter host's answer is what the handler already printed (a deny stays a deny); its flush prints {} for nothing.
+  if (!adapted) process.stdout.write("{}");
   done();
 });
