@@ -3,11 +3,15 @@
 
 import { db } from "../memory/episodic/connection.mjs";
 import { recordToolEvent, toolEventFromHook } from "../memory/tool-events.mjs";
+import { recordSessionExtras } from "../memory/session-extras.mjs";
 
 export async function logToolEvent(input) {
   try {
     const handle = await db();
-    return handle ? recordToolEvent(handle, toolEventFromHook(input)) : null;
+    if (!handle) return null;
+    // G4.3: the opt-in session extras (tests run, files touched), off by default.
+    recordSessionExtras(handle, input);
+    return recordToolEvent(handle, toolEventFromHook(input));
   } catch {
     return null;
   }

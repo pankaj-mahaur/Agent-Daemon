@@ -362,6 +362,14 @@ async function main() {
           if (a) spawnDetached(a, { key: `handoff-${input?.session_id ?? "x"}` });
         });
       }
+      // G4.2: report-only claim check of the last reply (opt-in; prints nothing when off).
+      if (event === "stop" && !memoryOnly && !(await pluginSkips("claim-check", host))) {
+        const report = await quietly(async () => (await import("../src/hooks/claim-check.mjs")).claimCheckOnStop(input));
+        if (report) {
+          print({ systemMessage: report });
+          return 0;
+        }
+      }
       print({});
       return 0;
     }
