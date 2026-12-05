@@ -47,6 +47,8 @@ test("accept refuses an invalid policy and a text that changed since review", ()
   const dir = project(YAML);
   assert.throws(() => S.acceptPolicy(dir, { root: ROOT, expectSha: "0000" }), /changed since you reviewed/);
   const sha = S.readProposed(dir).sha256;
+  // A short prefix would match by chance: at least 8 characters.
+  assert.throws(() => S.acceptPolicy(dir, { root: ROOT, expectSha: sha.slice(0, 4) }), /changed since you reviewed/);
   assert.equal(S.acceptPolicy(dir, { root: ROOT, expectSha: sha.slice(0, 12) }).sha256, sha);
   assert.throws(() => S.acceptPolicy(project(null), { root: ROOT }), /no .agent-daemon/);
 });
@@ -77,6 +79,13 @@ test("hook: the accepted copy decides; an unaccepted edit changes nothing", () =
   // A subfolder of the project is the project too.
   fs.mkdirSync(path.join(dir, "sub"), { recursive: true });
   assert.equal(projectPolicyBefore(hook(path.join(dir, "sub"), { command: "npm publish" }), opts()), null); // no git here: the folder itself is the key
+  // From a workdir outside the project (Codex sends no project folder), an absolute path
+  // into it still meets its policy.
+  const elsewhere = fs.mkdtempSync(path.join(TMP, "elsewhere-"));
+  const codexOpts = opts({ host: "codex" });
+  assert.equal(projectPolicyBefore(hook(elsewhere, { command: `rm -rf ${path.join(dir, "secrets", "k")}` }, "shell"), codexOpts).hookSpecificOutput.permissionDecision, "deny");
+  assert.equal(projectPolicyBefore(hook(elsewhere, { file_path: path.join(dir, "secrets", "k") }, "Write"), opts()).hookSpecificOutput.permissionDecision, "deny");
+  assert.equal(projectPolicyBefore(hook(elsewhere, { command: "ls /" }, "shell"), codexOpts), null);
 });
 
 test("hook: fail-open — an unreadable accepted copy or a crash lets the call run with a notice", () => {
@@ -113,7 +122,10 @@ test("cli: accept and drop are the user's; show, check, conflicts are reads", as
   assert.match(lines.pop(), /is valid \(2 entries/);
   assert.equal(await run(["show"]), 0);
   assert.ok(lines.some((l) => l.includes("not enforced yet")));
-  assert.equal(await run(["accept"]), 0);
+  assert.equal(await run(["accept"]), 1);
+  assert.match(lines.pop(), /accept needs --sha/);
+  assert.equal(await run(["accept", "--sha", "abc"]), 1);
+  assert.equal(await run(["accept", "--sha", S.readProposed(dir).sha256.slice(0, 12)]), 0);
   lines.length = 0;
   await run(["show"]);
   assert.match(lines[0], /enforced, and policy.yml matches/);

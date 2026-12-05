@@ -1028,6 +1028,11 @@
       "reason": "L7b: doctor reads the user's Codex hooks.json and config.toml to find other command guards (the user's own Codex host, not ad's engine)"
     },
     {
+      "path": "runtime/test/policy-store.test.mjs",
+      "rules": ["A"],
+      "reason": "G4.1b: the project policy from a Codex workdir outside the project (the user's own Codex host, not ad's engine)"
+    },
+    {
       "path": "runtime/test/l7b-policy-enforce.test.mjs",
       "rules": ["A"],
       "reason": "L7b: the policy's decisions per host, Codex's deny included (the user's own Codex host, not ad's engine)"

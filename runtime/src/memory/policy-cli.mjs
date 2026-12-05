@@ -1,7 +1,7 @@
 // `ad rules policy …` — the project policy (Phase D G4.1b) and the conflict report (G1.6).
 //   show       what is accepted, what policy.yml says now, and whether they differ (default)
 //   check      validate policy.yml (exit 1 on errors)
-//   accept     enforce policy.yml as it is now (the user, in their own terminal; --sha <prefix>
+//   accept     enforce policy.yml as it is now (the user, in their own terminal; --sha <prefix> is required and
 //              pins the text they reviewed)
 //   drop       stop enforcing it (policy.yml stays)
 //   conflicts  contradicting and shadowed entries across your rules and the accepted policy
@@ -105,8 +105,8 @@ export async function policyMain(argv = [], o = {}) {
   if (sub === "accept") {
     const i = rest.indexOf("--sha");
     const expectSha = i >= 0 ? rest[i + 1] ?? "" : null;
-    if (expectSha === "") {
-      out(`${name}: --sha needs the prefix \`${command("rules policy show")}\` printed.`);
+    if (!expectSha || !/^[0-9a-f]{8,64}$/i.test(expectSha)) {
+      out(`${name}: accept needs --sha <the 12-character sha \`${command("rules policy show")}\` printed>, so only the text you reviewed is enforced.`);
       return 1;
     }
     try {

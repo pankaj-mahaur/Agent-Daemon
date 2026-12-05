@@ -75,7 +75,7 @@ export function acceptPolicy(projectRoot, { expectSha = null, root = defaultRoot
   const proposed = readProposed(projectRoot);
   if (!proposed.exists) throw new Error(`no ${POLICY_FILE} in ${projectRoot}`);
   if (proposed.errors.length) throw new Error(`the policy has errors: ${proposed.errors.join("; ")}`);
-  if (expectSha && !proposed.sha256.startsWith(expectSha)) throw new Error("policy.yml changed since you reviewed it: review it again");
+  if (expectSha != null && (String(expectSha).length < 8 || !proposed.sha256.startsWith(String(expectSha).toLowerCase()))) throw new Error("policy.yml changed since you reviewed it: review it again");
   const record = { v: 1, project_root: projectRoot, sha256: proposed.sha256, accepted_at: now.toISOString(), policy: proposed.policy };
   const file = acceptedPathOf(projectRoot, { root, platform });
   fs.mkdirSync(path.dirname(file), { recursive: true });

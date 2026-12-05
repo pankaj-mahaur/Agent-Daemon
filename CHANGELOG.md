@@ -22,7 +22,7 @@ All notable changes to agent-daemon. Format: [Keep a Changelog](https://keepacha
 
 ### Held for after the launch
 
-- Project policy (`policy.yml`): protected paths, production targets and command rules, judged beside your rules before each tool call. It takes effect only after you accept it with `ad rules policy accept`, and an unreadable policy never blocks a call. `ad rules policy show|check|drop`.
+- Project policy (`policy.yml`): protected paths, production targets and command rules, judged beside your rules before each tool call. It takes effect only after you accept the text you reviewed with `ad rules policy accept --sha <sha>`, and an unreadable policy never blocks a call. `ad rules policy show|check|drop`.
 - Rule-conflict report: `ad rules policy conflicts` lists contradicting and shadowed entries across your rules and the accepted policy; `ad doctor` shows a `rules.conflicts` line.
 
 ## [3.2.0] — 2026-11-16

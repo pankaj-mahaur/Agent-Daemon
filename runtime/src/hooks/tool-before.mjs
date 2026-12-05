@@ -459,6 +459,32 @@ function projectPolicyGuarded(input, opts) {
   }
 }
 
+/** The nearest existing folders of the absolute paths a call names (at most 8). */
+export function namedDirs(input, platform = process.platform) {
+  const tin = input?.tool_input && typeof input.tool_input === "object" ? input.tool_input : {};
+  const texts = [tin.file_path, tin.notebook_path, tin.path, tin.command, tin.patch, tin.input].flat().filter((v) => typeof v === "string");
+  const abs = platform === "win32" ? /(?:^|[\s'"=(])([A-Za-z]:[\\/][^\s'"`;|&<>)]*)/g : /(?:^|[\s'"=(])(\/[^\s'"`;|&<>)]*)/g;
+  const out = new Set();
+  for (const t of texts) {
+    for (const m of t.matchAll(abs)) {
+      let d = m[1];
+      for (let i = 0; i < 64 && d; i++) {
+        try {
+          if (fs.statSync(d).isDirectory()) break;
+        } catch {
+          // not there (yet): its parent
+        }
+        const up = path.dirname(d);
+        if (up === d) break;
+        d = up;
+      }
+      if (d && d !== path.parse(d).root) out.add(d);
+      if (out.size >= 8) return [...out];
+    }
+  }
+  return [...out];
+}
+
 /** The accepted project policy for the folders this call runs in (git top, main checkout, the folder). */
 export function projectPolicyBefore(input, { host = "claude", env = process.env, root, platform = process.platform, realpath = realOf, log = null, now = Date.now(), store = null } = {}) {
   const ps = store ?? POLICY_STORE;
@@ -468,7 +494,9 @@ export function projectPolicyBefore(input, { host = "claude", env = process.env,
   const callDir = input?.cwd || null;
   const seen = new Set();
   let found = null;
-  for (const dir of [callDir, sessionDir].filter(Boolean)) {
+  // Also the folders of absolute paths the call names: a write into a project from a
+  // workdir outside it (Codex sends no project folder) still meets that project's policy.
+  for (const dir of [callDir, sessionDir, ...namedDirs(input, platform)].filter(Boolean)) {
     const real = realpath(dir) ?? dir;
     const git = gitRoots(real, { platform });
     for (const cand of [git?.top, git?.main, real, dir].filter(Boolean)) {
