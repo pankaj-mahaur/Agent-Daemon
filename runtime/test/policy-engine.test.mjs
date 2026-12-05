@@ -134,7 +134,7 @@ const EVAL = [
   ["mysql prod db denied", L("mysql -h db.prod.internal"), "deny"],
   ["mongosh prod db free (not in programs)", L("mongosh db.prod.internal"), "allow"],
   ["chain: get then apply prod asks", L("kubectl get pods -n production && kubectl apply -f k -n production"), "ask"],
-  ["codex argv form asks", CX(["kubectl", "apply", "--context", "prod-eu"]), "ask"],
+  ["argv-form shell call asks", CX(["kubectl", "apply", "--context", "prod-eu"]), "ask"],
   ["powershell kubectl prod asks", PS("kubectl apply --context prod-eu -f k.yml"), "ask"],
   // commands
   ["terraform destroy denied", L("terraform destroy"), "deny"],
@@ -159,7 +159,7 @@ const EVAL = [
   ["echo git push -f free", L("echo 'git push -f'"), "allow"],
   ["comment free", L("# git push -f"), "allow"],
   ["empty command free", L(""), "allow"],
-  ["codex argv terraform destroy denied", CX(["terraform", "destroy"]), "deny"],
+  ["argv-form terraform destroy denied", CX(["terraform", "destroy"]), "deny"],
   ["deny wins over ask in one chain", L("npm publish && terraform destroy"), "deny"],
   ["allowed get doesn't clear chained destroy", L("kubectl get pods && terraform destroy"), "deny"],
   ["Grep tool free", { tool: "Grep", input: { pattern: "x" }, os: "linux", cwd: "/p", project_root: "/p" }, "allow"],
