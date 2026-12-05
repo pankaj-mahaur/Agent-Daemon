@@ -205,10 +205,33 @@ export async function memoryVerbMain(verb, argv = [], o = {}) {
     return 0;
   }
 
+  if (verb === "config" && argv[0] === "tool-events") {
+    // Plan G2.0: the opt-in tool-event log. On needs the user's own terminal (it widens
+    // what is kept); off deletes every row and is always allowed.
+    const value = argv[1];
+    const TE = await import("./tool-events.mjs");
+    if (value && !["on", "off"].includes(value)) {
+      out(`usage: ${command("config tool-events")} [on|off]`);
+      return 1;
+    }
+    if (value === "on" && !TE.toolEventsEnabled(handle)) {
+      const t = await getToken();
+      if (!t.token) {
+        out(`${PRODUCT.displayName}: the tool-event log stays off: turning it on needs your own terminal (${t.refused}).`);
+        return 2;
+      }
+    }
+    if (value) TE.setToolEvents(handle, value, { now });
+    out(TE.toolEventsEnabled(handle)
+      ? `The tool-event log is on: each tool call keeps its tool name, program name and a hashed folder glob (no arguments, no file names), for ${TE.TOOL_EVENTS_RETENTION_DAYS} days. Turn off (deletes them): ${command("config tool-events off")}`
+      : `The tool-event log is off: nothing about tool calls is kept. Turn on: ${command("config tool-events on")}`);
+    return 0;
+  }
+
   if (verb === "config") {
     const [what, value] = argv;
     if (what !== "review" || (value && !["strict", "auto"].includes(value))) {
-      out(`usage: ${command("config review")} [strict|auto] · ${command("config recall")} [on|off]`);
+      out(`usage: ${command("config review")} [strict|auto] · ${command("config recall")} [on|off] · ${command("config tool-events")} [on|off]`);
       return 1;
     }
     const M = await import("./review-mode.mjs");
