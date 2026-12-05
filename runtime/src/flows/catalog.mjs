@@ -14,7 +14,10 @@ export const WORKFLOWS = Object.freeze(["build-run", "iterate-run", "critique-ru
 
 /** Roles that only read: no shell, no edits, no Skill tool. */
 export const READ_ONLY_ROLES = Object.freeze(["scout", "planner", "reviewer", "validator", "evaluator", "researcher"]);
-/** Web tools: only the researcher gets them, and only to read (02 §2). */
+/**
+ * Web tools: only the researcher gets them, and then no repo-reading tools (owner, 5 Dec 2026):
+ * a fetched page could otherwise steer a role into reading the user's files and sending them out in a URL.
+ */
 export const WEB_TOOLS = Object.freeze(["WebSearch", "WebFetch"]);
 export const WEB_ROLES = Object.freeze(["researcher"]);
 /** The only role with the Skill tool (02 §1.6). */

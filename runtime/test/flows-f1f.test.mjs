@@ -48,14 +48,14 @@ test("the catalog gains fix, project and the researcher; lite is still the four"
   assert.deepEqual(measureBudgets(TREE).findings, [], "10 agent files and 6 workflows are within the full budgets");
 });
 
-test("the researcher reads and searches the web, and nothing else; only it has web tools", () => {
+test("the researcher searches and fetches the web, and nothing else: no repo reads; only it has web tools", () => {
   const tools = (text) => String(parseFrontmatter(text).front.tools).split(",").map((t) => t.trim());
-  assert.deepEqual(tools(TREE["agents/researcher.md"]), ["Read", "Grep", "Glob", "WebSearch", "WebFetch"]);
+  assert.deepEqual(tools(TREE["agents/researcher.md"]), ["WebSearch", "WebFetch"]);
   assert.ok(!("model" in parseFrontmatter(TREE["agents/researcher.md"]).front));
   const withTools = (file, line) => ({ ...TREE, [file]: TREE[file].replace(/^tools: .*$/m, `tools: ${line}`) });
   const rules = (tree) => validateTree(tree).map((f) => f.rule);
-  assert.ok(rules(withTools("agents/researcher.md", "Read, Grep, Glob, WebSearch, WebFetch, Bash")).includes("read-only"), "the researcher with a shell");
-  assert.ok(rules(withTools("agents/researcher.md", "Read, Grep, Glob, WebSearch, WebFetch, Edit")).includes("read-only"), "the researcher with an edit tool");
+  assert.ok(rules(withTools("agents/researcher.md", "WebSearch, WebFetch, Bash")).includes("read-only"), "the researcher with a shell");
+  assert.ok(rules(withTools("agents/researcher.md", "WebSearch, WebFetch, Edit")).includes("read-only"), "the researcher with an edit tool");
   assert.ok(rules(withTools("agents/reviewer.md", "Read, Grep, Glob, WebFetch")).includes("read-only"), "a reviewer with the web");
   assert.ok(rules(withTools("agents/implementer.md", "Read, Grep, Glob, Edit, Write, Bash, WebSearch")).includes("web-tools"), "an implementer with the web");
   const body = TREE["agents/researcher.md"];

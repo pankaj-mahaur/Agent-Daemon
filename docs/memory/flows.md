@@ -191,8 +191,10 @@ Ten subagents, each spawned as `flow:<role>`: `scout`, `planner`,
 skills you ticked), `tester`, `reviewer` (reviews a run's diff, or, in
 `project`, a plan), `validator`, `evaluator` (decides whether an `iterate` run
 stops), `integrator` (applies `parallel`'s parts into the run's workspace) and
-`researcher` (`project`'s research: reads, searches and fetches the web, never
+`researcher` (`project`'s research: searches and fetches the web, never
 edits or runs a shell, keeps your name and project out of its search queries).
+It can't read your repository, so a page it fetches can't steer it into your
+files; what it needs from the project comes in its brief.
 A role refuses to run outside a preset: its brief must name a run root.
 
 ## Profiles and model tiers

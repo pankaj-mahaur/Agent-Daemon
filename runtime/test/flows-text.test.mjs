@@ -153,6 +153,13 @@ test("mutation: a read-only role gets Bash (or an edit tool, or Skill)", () => {
   assert.ok(rules(mutate("agents/implementer.md", (s) => s.replace(/^tools: (.*)$/m, "tools: $1, Skill"))).includes("skill-tool"));
 });
 
+test("mutation: the researcher (web tools) gets a repo-reading tool back", () => {
+  // A fetched page must not be able to steer a role into the user's files (owner, 5 Dec 2026).
+  for (const tool of ["Read", "Grep", "Glob", "Bash"]) {
+    assert.ok(rules(mutate("agents/researcher.md", (s) => s.replace(/^tools: (.*)$/m, `tools: $1, ${tool}`))).includes("read-only"), `researcher + ${tool}`);
+  }
+});
+
 test("mutation: unscoped allowed-tools or a literal model in a workflow", () => {
   assert.ok(rules(mutate("skills/build/SKILL.md", (s) => s.replace(/^allowed-tools: .*$/m, "allowed-tools: Bash"))).includes("allowed-tools"));
   assert.ok(rules(mutate("workflows/build-run.js", (s) => s.replace("{ ...extra, label,", "{ ...extra, model: 'opus', label,"))).includes("workflow-model"));

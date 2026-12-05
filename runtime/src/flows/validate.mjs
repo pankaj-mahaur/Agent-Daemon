@@ -61,7 +61,8 @@ export function validateTree(tree) {
       const tools = String(front.tools ?? "").split(",").map((t) => t.trim()).filter(Boolean);
       if (!tools.length) add(file, "tools", "a role lists its tools");
       if (READ_ONLY_ROLES.includes(role)) {
-        const allowed = WEB_ROLES.includes(role) ? [...READ_TOOLS, ...WEB_TOOLS] : READ_TOOLS;
+        // A web role reads the web only: web tools and repo-reading tools never meet in one role.
+        const allowed = WEB_ROLES.includes(role) ? WEB_TOOLS : READ_TOOLS;
         const extra = tools.filter((t) => !allowed.includes(t));
         if (extra.length) add(file, "read-only", `a read-only role gets only ${allowed.join(", ")}, not ${extra.join(", ")}`);
       } else if (tools.some((t) => WEB_TOOLS.includes(t))) {
