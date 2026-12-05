@@ -124,6 +124,9 @@ export async function rulesChecks(ctx, { now = Date.now(), platform = ctx.platfo
     }
   }
 
+  // The project policies (G4.1b) and the conflict report (G1.6).
+  for (const row of await policyRows({ root, snapshot, platform })) add(row.code, row.ok, row.note);
+
   if (n) add("rules.limits", true, RULES_LIMITS);
 
   // The events log (capped at 256 KB with one rotation).
@@ -133,5 +136,55 @@ export async function rulesChecks(ctx, { now = Date.now(), platform = ctx.platfo
   } catch {
     // unreadable: nothing to say
   }
+  return rows;
+}
+
+/**
+ * The doctor's policy and conflict lines: how many project policies are enforced, and the
+ * contradictions and shadowed entries across each project's rules, the global ones and its
+ * accepted policy. Nothing when there are no rules and no policy.
+ */
+export async function policyRows({ root, snapshot, platform = process.platform }) {
+  const rows = [];
+  const fs = (await import("node:fs")).default;
+  const path = (await import("node:path")).default;
+  const { POLICIES_DIR } = await import("../rules/policy-store.mjs");
+  const { fromLockRule, findConflicts, conflictSummary } = await import("../rules/conflicts.mjs");
+  let records = [];
+  try {
+    records = fs.readdirSync(path.join(root, POLICIES_DIR)).filter((f) => f.endsWith(".json")).map((f) => {
+      try {
+        return JSON.parse(fs.readFileSync(path.join(root, POLICIES_DIR, f), "utf8"));
+      } catch {
+        return { broken: true };
+      }
+    });
+  } catch {
+    // no policies folder
+  }
+  const broken = records.filter((r) => r.broken || !Array.isArray(r.policy?.entries)).length;
+  const good = records.filter((r) => !r.broken && Array.isArray(r.policy?.entries));
+  if (records.length) rows.push({ code: "rules.policy", ok: broken === 0, note: `${good.length} project polic${good.length === 1 ? "y" : "ies"} enforced${broken ? `, ${broken} unreadable (those projects run without one)` : ""}` });
+  const global = (snapshot?.global?.rules ?? []).map(fromLockRule);
+  const sets = [];
+  for (const p of Object.values(snapshot?.projects ?? {})) sets.push([...(p?.rules ?? []).map(fromLockRule), ...global]);
+  const { projectFor } = await import("../hooks/guards.mjs");
+  for (const r of good) {
+    const here = snapshot && r.project_root ? projectFor(snapshot, r.project_root, { platform }) : null;
+    sets.push([...r.policy.entries, ...(here?.project?.rules ?? []).map(fromLockRule), ...global]);
+  }
+  if (!sets.length && global.length) sets.push(global);
+  if (!sets.length) return rows;
+  const seen = new Set();
+  const all = [];
+  for (const set of sets) for (const c of findConflicts(set)) {
+    const k = c.note;
+    if (!seen.has(k)) {
+      seen.add(k);
+      all.push(c);
+    }
+  }
+  const s = conflictSummary(all);
+  rows.push({ code: "rules.conflicts", ok: s.ok, note: s.note });
   return rows;
 }

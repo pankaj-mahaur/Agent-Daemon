@@ -30,6 +30,7 @@ const SHELL_WRITERS = {
   del: "all", erase: "all", rd: "all", ri: "all", sc: "all", ac: "all",
 };
 const SHELL_TOOLS = new Set(["bash", "powershell", "shell", "shell_command", "exec_command", "local_shell", "exec", "container.exec"]);
+const WRITE_TOOLS = new Set(["write", "edit", "multiedit", "notebookedit", "apply_patch"]);
 const TOP_KEYS = new Set(["version", "protected_paths", "production_targets", "commands", "allow"]);
 const DECISIONS = new Set(["ask", "deny"]);
 
@@ -237,7 +238,7 @@ export function evaluatePolicy(policy, call) {
   const commands = shell && commandOf(call.input) != null ? commandsIn(commandOf(call.input), { dialect: dialectOf(call), os }) : [];
   const root = call.project_root ?? call.cwd;
   const rel = (p) => projectRelative(p, { cwd: call.cwd ?? root, root, os });
-  const writes = [...writeTargets(call), ...commands.flatMap((c) => shellWritePaths(c.argv, os))].map(rel).filter((r) => r !== null);
+  const writes = [...(WRITE_TOOLS.has(tool) || shell ? writeTargets(call) : []), ...commands.flatMap((c) => shellWritePaths(c.argv, os))].map(rel).filter((r) => r !== null);
   // An allow entry cancels the policy only for the command or path it covers: in
   // `kubectl get pods && terraform destroy` the allowed get doesn't clear the destroy.
   const allows = entries.filter((e) => e.effect === "allow");

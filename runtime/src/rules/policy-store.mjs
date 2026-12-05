@@ -9,15 +9,14 @@
 
 import fs from "node:fs";
 import path from "node:path";
-import { createRequire } from "node:module";
+import crypto from "node:crypto";
 import { adRoot as defaultRoot } from "../ad-root.mjs";
 import { readPolicyText } from "./project-policy.mjs";
 
 export const POLICY_FILE = path.join(".agent-daemon", "policy.yml");
 export const POLICIES_DIR = "policies";
 
-// node:crypto only when a policy is read (the hook's start-up budget).
-const sha256 = (s) => (process.getBuiltinModule?.("node:crypto") ?? createRequire(import.meta.url)("node:crypto")).createHash("sha256").update(s).digest("hex");
+const sha256 = (s) => crypto.createHash("sha256").update(s).digest("hex");
 
 /** A project root as a stable key: forward slashes, no trailing slash, case-folded on Windows/macOS. */
 export function projectKey(projectRoot, { platform = process.platform } = {}) {
