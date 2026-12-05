@@ -90,6 +90,8 @@ async function launch() {
   }
   // L8: `ad memory report` takes the report's own flags (--weeks, --share-link, --purge too).
   if (command === "memory" && rest[0] === "view") return (await import("./memory/viewer-cli.mjs")).viewMain(rest.slice(1), { command: (v) => `ad memory ${v}` });
+  // G3.3: personal sync through a private git repo (memory/sync-cli.mjs).
+  if (command === "memory" && rest[0] === "sync") return (await import("./memory/sync-cli.mjs")).syncMain(rest.slice(1));
   if (command === "memory" && rest[0] === "report") {
     if (rest.includes("--purge")) return (await import("./memory/report-purge.mjs")).reportPurgeMain(rest.slice(1));
     const { reportMain } = await import("./memory/report.mjs");

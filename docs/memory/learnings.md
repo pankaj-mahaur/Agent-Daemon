@@ -54,6 +54,35 @@ again in review.
 `ad state export` (moving to a new computer) is different: it carries your whole memory,
 including what waits for review, but not your rules.
 
+## Sync between your machines
+
+> Held for after the launch: this ships in a release after 27 Jan 2027.
+
+`ad memory sync` does the export and import above through a private git repo you name, so
+you don't move files by hand. It runs in `ad` only; `agent-daemon-memory` makes no git calls.
+
+| Command | What it does |
+|---|---|
+| `ad memory sync init <repo> [--branch <name>]` | Names the private repo (an SSH or HTTPS URL, or a path). Your own terminal. |
+| `ad memory sync push [--name <name>]` | Sends this project's accepted learnings as this machine's own file. Your own terminal. |
+| `ad memory sync pull [--name <name>]` | Brings the other machines' learnings for this project into review. Your own terminal. |
+| `ad memory sync status` | Shows the repo, this machine's id and the last push and pull. |
+
+- **What goes up** is exactly what `learnings export` writes: accepted learnings of this
+  project and your global ones, redacted the same way. Learnings that wait for review, are
+  in use before review, are held back, hidden or replaced, other projects' learnings, and
+  anything still secret-shaped never leave.
+- **What comes down** waits for your review (`ad review`), as `learnings import` does. Nothing
+  pulled is ever accepted or turned into a rule on its own.
+- **Layout:** `learnings/<name>/<machine>.json`. `<name>` is the project folder's name unless
+  you pass `--name` (use the same name on every machine). `<machine>` is a random id, not your
+  computer's name. Each machine writes only its own file, so pushes never conflict.
+- **Identity and credentials:** commits are made as `agent-daemon sync`, never with your git
+  name or email. A URL with a password or token in it is refused: use SSH or git's credential
+  helper. Git never prompts, and its command transports (`ext::`, `fd::`) are refused.
+- ad keeps its clone in `~/.agent-daemon/sync/repo` and resets it to the remote before every
+  push and pull, so don't edit files there.
+
 ## The weekly numbers
 
 `report` has a week-by-week table: learnings captured, in use before review, accepted,
