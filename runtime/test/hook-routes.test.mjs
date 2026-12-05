@@ -28,6 +28,19 @@ const tmp = () => track(fs.mkdtempSync(path.join(os.tmpdir(), "ad-routes-")));
 const stepsOf = async (profile) => (await resolveProfile(profile)).hooks.map((h) => h.id);
 const key = (r) => `${r.hostEvent}:${r.event}`;
 
+const { schemaState } = await import("../src/memory/sqlite.mjs");
+
+/** Until the detached store upgrade a hook started has written the store and let go of it (20 s at most). */
+async function storeUpgradeDone(root, ms = 20_000) {
+  if (!fs.existsSync(path.join(root, "hooks", "jobs", "migrate.started"))) return;
+  const db = path.join(root, "episodic.db");
+  const until = Date.now() + ms;
+  while (Date.now() < until) {
+    if (fs.existsSync(db) && !["-journal", "-wal"].some((x) => fs.existsSync(db + x)) && (await schemaState(db)).state === "current") return;
+    await new Promise((r) => setTimeout(r, 100));
+  }
+}
+
 function cleanEnv(home, extra = {}) {
   const env = { ...process.env, HOME: home, USERPROFILE: home, AD_ROOT: path.join(home, "ad-root"), ...extra };
   for (const k of ["CLAUDE_CONFIG_DIR", "CODEX_HOME", "CLAUDE_PROJECT_DIR", "CLAUDE_CODE_ENTRYPOINT", "CLAUDE_CODE_SESSION_ATTENDED", "AD_WORKER", "AD_HOOK_HOST", "AD_PROFILE", "AD_TOOL_SHELL"]) if (!(k in extra)) delete env[k];
@@ -192,6 +205,10 @@ test("a memory plugin from before the dispatcher: the prompt and session-start r
     const r = spawnSync(process.execPath, [HOOK_PATH, "session.start", "#", "ad", "session-start"], { input: "{}", env: cleanEnv(home, { AGENT_DAEMON_DISABLE_SWEEP: "1" }), cwd: home, encoding: "utf8", timeout: 60_000 });
     assert.equal(r.status, 0, r.stderr);
     assert.match(r.stdout, /hookSpecificOutput|^\{\}$/);
+    // A fresh root has no store: the hook starts the detached store upgrade (memory/no-migrate.mjs,
+    // by design: hooks never migrate) and returns. Wait for it to finish before removing the root,
+    // or its writes race the cleanup (ENOTEMPTY on Linux CI).
+    await storeUpgradeDone(path.join(home, "ad-root"));
   } finally {
     fs.rmSync(home, { recursive: true, force: true, maxRetries: 30, retryDelay: 100 });
   }
