@@ -9,7 +9,8 @@
 //              arguments, flags, paths or env assignments; "other" when it doesn't look
 //              like a plain program name
 //   path_hash  16 hex chars of SHA-256 over the file's glob (its folder and extension,
-//              "src/memory/*.mjs"), never the file name; NULL without a path
+//              "src/memory/*.mjs"; "<outside>/*.md" outside the project), never the
+//              file name; NULL without a path
 //   session_id the host's opaque session id, to group a turn
 // Rows older than 180 days are deleted on every write and by pruneToolEvents().
 
@@ -70,9 +71,11 @@ const WRAPPERS = new Set(["sudo", "env", "time", "nice", "nohup", "command", "ex
 export function commandFamily(command) {
   const tokens = String(command ?? "").trim().split(/\s+/).filter(Boolean);
   let i = 0;
-  while (i < tokens.length && (ENV_ASSIGN.test(tokens[i]) || WRAPPERS.has(tokens[i]) || tokens[i].startsWith("-"))) i++;
+  while (i < tokens.length && (ENV_ASSIGN.test(tokens[i]) || WRAPPERS.has(tokens[i]))) i++;
   const first = tokens[i];
-  if (!first) return null;
+  if (!first) return tokens.length ? "other" : null;
+  // A flag here may take a value ("sudo -u alice"): never guess past it.
+  if (first.startsWith("-")) return "other";
   const name = first.replace(/^["']|["']$/g, "").split(/[\\/]/).pop().toLowerCase().replace(/\.(exe|cmd|bat|ps1)$/, "");
   return /^[a-z0-9][a-z0-9._+-]{0,31}$/.test(name) ? name : "other";
 }
@@ -83,6 +86,7 @@ export function pathGlob(filePath, cwd = "") {
   let p = String(filePath).replace(/\\/g, "/");
   const base = String(cwd || "").replace(/\\/g, "/").replace(/\/+$/, "");
   if (base && p.startsWith(base + "/")) p = p.slice(base.length + 1);
+  else if (/^(\/|[A-Za-z]:\/|~)/.test(p)) p = `<outside>/${path.posix.basename(p)}`; // no folder outside the project
   const dir = path.posix.dirname(p);
   const ext = path.posix.extname(p).toLowerCase();
   return `${dir === "." ? "" : dir + "/"}*${ext}`;

