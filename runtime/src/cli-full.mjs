@@ -81,6 +81,7 @@ Commands:
   memory stats           Episodic store row counts + retrieval telemetry (truncation rate, injected bytes)
   memory scan            Check older memory notes once: hold back rows with a provider key or an injection
   memory held [accept|release|drop <id>]  Notes memory keeps back (agent-written, flagged); accept/release/drop need your own terminal and the typed id
+  memory hygiene [--json] [--all-projects] | accept [<group id>...]   Grouped tidy-up proposals (duplicates, stale code anchors, expired notes); accept needs your own terminal
   memory consolidate     Hermes-style evolution pass: near-duplicate merges, stale archive, contradictions
   memory redact <table>:<id>   Replace what looks like a key in one row (your own terminal, typed confirmation)
   state inspect|export|import|verify  Move ad to another computer: one .adstate file (ad state --help)
@@ -1877,6 +1878,44 @@ async function cmdMemory(sub, opts) {
       }
       return 0;
     }
+    case "hygiene": {
+      // G2.3: grouped hygiene proposals; reading changes nothing, each group waits for your accept.
+      const ep = await import("./memory/episodic.mjs");
+      const handle = await ep.db().catch(() => null);
+      if (!handle) {
+        console.error("agent-daemon: the memory store can't be opened (run ad doctor)");
+        return 1;
+      }
+      const rest = opts.rest ?? [];
+      const accept = rest[0] === "accept";
+      const { cliToken } = await import("./memory/memory-cli.mjs");
+      return (await import("./memory/consolidate.mjs")).hygieneMain({
+        handle,
+        projectSlug: opts.allProjects ? null : ep.projectSlug(path.resolve(opts.cwd)),
+        json: opts.json,
+        accept,
+        ids: accept ? rest.slice(1) : [],
+        ask: async (q) => {
+          const { createInterface } = await import("node:readline/promises");
+          const rl = createInterface({ input: process.stdin, output: process.stdout });
+          try {
+            return await rl.question(q);
+          } finally {
+            rl.close();
+          }
+        },
+        getToken: () => cliToken({}),
+        afterApply: async (token) => {
+          // L7 D2: a merge moves its rules to the note that replaced it; the snapshot follows.
+          try {
+            const r = await (await import("./memory/rules-finish.mjs")).afterReview(handle, token, { cmd: "ad" });
+            if (r?.switch?.why) console.log(`  ${r.switch.why}`);
+          } catch (e) {
+            console.error(`  the rules file wasn't rebuilt (${e?.message ?? e}); it keeps the rules it had until the next review`);
+          }
+        },
+      });
+    }
     case "consolidate": {
       const con = await import("./memory/consolidate.mjs");
       const ep = await import("./memory/episodic.mjs");
@@ -1936,7 +1975,7 @@ async function cmdMemory(sub, opts) {
       return 0;
     }
     default:
-      console.error(`agent-daemon memory: unknown subcommand "${sub || ""}" (use stats | consolidate)`);
+      console.error(`agent-daemon memory: unknown subcommand "${sub || ""}" (use stats | hygiene | consolidate)`);
       return 1;
   }
 }

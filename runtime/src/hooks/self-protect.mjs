@@ -621,6 +621,8 @@ export function verbClass(kind, args, { ps = false } = {}) {
       const sub = words.find((w) => MEMORY_TOKEN.has(lower(w)));
       if (sub) return { cls: lower(sub) === "assign" && rest.includes("--list") ? "read" : "token", verb: `memory ${lower(sub)}` };
       if (words.some((w) => lower(w) === "consolidate") && rest.some((x) => /^--apply/i.test(x))) return { cls: "token", verb: "memory consolidate" };
+      // G2.3: listing hygiene groups is a read; accepting one is the token's.
+      if (words.some((w) => lower(w) === "hygiene") && words.some((w) => lower(w) === "accept")) return { cls: "token", verb: "memory hygiene" };
       if (words.some((w) => lower(w) === "report") && rest.some((x) => /^--purge(=|$)/i.test(x))) return { cls: "token", verb: "memory report --purge" };
       if (words.some((w) => ["learning", "learnings"].includes(lower(w))) && words.some((w) => LEARNINGS_TOKEN.has(lower(w)))) return { cls: "token", verb: "memory learnings" };
       return { cls: "read", verb: v };

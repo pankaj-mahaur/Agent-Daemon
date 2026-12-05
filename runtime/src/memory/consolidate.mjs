@@ -18,7 +18,11 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { db } from "./episodic.mjs";
+import { createHash } from "node:crypto";
 import { acceptedSql } from "./trust.mjs";
+import { hasAnchorTables, reanchor } from "./anchors/tables.mjs";
+import { isReviewToken, supersedeLearnings, archiveStale } from "./review-service.mjs";
+import { recordEvent } from "./l5-tables.mjs";
 
 const JACCARD_THRESHOLD = 0.8;
 const STALE_DAYS = 90;
@@ -46,7 +50,7 @@ function jaccard(a, b) {
 /**
  * Run the consolidation analysis.
  *
- * @param {{ projectSlug?: string | null }} [opts] - limit to one project (null/undefined = all)
+ * @param {{ projectSlug?: string | null, handle?: object }} [opts] - limit to one project (null/undefined = all)
  * @returns {Promise<{
  *   driver: boolean,
  *   scanned: number,
@@ -56,7 +60,8 @@ function jaccard(a, b) {
  * }>}
  */
 export async function analyzeConsolidation(opts = {}) {
-  const handle = await db();
+  // opts.handle: an open store (the hygiene pass, tests); else the default one.
+  const handle = opts.handle ?? await db();
   if (!handle) return { driver: false, scanned: 0, mergeClusters: [], staleCandidates: [], contradictions: [] };
 
   let where = `${acceptedSql()} AND COALESCE(applied_to, '') NOT LIKE 'quarantined%'`;
@@ -275,4 +280,203 @@ export async function applyStaleArchive(analysis, token) {
   if (!handle) return 0;
   const { archiveStale } = await import("./review-service.mjs");
   return archiveStale(handle, token, analysis.staleCandidates.map((r) => r.id));
+}
+
+// ── Hygiene (G2.3) ──────────────────────────────────────────────────────────
+// Kept in this file (not modules of their own) so the memory package closure stays in budget.
+// The hygiene pass (FINAL-PLAN G2.3): what tidying accepted memory would do, as grouped
+// proposals the user accepts one group at a time (`ad memory hygiene`).
+//
+//   consolidate      one group per near-duplicate cluster (consolidate.mjs): keep the
+//                    survivor, mark the rest superseded by it. The rows stay (status
+//                    'superseded', superseded_by → survivor) and a 'reviewed' event
+//                    records the merge, so where a note came from is never lost.
+//   anchors-changed  notes whose code anchor (G2.2) says the code they name changed:
+//                    re-anchor them on the code as it is now, or archive them.
+//   anchors-detached notes whose code is gone: archive them.
+//   expired          accepted notes past their valid_until: archive them.
+//
+// Reading the groups changes nothing. Applying one needs a review token (review-service:
+// the user's own terminal, never the agent's shell), and every write goes through the
+// review service's own functions. A group's id is a hash of its kind and note ids, so an
+// accept by id applies only the group the user saw; a group that changed since is gone.
+
+
+export const KINDS = Object.freeze(["consolidate", "anchors-changed", "anchors-detached", "expired"]);
+
+/** The choices of each kind; the first is the default the prompt names. */
+export const ACTIONS = Object.freeze({
+  consolidate: ["merge"],
+  "anchors-changed": ["reanchor", "archive"],
+  "anchors-detached": ["archive"],
+  expired: ["archive"],
+});
+
+export const ACTION_TEXT = Object.freeze({
+  merge: "keep the first note, mark the others superseded by it (kept for history)",
+  reanchor: "the notes still hold: anchor them on the code as it is now",
+  archive: "archive the notes (no longer recalled, still listed)",
+});
+
+const TITLE = Object.freeze({
+  consolidate: "Near-duplicate notes",
+  "anchors-changed": "Notes whose code changed",
+  "anchors-detached": "Notes whose code is gone",
+  expired: "Notes past their expiry date",
+});
+
+const groupId = (kind, ids) => `${kind}-${createHash("sha256").update(`${kind}:${ids.join(",")}`).digest("hex").slice(0, 8)}`;
+
+const note = (r) => ({ id: r.id, text: String(r.text ?? ""), confidence: r.confidence ?? null, observed_count: r.observed_count ?? 1 });
+
+function group(kind, notes, extra = {}) {
+  return { id: groupId(kind, notes.map((n) => n.id)), kind, title: TITLE[kind], actions: [...ACTIONS[kind]], notes, ...extra };
+}
+
+/**
+ * The grouped proposals for one project (projectSlug) or every project (null). Reads only.
+ * → Promise<Array<{ id, kind, title, actions, notes: [{id, text, confidence, observed_count}], survivor? }>>
+ */
+export async function hygieneGroups(handle, { projectSlug = null, now = Date.now() } = {}) {
+  if (!handle) return [];
+  const groups = [];
+  const analysis = await analyzeConsolidation({ handle, projectSlug });
+  for (const c of analysis.mergeClusters) {
+    groups.push(group("consolidate", [c.survivor, ...c.duplicates].map(note), { survivor: c.survivor.id, similarity: c.similarity }));
+  }
+  const scope = projectSlug ? " AND l.project_slug = ?" : "";
+  const params = projectSlug ? [projectSlug] : [];
+  const accepted = acceptedSql("l");
+  if (hasAnchorTables(handle)) {
+    let rows = [];
+    try {
+      rows = handle.all(
+        `SELECT l.id, l.text, l.confidence, l.observed_count, MAX(CASE a.status WHEN 'detached' THEN 2 ELSE 1 END) AS worst
+           FROM learnings l JOIN learning_anchors a ON a.learning_id = l.id
+          WHERE a.status IN ('changed','detached') AND ${accepted}${scope}
+          GROUP BY l.id ORDER BY l.id`,
+        params
+      );
+    } catch {
+      // unreadable anchors: no anchor groups this time
+    }
+    const changed = rows.filter((r) => r.worst === 1).map(note);
+    const detached = rows.filter((r) => r.worst === 2).map(note);
+    if (changed.length) groups.push(group("anchors-changed", changed));
+    if (detached.length) groups.push(group("anchors-detached", detached));
+  }
+  const expired = handle.all(
+    `SELECT l.id, l.text, l.confidence, l.observed_count FROM learnings l
+      WHERE l.valid_until IS NOT NULL AND l.valid_until <> '' AND l.valid_until < ? AND ${accepted}${scope} ORDER BY l.id`,
+    [new Date(now).toISOString(), ...params]
+  ).map(note);
+  if (expired.length) groups.push(group("expired", expired));
+  return groups;
+}
+
+/**
+ * Apply one accepted group. token: a review token (throws without one). action: one of
+ * the group's actions (default its first). → rows changed.
+ */
+export function applyHygieneGroup(handle, token, g, action = g?.actions?.[0], { now = new Date() } = {}) {
+  if (!isReviewToken(token)) throw new Error("hygiene: applying a group needs a review token (ad memory hygiene accept, in your own terminal)");
+  if (!g || !ACTIONS[g.kind]?.includes(action)) throw new Error(`hygiene: "${action}" is not a choice for ${g?.kind ?? "this group"}`);
+  const ids = g.notes.map((n) => n.id);
+  if (action === "merge") {
+    const survivor = g.notes.find((n) => n.id === g.survivor);
+    const duplicates = g.notes.filter((n) => n.id !== g.survivor);
+    const n = supersedeLearnings(handle, token, [{ survivor, duplicates }]);
+    for (const d of duplicates) {
+      recordEvent(handle, { kind: "reviewed", learningId: d.id, actor: "review", detail: { hygiene: "consolidate", superseded_by: survivor.id }, at: now });
+    }
+    return n;
+  }
+  if (action === "reanchor") return reanchor(handle, ids);
+  const n = archiveStale(handle, token, ids);
+  for (const id of ids) recordEvent(handle, { kind: "reviewed", learningId: id, actor: "review", detail: { hygiene: g.kind, action }, at: now });
+  return n;
+}
+
+/** One line for the review checklist when hygiene groups wait, else null. */
+export async function hygieneHint(handle, projectSlug, command = (v) => `ad ${v}`) {
+  try {
+    const groups = await hygieneGroups(handle, { projectSlug });
+    if (!groups.length) return null;
+    return `Memory hygiene: ${groups.length} group${groups.length === 1 ? "" : "s"} to tidy (duplicates, stale code anchors, expired notes): ${command("memory hygiene")}`;
+  } catch {
+    return null;
+  }
+}
+
+// `ad memory hygiene [--json] [--all-projects]` lists the grouped hygiene proposals
+// (above); reading changes nothing. `ad memory hygiene accept [<group id>...]` asks
+// for the review token (your own terminal) and then for each group: nothing applies until
+// you say yes to that group.
+
+
+const clip = (s, n = 100) => {
+  const t = String(s ?? "").replace(/[\p{Cc}\p{Cf}]/gu, " ").replace(/\s+/g, " ").trim();
+  return t.length > n ? `${t.slice(0, n - 1)}…` : t;
+};
+
+function show(out, g, i) {
+  out(`${i + 1}. ${g.title} [${g.id}] (${g.notes.length} note${g.notes.length === 1 ? "" : "s"})`);
+  for (const n of g.notes.slice(0, 8)) out(`     #${n.id}${g.survivor === n.id ? " (keep)" : ""}  ${clip(n.text)}`);
+  if (g.notes.length > 8) out(`     … and ${g.notes.length - 8} more`);
+  out(`     accept: ${g.actions.map((a) => `${a} — ${ACTION_TEXT[a]}`).join("; or ")}`);
+}
+
+/**
+ * o: { handle, projectSlug, json, accept, ids, out, ask, getToken, command, afterApply }
+ *   getToken: () => Promise<{token}|{refused}>; afterApply(token): rebuild what follows
+ *   the notes (the rules snapshot). → exit code.
+ */
+export async function hygieneMain(o) {
+  const out = o.out ?? ((l) => console.log(l));
+  const command = o.command ?? ((v) => `ad ${v}`);
+  const groups = await hygieneGroups(o.handle, { projectSlug: o.projectSlug ?? null });
+  if (!o.accept) {
+    if (o.json) {
+      out(JSON.stringify({ groups }, null, 2));
+      return 0;
+    }
+    if (!groups.length) {
+      out("Memory hygiene: nothing to tidy.");
+      return 0;
+    }
+    out(`Memory hygiene: ${groups.length} group${groups.length === 1 ? "" : "s"} proposed. Nothing changes until you accept a group.`);
+    groups.forEach((g, i) => show(out, g, i));
+    out(`Decide in your own terminal: ${command("memory hygiene accept")} [group id ...]`);
+    return 0;
+  }
+  const wanted = (o.ids ?? []).filter(Boolean);
+  const picked = wanted.length ? groups.filter((g) => wanted.includes(g.id)) : groups;
+  const missing = wanted.filter((id) => !groups.some((g) => g.id === id));
+  for (const id of missing) out(`No group ${id} now (the notes changed since it was listed); run ${command("memory hygiene")} again.`);
+  if (!picked.length) {
+    if (!missing.length) out("Memory hygiene: nothing to tidy.");
+    return missing.length ? 1 : 0;
+  }
+  const gate = await o.getToken();
+  if (!gate?.token) {
+    out(`${command("memory hygiene accept")}: ${gate?.refused ?? "not your own terminal"}`);
+    return 2;
+  }
+  let applied = 0;
+  for (const [i, g] of picked.entries()) {
+    show(out, g, i);
+    const choices = g.actions.length === 1 ? `[y/N]` : `[${g.actions.map((a) => a[0]).join("/")}/N]`;
+    const a = String((await o.ask(`   Apply? ${choices} `)) ?? "").trim().toLowerCase();
+    const action = g.actions.length === 1 ? (a === "y" || a === "yes" ? g.actions[0] : null) : g.actions.find((x) => a && (x === a || x[0] === a)) ?? null;
+    if (!action) {
+      out("   skipped");
+      continue;
+    }
+    const n = applyHygieneGroup(o.handle, gate.token, g, action);
+    applied++;
+    out(`   ${action}: ${n} note${n === 1 ? "" : "s"} changed`);
+  }
+  if (applied && o.afterApply) await o.afterApply(gate.token);
+  out(`Memory hygiene: ${applied} of ${picked.length} group${picked.length === 1 ? "" : "s"} applied.`);
+  return 0;
 }

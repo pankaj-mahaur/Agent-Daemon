@@ -20,9 +20,10 @@ export const BUDGETS = Object.freeze({
   // memory/rule-sync-cli.mjs and rules/sync.mjs (the package CLI's `rules sync`, lazy-loaded);
   // G2.2 memory/anchors/tables.mjs (the schema v9 migration, recall's anchor flags); G4.1c
   // rules/audit.mjs (the rule hook's audit rows) and rules/native-mirrors.mjs (the package CLI's
-  // `rules mirror`, and uninstall removes mirrors).
+  // `rules mirror`, and uninstall removes mirrors). G2.3: 231, memory/consolidate.mjs (the
+  // review checklist's hygiene line; the hygiene pass lives in that file, not modules of its own).
   "memory-package": Object.freeze({
-    maxFiles: 230,
+    maxFiles: 231,
     maxBytes: 2_300_000,
     forbiddenPaths: [/^src\/engine\//, /^src\/harness\//, /^src\/tui\//, /^src\/cli-full\.mjs$/, /^src\/instrument\.mjs$/, /^src\/auth\//, /^src\/orchestration\//, /^src\/daemon\//],
     forbiddenBare: ["chokidar"],

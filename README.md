@@ -432,6 +432,7 @@ Learnings live a lifecycle instead of accumulating forever:
 - **Reinforce** — re-observing a known learning bumps confidence (+0.1, capped 0.95) and `observed_count` instead of being silently deduped away.
 - **Decay** — search ranking multiplies BM25 relevance by a 90-day half-life on last-verified/last-retrieved time, so stale entries sink without being deleted.
 - **Consolidate** — `ad memory consolidate` proposes near-duplicate merges (token Jaccard ≥ 0.8), stale archives, and contradiction candidates. A learning that has a rule is never archived as stale. Nothing applies without explicit acceptance (`--apply-merges` / `--apply-stale`).
+- **Hygiene** — `ad memory hygiene [--json]` lists grouped tidy-up proposals: one group per near-duplicate cluster (merge: the others are marked superseded by the survivor, rows and history kept), notes whose code anchor says the code changed (re-anchor or archive) or is gone (archive), and accepted notes past their `valid_until` (archive). `ad memory hygiene accept [<group id>...]` asks for the review token (your own terminal, never the agent's shell) and then for each group; nothing changes until you say yes to that group. `ad review --list` names how many groups wait.
 - **User facts** — preferences are observed per project and served in the projects that observed them; nothing becomes cross-project by itself.
 - **Typed observations** ([Honcho](https://github.com/plastic-labs/honcho)-inspired, deterministic) — each learning is tagged `explicit` (directly stated) vs `inferred` (generalized pattern); recall and the representation prefer stated facts. We keep the honest 2-way split — distinguishing deductive from inductive reliably needs an LLM, so we don't fake it.
 - **User representation** — `buildUserRepresentation()` rolls facts + high-confidence stated learnings into a "how this user works" profile, surfaced at SessionStart and via the `memory_profile` MCP tool — the no-LLM analog of Honcho's dialectic.
@@ -574,6 +575,8 @@ ad rules list [--json]                 # Your rules; add|rm|pause|resume|allow-o
 ad mistakes [--all-projects] [--share | --json] [--yes]            # Read-only: the corrections you keep typing to your coding agents, offline (docs/mistakes.md)
 ad memory migrate                      # Run the one-time upkeep now (note keys, journal secret scrub, project ids)
 ad memory assign --list | <table>:<id> --project <dir>   # Place a note two folders shared (typed confirmation)
+ad memory hygiene [--json]             # Grouped tidy-up proposals: duplicates, stale code anchors, expired notes
+ad memory hygiene accept [<group id>]  #   decide group by group (your own terminal)
 ad memory consolidate                  # Evolution pass: near-dup merges, stale archive, contradictions
                                        #   proposals only — --apply-merges / --apply-stale execute
                                        #   --all-projects     span every project (default: --cwd only)
