@@ -565,6 +565,7 @@ ad memory scan                         # Check older notes once: hold back rows 
 ad memory held [--all-projects]        # Notes memory keeps back; accept|release|drop <id> from your own terminal
 ad memory promote fact:<id>            # Make a user fact apply in every project (your own terminal, typed)
 ad memory redact <table>:<id>          # Replace what looks like a key in one row (your own terminal, typed)
+ad memory sessions on|off|search <words>  # Opt-in search of your own typed prompts, this project only (docs/privacy.md)
 ad memory install [--host <id>] [--yes] [--dry-run]   # Add the memory server to Claude Code, Codex, Cursor, VS Code, Gemini CLI (docs/memory/install.md)
 ad memory setup [--host <id>] [--no-plugin] [--dry-run]   # The memory hooks and the agent-shell marker for each host found (your own terminal)
 ad memory doctor | repair | status | uninstall

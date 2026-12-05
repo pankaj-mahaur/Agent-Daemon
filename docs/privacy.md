@@ -10,6 +10,7 @@ Everything stays in folders on your computer:
 - **Each project's folder:** after `ad init`, a `.agent-daemon/` folder with that project's memory notes and handoffs. A project where you never ran `ad init` keeps its capture files under `~/.agent-daemon/projects/` instead, so nothing lands in your repository.
 - Memory is kept per project. Notes from one project are never served in another unless you accept them as cross-project. Text that looks like a key is filtered before it is stored.
 - **The tool-event log (off unless you turn it on).** `ad config tool-events on`, from your own terminal (an agent can't turn it on), keeps one row per tool call in `episodic.db`: the tool's name (Bash, Edit, ...), the program a shell command ran (`npm`, `git`, never its arguments, flags or environment values) and a 16-character hash of the edited file's folder and extension (`src/billing/*.ts`, never the file name or the path itself), with the session id and time. Rows are deleted after 180 days. `ad config tool-events off` stops it and deletes every row. The log never leaves your computer: state exports leave it out.
+- **Session search (off unless you turn it on).** `ad memory sessions on`, from your own terminal (an agent can't turn it on), reads the prompts you typed in this project's agent session transcripts and keeps each one in `episodic.db` as a snippet: the prompt's text with keys and tokens replaced by `[redacted:<kind>]` and your home folder written as `~`, cut at 600 characters, with the project, which agent ran it, the session id and the time. A prompt that still looks like a secret after masking is not kept. Agent replies, tool calls and tool output are never read. Snippets older than 90 days are deleted whenever you index or search. `ad memory sessions search <words>` searches this project only; `--all-projects` is the only way to search across projects. `ad memory sessions delete` wipes this project's snippets and `ad memory sessions off` wipes all of them: the rows are deleted with SQLite's `secure_delete` on, the search index is merged, the database is vacuumed and its write-ahead log truncated, so the text does not stay in the file.
 - **A state export** (`ad state export`) is one file holding your memory and history for the projects you chose, as plain text, never a key or a sign-in. It is not encrypted: keep it on your own disk or a USB drive, not in a shared or synced folder.
 
 ## What the installer writes
@@ -32,6 +33,7 @@ None. ad sends no usage data, analytics or crash reports anywhere. `ad memory re
 ## Deleting everything
 
 - `npx agent-daemon-memory uninstall` (or `ad memory uninstall`) removes what the installer added to other agents' settings.
+- `ad memory sessions off` wipes every session-search snippet (secure delete).
 - Delete `~/.agent-daemon` to remove ad's memory, settings, sessions, keys and engine folders.
 - Delete a project's `.agent-daemon/` folder to remove that project's notes.
 - `ad auth logout <account>` deletes one account's stored key.
