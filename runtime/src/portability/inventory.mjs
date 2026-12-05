@@ -48,6 +48,9 @@ export const CLASSES = Object.freeze([
   C("quota-cache", "global", /^(quota|catalog|spend)\//, "out", "—", "re-read from the providers"),
   C("machine-local", "global", /^(locks|running-agents|logs|schedule-logs|schedule-locks|audit|telemetry|teams|worktrees|loops|skill-traces|checkpoints)(\/|$)|^(STOP|viewer\.html|.*\.flag)$/, "out", "—"),
   C("tui-cache", "global", /^tui\/(?!prefs\.json$|state\.json$|history\.jsonl$)/, "out", "—", "the terminal UI's own caches"),
+  // G3.3: the sync clone is a cache reset from the remote on every push and pull, and its
+  // config names this machine's remote; the target runs `ad memory sync init` itself.
+  C("personal-sync", "global", /^sync(\/|$)/, "out", "—", "set up again on the target (ad memory sync init)"),
   C("recall-cache", "global", /^recall\//, "out", "—", "recall's repo-context caches and delivery markers (L6): rebuilt by the next session"),
   C("project-journals", "project", /^(sessions\.jsonl|learning-journal(\.archive)?\.jsonl|.*\.draining-[^/]*\.jsonl)$/, "opt", "append, dedup by line hash", "raw capture"),
   C("project-machine-local", "project", /^(logs|loops|telemetry|skill-traces)(\/|$)|^(STOP|.*\.flag)$/, "out", "—"),
