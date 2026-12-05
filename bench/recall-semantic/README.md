@@ -31,3 +31,21 @@ The held-out set is `bench/recall-heldout-v2` (W11), scored once with its own pr
 3. false on empty is not higher.
 
 If it does not beat lexical, semantic recall stays off by default and opt-in only, and the result is reported as is.
+
+## Held-out run (one run, 5 Dec 2026)
+
+`node bench/recall-semantic/run.mjs <state root> bench/recall-heldout-v2`, configuration as above, commit `9ccc763`. The lexical line reproduces `bench/recall-heldout-v2/BASELINE.md` exactly.
+
+```
+-- lexical
+ALL         prompts  80  returned  55  precision 0.964 (53/55)  recall 0.803 (53/66)  false-on-empty 0
+-- hybrid
+ALL         prompts  80  returned  60  precision 0.933 (56/60)  recall 0.833 (55/66)  false-on-empty 0
+plain       prompts  24  returned  20  precision 0.850 (17/20)  recall 0.708 (17/24)  false-on-empty 0
+hinglish    prompts  16  returned  13  precision 1.000 (13/13)  recall 0.813 (13/16)  false-on-empty 0
+identifier  prompts  16  returned  17  precision 0.941 (16/17)  recall 1.000 (16/16)  false-on-empty 0
+near-dup    prompts   8  returned  10  precision 1.000 (10/10)  recall 0.900 (9/10)  false-on-empty 0
+none        prompts  16  returned   0  precision   n/a (0/0)  recall   n/a (0/0)  false-on-empty 0  prompts-with-output 0
+```
+
+**Reading: it does not beat lexical.** Recall rose (0.803 → 0.833, two more relevant notes) and false on empty stayed 0, but precision fell 0.031 (0.964 → 0.933), past the 0.02 allowed. Of the five notes the hybrid added, two were wrong. It still clears the plan's 0.8 bar. Semantic recall therefore stays **off by default**, opt-in only. Not tuned after the run.

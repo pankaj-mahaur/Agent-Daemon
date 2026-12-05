@@ -48,6 +48,26 @@ meaning, and it would rather send nothing than send noise. How well this works i
 measured on a held-out set written before tuning: see
 [bench/recall-heldout-v2](../../bench/recall-heldout-v2/README.md).
 
+### Optional: recall by meaning (held for after the launch)
+
+Off by default, and not part of the package: turning it on downloads things, once, on
+your request.
+
+```bash
+npx -y agent-daemon-memory config semantic setup   # installs @huggingface/transformers 4.3.2 and the all-MiniLM-L6-v2 model (about 100 MB) into ~/.agent-daemon/semantic
+npx -y agent-daemon-memory config semantic on      # your own terminal: an agent can't turn it on
+```
+
+With it on, each prompt still gets the learnings its words match, plus at most one more
+whose meaning is close to the prompt and clearly ahead of the rest. It runs on your
+computer with no network (remote models are switched off at query time), adds about a
+second to a prompt the first time a session loads the model, and keeps each learning's
+vector in `~/.agent-daemon/semantic/vectors.json`. `config semantic off` turns it off;
+deleting the folder removes it. On the dev sets it raised recall from 0.42 to 0.57 at
+precision 0.86 (lexical 0.87); on the held-out set it raised recall from 0.80 to 0.83
+but lowered precision from 0.96 to 0.93, which misses the bar written before the run, so
+it stays off by default. Method and numbers: [bench/recall-semantic](../../bench/recall-semantic/README.md).
+
 ## See what was sent: `/agent-daemon-memory:recall`
 
 - `/agent-daemon-memory:recall` lists what this session received, and why.

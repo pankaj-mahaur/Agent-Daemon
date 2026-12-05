@@ -205,10 +205,46 @@ export async function memoryVerbMain(verb, argv = [], o = {}) {
     return 0;
   }
 
+  if (verb === "config" && argv[0] === "semantic") {
+    // Decision D5: optional local embeddings for prompt recall, off unless the user
+    // turns them on. setup installs the library and downloads the model (the only
+    // network use); on widens what recall sends, so it needs the token like history-preview.
+    const value = argv[1];
+    const S = await import("./recall-semantic.mjs");
+    const { adRoot } = await import("../ad-root.mjs");
+    const root = adRoot();
+    if (value && !["on", "off", "setup"].includes(value)) {
+      out(`usage: ${command("config semantic")} [setup|on|off]`);
+      return 1;
+    }
+    if (value === "setup") {
+      const { spawnSync } = await import("node:child_process");
+      out(`Installing ${S.SEMANTIC_LIBRARY}@${S.SEMANTIC_LIBRARY_VERSION} and the ${S.SEMANTIC_MODEL} model into ${S.semanticDir(root)} (one download, about 100 MB with the runtime)...`);
+      const r = await S.setupSemantic(root, { spawn: spawnSync });
+      if (!r.ok) {
+        out(`${PRODUCT.displayName}: semantic recall setup stopped at ${r.step}: ${r.detail}. Recall stays lexical.`);
+        return 1;
+      }
+    } else if (value === "off") {
+      (await import("./l5-tables.mjs")).putSetting(handle, "recall_semantic", "off", { now });
+    } else if (value === "on") {
+      const t = await getToken();
+      if (!t.token) {
+        out(`${PRODUCT.displayName}: semantic recall stays as it is: turning it on needs your own terminal (${t.refused}).`);
+        return 2;
+      }
+      (await import("./l5-tables.mjs")).putSetting(handle, "recall_semantic", "on", { now });
+    }
+    const on = S.semanticEnabled(handle, (await import("./l5-tables.mjs")).getSetting);
+    const ready = Boolean(S.resolveLibrary(root)) && S.modelPresent(root);
+    out(`Semantic recall is ${on ? "on" : "off"} (${ready ? "set up" : `not set up: ${command("config semantic setup")} downloads it`}). ${on ? (ready ? "Prompt recall adds at most one note by meaning, locally." : "Until it is set up, recall stays lexical.") : `Turn on: ${command("config semantic on")}`}`);
+    return 0;
+  }
+
   if (verb === "config") {
     const [what, value] = argv;
     if (what !== "review" || (value && !["strict", "auto"].includes(value))) {
-      out(`usage: ${command("config review")} [strict|auto] · ${command("config recall")} [on|off]`);
+      out(`usage: ${command("config review")} [strict|auto] · ${command("config recall")} [on|off] · ${command("config semantic")} [setup|on|off]`);
       return 1;
     }
     const M = await import("./review-mode.mjs");
