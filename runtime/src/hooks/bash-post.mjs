@@ -6,6 +6,7 @@
 // Tags `npm/pnpm/yarn build` completion. Pure stderr — never blocks.
 
 import { readStdinJson, passthrough, warn } from "./io.mjs";
+import { logToolEvent } from "./tool-event-log.mjs";
 
 const PR_URL_RE = /https:\/\/github\.com\/[^/\s]+\/[^/\s]+\/pull\/\d+/;
 
@@ -28,5 +29,7 @@ export async function bashPost(given) {
     warn("build completed — sanity-check size diff before pushing");
   }
 
+  // G2.0: the opt-in tool-event log (off by default; records nothing then).
+  await logToolEvent(input);
   passthrough();
 }

@@ -6,6 +6,7 @@
 
 import { readFileSync, existsSync } from "node:fs";
 import { readStdinJson, passthrough, warn } from "./io.mjs";
+import { logToolEvent } from "./tool-event-log.mjs";
 
 const JS_RE = /\.(ts|tsx|js|jsx|mjs|cjs)$/;
 const CONSOLE_LOG_RE = /(^|[^.\w])console\.log\s*\(/;
@@ -18,6 +19,8 @@ export async function editPost(given) {
   const single = input?.tool_input?.file_path || input?.path || input?.file || "";
   const files = input?.tool_input?.file_paths?.length ? input.tool_input.file_paths : single ? [single] : [];
   for (const filePath of files) reportConsoleLogs(filePath);
+  // G2.0: the opt-in tool-event log (off by default; records nothing then).
+  await logToolEvent(input);
   passthrough();
 }
 
