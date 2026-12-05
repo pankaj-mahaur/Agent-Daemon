@@ -25,6 +25,9 @@ import { findSecrets } from "../security/secret-patterns.mjs";
 import { parseFrontmatter, unquote, validateSkill } from "../skill-lint.mjs";
 import { unifiedDiff } from "../text-diff.mjs";
 import { isSkillName, parseProposal, PROPOSAL_TEXTS, skillSha, withFrontmatterOf } from "./proposal.mjs";
+import { addedHiddenChars, repeatedFrontmatterKey, visible } from "./text-checks.mjs";
+
+export { addedHiddenChars, repeatedFrontmatterKey, visible };
 
 export const LIBRARY_TEXTS = Object.freeze({
   notInstalled: (name) => `No skill named ${name} is installed or bundled, so there is nothing to update.`,
@@ -211,30 +214,6 @@ async function fileProposal(file, folder, fields) {
   return dst;
 }
 
-/**
- * Text for the review screen: control characters (an escape code could hide or redraw
- * what the user confirms) and invisible or direction-changing characters are shown as
- * <U+XXXX>, so the user sees them instead of their effect. Newlines and tabs stay.
- */
-const SHOWN_AS_CODE = /(?![\n\t])[\p{Cc}\p{Cf}\p{Co}\p{Cn}\p{Zl}\p{Zp}\u{FE00}-\u{FE0F}\u{E0100}-\u{E01EF}\u{115F}\u{1160}\u{3164}\u{FFA0}\u{180E}]/gu;
-export function visible(text) {
-  return String(text ?? "")
-    .replace(/\r\n/g, "\n")
-    .replace(SHOWN_AS_CODE, (c) => `<U+${c.codePointAt(0).toString(16).toUpperCase().padStart(4, "0")}>`);
-}
-
-// Characters a terminal doesn't show but a model reads (tag characters, direction
-// controls, fillers, private and unassigned code points). A change that adds one is
-// refused: the user can't review what they can't see. The zero-width joiner and the
-// emoji variation selector stay allowed (emoji use them).
-const HIDDEN = /[\u{E0000}-\u{E007F}\u{202A}-\u{202E}\u{2066}-\u{2069}\u{200B}\u{200C}\u{200E}\u{200F}\u{061C}\u{2060}-\u{2064}\u{115F}\u{1160}\u{3164}\u{FFA0}\u{180E}\u{FE00}-\u{FE0E}\u{E0100}-\u{E01EF}\p{Co}\p{Cn}\p{Zl}\p{Zp}]/gu;
-export function addedHiddenChars(before, after) {
-  const count = (t) => (String(t).replace(/^\u{FEFF}/u, "").match(HIDDEN) ?? []).reduce((m, c) => m.set(c, (m.get(c) ?? 0) + 1), new Map());
-  const had = count(before);
-  // More of a character than before counts too: a copy added next to one already there.
-  return [...count(after)].filter(([c, n]) => n > (had.get(c) ?? 0)).map(([c]) => c);
-}
-
 // Frontmatter keys that change what a skill may do or when it runs: a change to one
 // is called out above the diff.
 const RISKY_KEYS = ["name", "allowed-tools", "disallowed-tools", "disable-model-invocation", "user-invocable", "model", "hooks", "shell", "context", "agent", "paths"];
@@ -252,19 +231,6 @@ function frontmatterValue(text, key) {
     out.push(l.trimEnd());
   }
   return out.join("\n").trim();
-}
-/** The first top-level frontmatter key that appears twice, or null. */
-export function repeatedFrontmatterKey(text) {
-  const m = /^\u{FEFF}?---\r?\n([\s\S]*?)\r?\n---/u.exec(String(text));
-  if (!m) return null;
-  const seen = new Set();
-  for (const l of m[1].split(/\r?\n/)) {
-    const k = /^([^\s#-][^:]*):/.exec(l)?.[1].trim();
-    if (!k) continue;
-    if (seen.has(k)) return k;
-    seen.add(k);
-  }
-  return null;
 }
 function frontmatterWarnings(current, next) {
   const show = (v) => (v === null ? "(none)" : v.replace(/\s*\n\s*/g, " "));

@@ -30,7 +30,7 @@ import { existsSync, readFileSync, realpathSync, lstatSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { isSkillName, skillSha } from "./proposal.mjs";
-import { addedHiddenChars, repeatedFrontmatterKey, visible } from "./library.mjs";
+import { addedHiddenChars, repeatedFrontmatterKey, visible } from "./text-checks.mjs";
 import { parseFrontmatter, unquote, validateSkill } from "../skill-lint.mjs";
 import { findSecrets } from "../security/secret-patterns.mjs";
 import { unifiedDiff } from "../text-diff.mjs";
