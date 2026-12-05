@@ -6,6 +6,7 @@
 //
 // Bytes are counted with CRLF read as LF, so a Windows checkout measures the same.
 // Raising a budget is a reviewed change: say in the commit what grew and why.
+// The scanner already refuses its own forbidden packages in every tree (FORBIDDEN_BARE).
 
 import fs from "node:fs";
 import path from "node:path";
@@ -16,7 +17,7 @@ export const BUDGETS = Object.freeze({
     maxFiles: 225,
     maxBytes: 2_300_000,
     forbiddenPaths: [/^src\/engine\//, /^src\/harness\//, /^src\/tui\//, /^src\/cli-full\.mjs$/, /^src\/instrument\.mjs$/, /^src\/auth\//, /^src\/orchestration\//, /^src\/daemon\//],
-    forbiddenBare: ["@openai/codex", "chokidar"],
+    forbiddenBare: ["chokidar"],
   }),
   // Measured 5 Dec 2026: 124 files, 1,217,720 bytes.
   "plugin-server": Object.freeze({
@@ -24,7 +25,7 @@ export const BUDGETS = Object.freeze({
     maxBytes: 1_400_000,
     // The installer and the CLI never run inside a plugin; a plugin can't install npm packages.
     forbiddenPaths: [/^src\/engine\//, /^src\/harness\//, /^src\/tui\//, /^src\/cli-full\.mjs$/, /^src\/cli\.mjs$/, /^src\/instrument\.mjs$/, /^src\/auth\//, /^src\/orchestration\//, /^src\/daemon\//, /^src\/memory-install\//],
-    forbiddenBare: ["@openai/codex", "chokidar", "jsonc-parser", "smol-toml"],
+    forbiddenBare: ["chokidar", "jsonc-parser", "smol-toml"],
   }),
 });
 

@@ -158,6 +158,8 @@ The allowed zone and the other legitimate places are `runtime/scripts/brand-allo
 
 The memory product's shipped trees get their own checks, because the lint reads source files, not build output. `test/memory-package.test.mjs` and `test/host-packages.test.mjs` compute each tree's import closure (the npm `dist/` and the Claude Code plugin's `server/`): no module under `runtime/src/engine/`, `harness/` or `tui/` may reach either, and the hook entries (`bin/hook.mjs` and the migrate job) may need no npm package but the optional SQLite driver, since a plugin can't install one. The product's names live in `runtime/src/product.mjs` only: a test fails on the name anywhere else in `runtime/src`, `runtime/scripts` or `runtime/bin` outside comments, so a rename stays one change.
 
+Each shipped tree also has a size budget and its own forbidden lists (`runtime/scripts/closure-budgets.mjs`): a file count, a byte count (CRLF read as LF, so every OS measures the same), the paths it may not reach and the npm packages it may not import. The plugin's `server/` is the stricter of the two: no installer, no CLI, no npm package but `better-sqlite3`. Both builds refuse a tree over budget, and `test/mcp-closure-budgets.test.mjs` checks it on all three OSes. Raising a budget is a reviewed change. The MCP server core (`src/mcp/server-core.mjs`, a pack registry with no side effects) is tested in process, without a subprocess, through `src/mcp/in-process-client.mjs` (`test/mcp-server-core.test.mjs`, which also runs the registry's contract against mutated copies).
+
 ## CI
 
 `.github/workflows/test.yml` runs on every push to `main`, every PR that targets `main`, and on demand:
