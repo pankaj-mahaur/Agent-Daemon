@@ -16,7 +16,7 @@ import path from "node:path";
 
 export const LOCK_FILE = path.join(".agent-daemon", "rules.lock");
 export const NS = "agent-daemon-rules";
-const START_RE = new RegExp(`^<!-- ${NS}:start v1 sha256=([0-9a-f]{64}) pad=([0-2])( new)? -->$`);
+const START_RE = new RegExp(`^<!-- ${NS}:start v1 sha256=([0-9a-f]{64}) pad=([0-2])( new([0-2]))? -->$`);
 const END_LINE = `<!-- ${NS}:end -->`;
 const ANY_MARKER = new RegExp(`<!-- ${NS}:(start|end)\\b`);
 
@@ -115,22 +115,22 @@ export function findBlock(text) {
   const m = START_RE.exec(s.text);
   if (!m || e.text !== END_LINE || e.k < s.k) return { error: "a marker was changed" };
   const body = lines.slice(s.k + 1, e.k).map((l) => l.text);
-  return { block: { start: s.at, end: e.stop, hash: m[1], pad: Number(m[2]), created: Boolean(m[3]), body } };
+  return { block: { start: s.at, end: e.stop, hash: m[1], pad: Number(m[2]), created: Boolean(m[3]), dirs: Number(m[4] ?? 0), body } };
 }
 
 const eolOf = (text) => (text.includes("\r\n") ? "\r\n" : "\n");
-const blockText = (bodyLines, pad, eol, created = false) => [`<!-- ${NS}:start v1 sha256=${bodyHash(bodyLines)} pad=${pad}${created ? " new" : ""} -->`, ...bodyLines, END_LINE].join(eol) + eol;
+const blockText = (bodyLines, pad, eol, created = false, dirs = 0) => [`<!-- ${NS}:start v1 sha256=${bodyHash(bodyLines)} pad=${pad}${created ? ` new${dirs}` : ""} -->`, ...bodyLines, END_LINE].join(eol) + eol;
 
 /** The file's text with the block in place (inserted or replaced). Text outside the markers is kept. */
-export function applyBlock(text, bodyLines, { skeleton = [] } = {}) {
+export function applyBlock(text, bodyLines, { skeleton = [], dirs = 0 } = {}) {
   if (text === null) {
     const sk = skeleton.length ? skeleton.join("\n") : "";
-    return sk + blockText(bodyLines, 0, "\n", true);
+    return sk + blockText(bodyLines, 0, "\n", true, dirs);
   }
   const eol = eolOf(text);
   const f = findBlock(text);
   if (f.error) throw new Error(f.error);
-  if (f.block) return text.slice(0, f.block.start) + blockText(bodyLines, f.block.pad, eol, f.block.created) + text.slice(f.block.end);
+  if (f.block) return text.slice(0, f.block.start) + blockText(bodyLines, f.block.pad, eol, f.block.created, f.block.dirs) + text.slice(f.block.end);
   const pad = text === "" ? 0 : /\r?\n$/.test(text) ? 1 : 2;
   return text + eol.repeat(pad) + blockText(bodyLines, pad, eol);
 }
@@ -189,15 +189,44 @@ export function checkSync(projectRoot, { fsx = fs } = {}) {
     if (want || state !== "absent") files.push({ target, file: fmt.file, state });
   }
   const code = parsed.errors.length ? 3 : exitFor(files.map((f) => f.state));
-  return { none: Boolean(parsed.none), errors: parsed.errors, skipped: parsed.skipped, files, code };
+  return { none: Boolean(parsed.none), lock: parsed.lock, errors: parsed.errors, skipped: parsed.skipped, files, code };
 }
 
 const atomicWrite = (file, text, fsx) => {
   fsx.mkdirSync(path.dirname(file), { recursive: true });
   const tmp = `${file}.${process.pid}.tmp`;
-  fsx.writeFileSync(tmp, text);
-  fsx.renameSync(tmp, file);
+  try {
+    fsx.writeFileSync(tmp, text);
+    fsx.renameSync(tmp, file);
+  } catch (e) {
+    try {
+      fsx.unlinkSync(tmp);
+    } catch {}
+    throw e;
+  }
 };
+
+/** A symlink on the way to a target (the file or a folder under the project): never written through. */
+function linkOn(projectRoot, rel, fsx) {
+  let cur = projectRoot;
+  for (const part of rel.split(path.sep)) {
+    cur = path.join(cur, part);
+    try {
+      if (fsx.lstatSync(cur).isSymbolicLink()) return rel;
+    } catch (e) {
+      if (e.code === "ENOENT") return null;
+      throw e;
+    }
+  }
+  return null;
+}
+
+/** How many folders on the way to rel don't exist yet (what ad would create). */
+function missingDirs(projectRoot, rel, fsx) {
+  let n = 0;
+  for (let d = path.dirname(rel); d && d !== "."; d = path.dirname(d)) if (!fsx.existsSync(path.join(projectRoot, d))) n++;
+  return n;
+}
 
 /**
  * Brings every target in line with the lock and removes orphan blocks. Refuses (nothing
@@ -209,7 +238,9 @@ export function writeSync(projectRoot, { fsx = fs } = {}) {
   if (st.errors.length) return { written: [], refused: st.errors.join("; ") };
   const bad = st.files.filter((f) => f.state === "edited" || f.state === "invalid");
   if (bad.length) return { written: [], refused: `${bad.map((f) => `${f.file} (${f.state})`).join(", ")}: fix or remove the block by hand first` };
-  const { lock } = parseLock(fsx.readFileSync(path.join(projectRoot, LOCK_FILE), "utf8"));
+  const links = st.files.map((f) => linkOn(projectRoot, f.file, fsx)).filter(Boolean);
+  if (links.length) return { written: [], refused: `${links.join(", ")}: a symlink on the way; rule sync doesn't write through links` };
+  const lock = st.lock;
   const written = [];
   for (const f of st.files) {
     if (f.state === "ok") continue;
@@ -218,18 +249,19 @@ export function writeSync(projectRoot, { fsx = fs } = {}) {
     const text = readOr(abs, fsx);
     if (f.state === "orphan") {
       const next = removeBlock(text, fmt);
-      if (next === null) unlinkCreated(projectRoot, fmt.file, fsx);
+      if (next === null) unlinkCreated(projectRoot, fmt.file, findBlock(text).block.dirs, fsx);
       else atomicWrite(abs, next, fsx);
-    } else atomicWrite(abs, applyBlock(text, renderBody(lock.rules), fmt), fsx);
+    } else atomicWrite(abs, applyBlock(text, renderBody(lock.rules), { ...fmt, dirs: text === null ? missingDirs(projectRoot, fmt.file, fsx) : 0 }), fsx);
     written.push(fmt.file);
   }
   return { written };
 }
 
 /** Deletes a file ad created and the folders it leaves empty, never above the project. */
-function unlinkCreated(projectRoot, rel, fsx) {
+function unlinkCreated(projectRoot, rel, dirs, fsx) {
   fsx.unlinkSync(path.join(projectRoot, rel));
-  for (let d = path.dirname(rel); d && d !== "." && d !== path.sep; d = path.dirname(d)) {
+  let d = path.dirname(rel);
+  for (let i = 0; i < dirs && d && d !== "." && d !== path.sep; i++, d = path.dirname(d)) {
     try {
       fsx.rmdirSync(path.join(projectRoot, d));
     } catch {
@@ -248,13 +280,15 @@ export function uninstallSync(projectRoot, { fsx = fs } = {}) {
     const text = readOr(abs, fsx);
     if (text === null) continue;
     const f = findBlock(text);
-    if (f.error) bad.push(fmt.file);
-    else if (f.block) plan.push({ fmt, abs, text });
+    if (f.error) bad.push(`${fmt.file} (damaged markers)`);
+    else if (f.block && bodyHash(f.block.body) !== f.block.hash) bad.push(`${fmt.file} (edited by hand inside the block)`);
+    else if (f.block && linkOn(projectRoot, fmt.file, fsx)) bad.push(`${fmt.file} (a symlink on the way)`);
+    else if (f.block) plan.push({ fmt, abs, text, dirs: f.block.dirs });
   }
-  if (bad.length) return { removed, refused: `${bad.join(", ")}: the markers are damaged; fix them by hand first` };
-  for (const { fmt, abs, text } of plan) {
+  if (bad.length) return { removed, refused: `${bad.join(", ")}: fix it by hand first` };
+  for (const { fmt, abs, text, dirs } of plan) {
     const next = removeBlock(text, fmt);
-    if (next === null) unlinkCreated(projectRoot, fmt.file, fsx);
+    if (next === null) unlinkCreated(projectRoot, fmt.file, dirs, fsx);
     else atomicWrite(abs, next, fsx);
     removed.push(fmt.file);
   }

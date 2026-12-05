@@ -163,3 +163,23 @@ test("self-protection: the check is a read, --write and --uninstall are the toke
   assert.equal(verbClass("ad", ["rules", "sync", "--uninstall"]).cls, "token");
   assert.equal(verbClass("pkg", ["rules", "sync", "--write"]).cls, "token");
 });
+
+test("review fixes: uninstall refuses a hand-edited block; a user's empty folder stays; symlinks are not written through", () => {
+  const dir = project({ targets: ["agents", "cursor"], rules: [rule("r1", "Use pnpm.")] });
+  fs.mkdirSync(path.join(dir, ".cursor"));
+  writeSync(dir);
+  assert.deepEqual(uninstallSync(dir).removed.sort(), ["AGENTS.md", FORMATS.cursor.file].sort());
+  assert.ok(fs.existsSync(path.join(dir, ".cursor")), "the user's .cursor stays");
+  assert.equal(fs.existsSync(path.join(dir, ".cursor", "rules")), false, "the folder ad made is gone");
+  writeSync(dir);
+  const edited = read(dir, "AGENTS.md").replace("- Use pnpm.", "- Use yarn.");
+  fs.writeFileSync(path.join(dir, "AGENTS.md"), edited);
+  assert.ok(uninstallSync(dir).refused);
+  assert.equal(read(dir, "AGENTS.md"), edited);
+  const d2 = project({ targets: ["agents", "claude"], rules: [rule("r1", "Use pnpm.")] });
+  fs.writeFileSync(path.join(d2, "AGENTS.md"), "# a\n");
+  fs.symlinkSync("AGENTS.md", path.join(d2, "CLAUDE.md"));
+  assert.ok(writeSync(d2).refused);
+  assert.equal(read(d2, "AGENTS.md"), "# a\n");
+  assert.ok(fs.lstatSync(path.join(d2, "CLAUDE.md")).isSymbolicLink());
+});

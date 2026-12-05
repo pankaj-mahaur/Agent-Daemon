@@ -113,8 +113,9 @@ Only the text between `<!-- agent-daemon-rules:start … -->` and
 `<!-- agent-daemon-rules:end -->` is ever written; the start marker carries the
 block's hash. If you edit inside a block, `--check` reports drift and `--write`
 refuses rather than overwrite it: move your text outside the markers, or uninstall
-and write again. Uninstall gives each file back byte for byte (line endings
-included), and deletes a file, and the folders it made, only when ad created it.
+and write again (`--uninstall` refuses an edited block too). Rule sync never writes
+through a symlink. Uninstall gives each file back byte for byte (line endings
+included), and deletes a file, and only the folders it made, when ad created it.
 
 ## Ask or stop, per host
 
