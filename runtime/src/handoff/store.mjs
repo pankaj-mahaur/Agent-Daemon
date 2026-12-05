@@ -64,7 +64,12 @@ export function listHandoffs(cwd) {
  */
 export function readHandoff(cwd, ref = "latest") {
   const r = String(ref || "latest");
-  if (r.endsWith(".json") && fs.existsSync(r)) return { file: path.resolve(r), handoff: parseHandoff(fs.readFileSync(r, "utf8")) };
+  if (r.endsWith(".json")) {
+    const local = path.join(handoffsDir(cwd), path.basename(r));
+    if (path.basename(r) === r && fs.existsSync(local)) return { file: local, handoff: parseHandoff(fs.readFileSync(local, "utf8")) };
+    const p = path.resolve(cwd, r);
+    if (fs.existsSync(p)) return { file: p, handoff: parseHandoff(fs.readFileSync(p, "utf8")), external: path.dirname(p) !== path.resolve(handoffsDir(cwd)) };
+  }
   const all = listHandoffs(cwd);
   if (r === "latest") return all.find((x) => !x.handoff.consumed) ?? all[0] ?? null;
   return all.find((x) => x.handoff.id === r) ?? all.find((x) => x.handoff.id.startsWith(r)) ?? null;
@@ -84,7 +89,8 @@ function prune(dir) {
     if (!/^handoff-.+\.json$/.test(n)) continue;
     try {
       const h = JSON.parse(fs.readFileSync(path.join(dir, n), "utf8"));
-      if (h?.schema === SCHEMA && h.reason !== "manual") auto.push({ n, at: String(h.createdAt) });
+      // Manual packets and unread quota packets are never pruned.
+      if (h?.schema === SCHEMA && h.reason !== "manual" && !(h.reason === "quota" && !h.consumed)) auto.push({ n, at: String(h.createdAt) });
     } catch {
       // leave what we can't read
     }

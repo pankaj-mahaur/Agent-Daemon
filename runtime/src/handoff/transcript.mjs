@@ -58,9 +58,9 @@ export function readClaudeTranscript(text) {
       if (l.message?.model && l.message.model !== "<synthetic>") r.model = l.message.model;
       const t = textOf(content);
       if (t.trim()) {
-        r.hostTexts.push(t);
-        // An API error shown as a message is the host speaking, not the model's reply.
-        if (!l.isApiErrorMessage) r.lastAssistant = t.trim();
+        // Only the host's own error messages feed the recognisers; the model's prose can mention 429 or a limit.
+        if (l.isApiErrorMessage || l.message?.model === "<synthetic>") r.hostTexts.push(t);
+        else r.lastAssistant = t.trim();
       }
       for (const p of Array.isArray(content) ? content : []) {
         if (p?.type !== "tool_use") continue;
@@ -110,10 +110,7 @@ export function readCodexRollout(text) {
         if (t.trim() && !/^\s*<(?:environment_context|user_instructions)/.test(t)) r.prompts.push(t.trim());
       } else if (p.type === "message" && p.role === "assistant") {
         const t = textOf(p.content);
-        if (t.trim()) {
-          r.lastAssistant = t.trim();
-          r.hostTexts.push(t);
-        }
+        if (t.trim()) r.lastAssistant = t.trim();
       } else if (p.type === "function_call" || p.type === "local_shell_call") {
         const args = parseArgs(p.arguments ?? p.action);
         const cmd = Array.isArray(args.command) ? args.command : args.cmd ? [args.cmd] : null;

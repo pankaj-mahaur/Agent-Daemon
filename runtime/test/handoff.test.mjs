@@ -112,6 +112,11 @@ test("from a transcript: a quota stop writes, a plain end doesn't, PreCompact al
   assert.equal(pc.reason, "precompact");
   assert.equal(pc.stop, null);
   assert.equal(handoffFromTranscript({ text: "", cwd: "/p", always: true }), null);
+  const prose = "Done: the client now retries on 429 Too Many Requests, and you've hit your usage limit messages are handled.";
+  const claudeReply = JSON.stringify({ type: "assistant", sessionId: "s1", cwd: "/p", message: { model: "m", content: [{ type: "text", text: prose }] } });
+  assert.equal(handoffFromTranscript({ text: plain + "\n" + claudeReply, cwd: "/p", now: NOW }), null, "Claude's own reply mentioning a limit doesn't count");
+  const codexReply = JSON.stringify({ type: "response_item", payload: { type: "message", role: "assistant", content: [{ type: "output_text", text: prose }] } });
+  assert.equal(handoffFromTranscript({ text: JSON.stringify({ type: "session_meta", payload: { id: "c1", cwd: "/p" } }) + "\n" + codexReply, cwd: "/p", now: NOW }), null, "Codex's own reply mentioning a limit doesn't count");
 });
 
 test("store: write, list newest first, latest skips resumed packets, prune keeps manual ones", () => {

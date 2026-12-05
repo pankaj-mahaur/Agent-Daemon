@@ -150,8 +150,15 @@ export async function handoffMain(argv, { cwd = process.cwd(), now = Date.now() 
       }
       const target = hostArg(v.for) ?? null;
       const brief = resumeBrief(h, { target });
-      if (!v.keep) markConsumed(found.file, target ?? "other", new Date(now));
       out(v.json ? JSON.stringify({ id: h.id, file: found.file, brief }) : brief);
+      // A packet carried in from elsewhere is left as it is.
+      if (!v.keep && !found.external) {
+        try {
+          markConsumed(found.file, target ?? "other", new Date(now));
+        } catch {
+          // read-only or gone: the brief is already out
+        }
+      }
       return 0;
     }
     case "from-transcript": {
