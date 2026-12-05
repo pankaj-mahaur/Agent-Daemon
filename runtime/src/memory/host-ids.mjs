@@ -3,7 +3,7 @@
 // The hooks' own name for Claude Code ("claude", hooks/io.mjs hookHost) maps
 // to "claude-code".
 
-export const HOST_IDS = Object.freeze(["ad", "claude-code", "codex", "cursor", "vscode", "gemini", "opencode", "windsurf", "agent-plugins"]);
+export const HOST_IDS = Object.freeze(["ad", "claude-code", "codex", "cursor", "vscode", "gemini", "opencode", "windsurf", "kiro", "agent-plugins"]);
 
 /**
  * Hosts whose hooks speak the engine's wire format (hooks/io.mjs): ad's own engine,

@@ -23,6 +23,7 @@ import { adPackageRoot, adRoot, legacyAdRoots } from "../ad-root.mjs";
 import { projectSlug } from "./episodic.mjs";
 import { withProjectId } from "./projects.mjs";
 import { syncProjectKeys } from "./project-db.mjs";
+import { cwdMayBind, unexpandedVar } from "./host-binding.mjs";
 
 const norm = (p, platform) => {
   const r = path.resolve(p).replace(/[\\/]+$/, "") || path.resolve(p);
@@ -171,7 +172,7 @@ export function resolveMemoryScope({ project, env = process.env, cwd, host, home
   let picked = null;
   for (const [source, value] of explicit) {
     if (!value) continue;
-    const why = !path.isAbsolute(value) ? "not an absolute path" : neverValid(value, o) ?? (isDir(value) ? null : "not a folder");
+    const why = unexpandedVar(value) ? `the host left ${unexpandedVar(value)} unexpanded` : !path.isAbsolute(value) ? "not an absolute path" : neverValid(value, o) ?? (isDir(value) ? null : "not a folder");
     if (why) {
       note(`ignoring ${source === "arg" ? "--project" : source.slice(4)} (${why})`);
       continue;
@@ -179,9 +180,10 @@ export function resolveMemoryScope({ project, env = process.env, cwd, host, home
     picked = { dir: path.resolve(value), source };
     break;
   }
-  // Agent Plugins hosts start servers in the plugin's own folder, which may sit in a
-  // git clone of a marketplace: the working folder is never the user's project there.
-  if (!picked && host !== "agent-plugins" && cwd && path.isAbsolute(cwd) && !neverValid(cwd, o) && looksLikeProject(cwd, o)) {
+  // Agent Plugins hosts (and Kiro) may start servers in the plugin's own folder, which
+  // may sit in a git clone of a marketplace: the working folder is never the user's
+  // project there, nor on any host when it is inside the plugin root (host-binding.mjs).
+  if (!picked && cwd && cwdMayBind(host, cwd, { env, platform }) && path.isAbsolute(cwd) && !neverValid(cwd, o) && looksLikeProject(cwd, o)) {
     picked = { dir: path.resolve(cwd), source: "cwd" };
   }
   if (!picked) return { kind: "unbound", dir: null, keys: [], source: "none" };

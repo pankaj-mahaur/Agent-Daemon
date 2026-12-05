@@ -45,6 +45,7 @@ import { createSession, handle } from "./protocol.mjs";
 import { CAPTURE_MODES, MAX_IDS, MAX_RESULTS, MAX_TIMELINE, toolsFor } from "./tools.mjs";
 import { captureExplicit } from "../memory/capture.mjs";
 import { hostId } from "../memory/host-ids.mjs";
+import { unboundText } from "../memory/host-binding.mjs";
 import { runMemoryMaintenance } from "../memory/maintenance.mjs";
 import { renderDetailed, renderFacts, renderLearnings, renderProfile, renderTimeline } from "./render.mjs";
 import { PRODUCT } from "../product.mjs";
@@ -140,7 +141,7 @@ async function callTool(name, args) {
   if (RECORDERS[name]) return (await captureExplicit({ kind: RECORDERS[name], fields: args, scope: s, host: HOST, mode: CAPTURE })).message;
   if (name === "memory_stats" && s.kind !== "project" && s.kind !== "cross-project") return `scope: ${s.kind}${s.kind === "unbound" ? " (no project signal)" : ""}`;
   if (s.kind === "collision") return COLLISION_TEXT;
-  if (s.kind !== "project" && s.kind !== "cross-project") return UNBOUND_TEXT;
+  if (s.kind !== "project" && s.kind !== "cross-project") return unboundText(HOST);
   if (!(await db())) throw new Error(storeUnavailable("better-sqlite3 not installed"));
   SERVICE ??= createMemoryService({ scope: s, host: HOST, maxResults: MAX_RESULTS, maxTimeline: MAX_TIMELINE, maxIds: MAX_IDS });
   const svc = SERVICE;
