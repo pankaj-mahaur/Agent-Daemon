@@ -79,6 +79,8 @@ export const TABLES = Object.freeze([
   t("rules", { export: "exclude", parents: [{ column: "learning_id", table: "learnings" }] }),
   // G2.0 (tool-events.mjs): the opt-in tool log, machine-local telemetry, never exported.
   t("tool_events", { export: "exclude" }),
+  // G4.3 (session-extras.mjs): opt-in tests and files per session, machine-local, never exported.
+  t("session_extras", { export: "exclude" }),
 ]);
 
 /** Tables that carry project_slug and get a project_id column. */

@@ -27,7 +27,8 @@
         "skill-use",
         "slash-command-use",
         "edit-post-lint",
-        "bash-post-log"
+        "bash-post-log",
+        "claim-check"
       ],
       "skills": [
         "bootstrap-daemon",
@@ -90,6 +91,12 @@
       "matcher": "Bash",
       "command": "ad hook bash-post",
       "timeout": 3
+    },
+    "claim-check": {
+      "event": "Stop",
+      "matcher": "",
+      "command": "ad hook claim-check",
+      "timeout": 5
     },
     "bash-pre-guard": {
       "event": "PreToolUse",

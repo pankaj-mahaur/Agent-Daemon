@@ -21,7 +21,7 @@ import { fileURLToPath } from "node:url";
 
 export const HOOK_PATH = fileURLToPath(new URL("../../bin/hook.mjs", import.meta.url));
 
-/** The dispatcher's events (runtime/bin/hook.mjs). `stop` has no route: there is no Stop work yet. */
+/** The dispatcher's events (runtime/bin/hook.mjs). `stop` serves the opt-in claim check (G4.2). */
 export const EVENTS = Object.freeze(["tool.before", "tool.after", "prompt.submit", "session.start", "session.end", "stop", "subagent.stop", "skill.use", "bash.guard", "mcp.audit", "compact.before"]);
 
 /**
@@ -42,6 +42,7 @@ export const ROUTES = Object.freeze([
   { event: "skill.use", hostEvent: "PreToolUse", matcher: ["Skill"], steps: ["skill-use"], hosts: ["claude"], timeout: 5 },
   { event: "skill.use", hostEvent: "UserPromptExpansion", steps: ["slash-command-use"], hosts: ["claude"], timeout: 5 },
   { event: "tool.after", hostEvent: "PostToolUse", steps: [], stepMatchers: { "scheduled-hashes": ["CronCreate", "ScheduleWakeup"], "bash-post-log": ["Bash"], "edit-post-lint": ["Edit", "Write", "MultiEdit"] }, timeout: 5 },
+  { event: "stop", hostEvent: "Stop", steps: ["claim-check"], timeout: 5 },
   { event: "subagent.stop", hostEvent: "SubagentStop", steps: ["subagent-hashes"], hosts: ["claude"], timeout: 5 },
 ]);
 

@@ -228,6 +228,62 @@ export async function memoryVerbMain(verb, argv = [], o = {}) {
     return 0;
   }
 
+  if (verb === "config" && argv[0] === "receipts" && argv[1] === "show") {
+    // Plan G4.3: what the session extras hold, per recent session.
+    const SX = await import("./session-extras.mjs");
+    if (!SX.sessionExtrasEnabled(handle)) {
+      out(`Session receipts are off. Turn on: ${command("config receipts on")}`);
+      return 0;
+    }
+    const want = argv[2] ? [{ session_id: argv[2] }] : SX.recentSessions(handle, 5);
+    if (!want.length) out("No session receipts yet.");
+    for (const { session_id } of want) {
+      const r = SX.sessionReceipt(handle, session_id);
+      const list = (xs) => (xs.length ? xs.map((x) => `${x.label} x${x.n}`).join(", ") : "none");
+      out(`${session_id ?? "(no session id)"}: tests ${list(r.tests)}; files touched ${r.filesTouched}; git ${list(r.git)}`);
+    }
+    return 0;
+  }
+
+  if (verb === "config" && argv[0] === "receipts") {
+    // Plan G4.3: opt-in session extras (tests run, files touched). On needs the user's
+    // own terminal; off deletes every row and the hashing salt.
+    const value = argv[1];
+    const SX = await import("./session-extras.mjs");
+    if (value && !["on", "off"].includes(value)) {
+      out(`usage: ${command("config receipts")} [on|off|show [session]]`);
+      return 1;
+    }
+    if (value === "on" && !SX.sessionExtrasEnabled(handle)) {
+      const t = await getToken();
+      if (!t.token) {
+        out(`${PRODUCT.displayName}: session receipts stay off: turning them on needs your own terminal (${t.refused}).`);
+        return 2;
+      }
+    }
+    if (value) SX.setSessionExtras(handle, value, { now });
+    out(SX.sessionExtrasEnabled(handle)
+      ? `Session receipts are on: per session, which kind of test command ran (a fixed label such as "npm test") and a keyed hash of each file edited (no file names, no contents), for ${SX.SESSION_EXTRAS_RETENTION_DAYS} days. See them: ${command("config receipts show")}. Turn off (deletes them): ${command("config receipts off")}`
+      : `Session receipts are off: no tests or files per session are kept. Turn on: ${command("config receipts on")}`);
+    return 0;
+  }
+
+  if (verb === "config" && argv[0] === "claim-check") {
+    // Plan G4.2: report-only check of the last reply's claims at stop. Stores nothing.
+    const value = argv[1];
+    const CL = await import("./claims.mjs");
+    if (value && !["on", "off"].includes(value)) {
+      out(`usage: ${command("config claim-check")} [on|off]`);
+      return 1;
+    }
+    if (value) CL.setClaimCheck(handle, value, { now });
+    const evidence = (await import("./tool-events.mjs")).toolEventsEnabled(handle) || (await import("./session-extras.mjs")).sessionExtrasEnabled(handle);
+    out(CL.claimCheckEnabled(handle)
+      ? `The claim check is on: when a turn stops, claims such as "tests pass", "edited X", "committed" or "pushed" are checked against this session's tool calls, and unsupported ones are reported (never blocked). Nothing is stored.${evidence ? "" : ` It needs a tool log to check against: ${command("config tool-events on")}.`} Turn off: ${command("config claim-check off")}`
+      : `The claim check is off. Turn on: ${command("config claim-check on")}`);
+    return 0;
+  }
+
   if (verb === "config" && argv[0] === "semantic") {
     // Decision D5: optional local embeddings for prompt recall, off unless the user
     // turns them on. setup installs the library and downloads the model (the only
@@ -273,7 +329,7 @@ export async function memoryVerbMain(verb, argv = [], o = {}) {
   if (verb === "config") {
     const [what, value] = argv;
     if (what !== "review" || (value && !["strict", "auto"].includes(value))) {
-      out(`usage: ${command("config review")} [strict|auto] · ${command("config recall")} [on|off] · ${command("config tool-events")} [on|off] · ${command("config semantic")} [setup|on|off]`);
+      out(`usage: ${command("config review")} [strict|auto] · ${command("config recall")} [on|off] · ${command("config tool-events")} [on|off] · ${command("config receipts")} [on|off] · ${command("config claim-check")} [on|off] · ${command("config semantic")} [setup|on|off]`);
       return 1;
     }
     const M = await import("./review-mode.mjs");

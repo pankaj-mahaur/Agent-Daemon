@@ -235,7 +235,7 @@ test("instruction-like text is held back, neutralised", async () => {
 });
 
 test("no schema bump: the import makes its tables; registered as project tables, never exported; a store never imported into has none", async () => {
-  assert.equal(SCHEMA_VERSION, 6);
+  assert.equal(SCHEMA_VERSION, 7);
   const h = await store();
   for (const t of PROPOSAL_TABLES) assert.equal(h.get("SELECT 1 AS x FROM sqlite_schema WHERE type = 'table' AND name = ?", [t]), undefined, t);
   assert.equal(hasProposalTables(h), false);
@@ -249,7 +249,7 @@ test("no schema bump: the import makes its tables; registered as project tables,
   for (const t of ["history_clusters", "instruction_imports", "proposal_rejections"]) {
     assert.ok(h.get("SELECT 1 AS x FROM sqlite_schema WHERE type = 'trigger' AND name = ?", [`${t}_project_id_insert`]), t);
   }
-  assert.equal(h.get("SELECT MAX(version) AS v FROM schema_version").v, 6);
+  assert.equal(h.get("SELECT MAX(version) AS v FROM schema_version").v, SCHEMA_VERSION);
   h.close();
 });
 

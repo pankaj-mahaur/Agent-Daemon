@@ -3059,8 +3059,14 @@ async function cmdHook(name) {
     case "capability-route-advice": return (await import("./hooks/capability-route-advice.mjs")).capabilityRouteAdvice();
     case "skill-use":               return (await import("./hooks/skill-use.mjs")).skillUse();
     case "session-end-digest":      return (await import("./hooks/session-end-digest.mjs")).sessionEndDigest();
+    case "claim-check": {
+      const input = await (await import("./hooks/io.mjs")).readStdinJson();
+      const report = await (await import("./hooks/claim-check.mjs")).claimCheckOnStop(input);
+      process.stdout.write(JSON.stringify(report ? { systemMessage: report } : {}) + "\n");
+      return 0;
+    }
     default:
-      console.error(`agent-daemon hook: unknown handler "${name}". Known: bash-pre, bash-post, edit-post, mcp-pre, user-prompt-extract, capability-route-advice, skill-use, session-end-digest`);
+      console.error(`agent-daemon hook: unknown handler "${name}". Known: bash-pre, bash-post, edit-post, mcp-pre, user-prompt-extract, capability-route-advice, skill-use, session-end-digest, claim-check`);
       return 2;
   }
 }
