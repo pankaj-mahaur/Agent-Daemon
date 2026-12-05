@@ -18,6 +18,7 @@
 import fs from "node:fs/promises";
 import { ensureL5Tables } from "./l5-tables.mjs";
 import { ensureRulesTables } from "./rules-tables.mjs";
+import { ensureFlowSkillTables } from "./flow-skill-tables.mjs";
 import path from "node:path";
 import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
@@ -455,6 +456,8 @@ export async function open(opts = {}) {
       ensureL5Tables(raw);
       // L7: the rules table and its triggers, idempotent, no version bump (rules-tables.mjs).
       ensureRulesTables(raw);
+      // F5: the skill.use ledger, idempotent, no version bump (flow-skill-tables.mjs).
+      ensureFlowSkillTables(raw);
       break;
     } catch (e) {
       try {

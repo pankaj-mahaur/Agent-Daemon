@@ -14,6 +14,8 @@ skills/flow-build/SKILL.md
 skills/flow-build/agents/openai.yaml
 skills/flow-critique/SKILL.md
 skills/flow-critique/agents/openai.yaml
+skills/flow-evolve/SKILL.md
+skills/flow-evolve/agents/openai.yaml
 skills/flow-fix/SKILL.md
 skills/flow-fix/agents/openai.yaml
 skills/flow-iterate/SKILL.md

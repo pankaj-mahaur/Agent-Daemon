@@ -46,6 +46,7 @@ const USAGE = (name) => `${name} flows: the flows preview's settings (presets ru
   flows checks [set "<cmd>" …]      the exit checks you saved (set with none clears them)
   flows bind [<slot> <skill>|<slot> --clear]   a skill you pick for a slot, by name
   flows skills [scan|suggest|off]   opt-in index of your own skills (names and descriptions only)
+  flows skills use|evidence|propose skill.use events, a skill's evidence, an improved copy for review
   flows status --allow [--mode acceptEdits]   the allow rules to paste (fewer prompts in a run)
   flows helpers                     tools that help the presets (installs nothing)
   flows context [--project <dir>]   the block the presets read

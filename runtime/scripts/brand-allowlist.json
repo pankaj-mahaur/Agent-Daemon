@@ -429,6 +429,21 @@
       "reason": "flows F3: the opt-in skills scan reads the user's own Codex CLI skill folder (CODEX_HOME/skills), frontmatter only"
     },
     {
+      "path": "runtime/src/skills/copy.mjs",
+      "rules": ["A"],
+      "reason": "flows F5: an accepted skill copy goes to the user-level folder of the user's own Codex CLI (~/.agents/skills, host id codex), and its plugin folder is refused"
+    },
+    {
+      "path": "runtime/src/flows/skills-cli.mjs",
+      "rules": ["A"],
+      "reason": "flows F5: the skills shell verb takes the host id codex for the user's own Codex CLI"
+    },
+    {
+      "path": "runtime/test/flows-f5.test.mjs",
+      "rules": ["A"],
+      "reason": "flows F5 tests: run fixtures with host id codex and the Codex plugin folder a copy must never reach"
+    },
+    {
       "path": "runtime/src/flows/runs-cli.mjs",
       "rules": ["A"],
       "reason": "flows F2: the run ledger's shell verb, which the presets rendered for the user's own Codex CLI call (host id codex)"

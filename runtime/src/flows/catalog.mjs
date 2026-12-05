@@ -7,6 +7,8 @@ export const LITE_PRESETS = Object.freeze(["build", "iterate", "critique", "para
 export const FULL_PRESETS = Object.freeze(["fix", "project"]);
 export const PRESETS = Object.freeze([...LITE_PRESETS, ...FULL_PRESETS]);
 export const TYPED_BLOCKS = Object.freeze(["plan", "retro", "apply", "undo"]);
+/** F5: typed blocks after F1 (`evolve`: an improved copy of a user's skill, review-gated). */
+export const LATER_BLOCKS = Object.freeze(["evolve"]);
 /** Self-triggering skills: the only ones in the host's listing (03 §4). */
 export const MODEL_SKILLS = Object.freeze(["next", "prove"]);
 export const ROLES = Object.freeze(["scout", "planner", "implementer", "implementer-skills", "tester", "reviewer", "validator", "evaluator", "integrator", "researcher"]);

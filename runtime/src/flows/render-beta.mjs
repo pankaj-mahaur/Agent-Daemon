@@ -2,7 +2,7 @@
 // Gemini CLI and GitHub Copilot. None of them runs workflow scripts, so they take Codex's
 // no-script parts (flows/parts/codex/*.md, with the host's name in place of Codex's and no
 // `/goal`): the main thread runs the steps, writes and tests one part at a time, and the role
-// table carries each role's effort. Presets in BETA_LATER are held back until a beta host is
+// table carries each role's effort. Sources in BETA_LATER are held back until a beta host is
 // checked live. Every rendered file says "beta, untested": nothing here was run in a real host.
 // Pure: sources in, a sorted { path: text } out; each host module picks paths and frontmatter.
 
@@ -15,10 +15,12 @@ import { PRODUCT } from "../product.mjs";
 /** The beta hosts and what `flows context --host` and the docs call them. */
 export const BETA_HOSTS = Object.freeze({ cursor: "Cursor", gemini: "Gemini CLI", copilot: "GitHub Copilot" });
 
-/** Presets the beta hosts don't get yet: the same ones Codex holds back. */
+/** Presets and blocks the beta hosts don't get yet. */
 // `project` reached Codex with F2. The beta hosts get the same `flows runs` brake steps (a plain
 // shell command), but `project` stays held back on them until a beta host has been checked live.
-export const BETA_LATER = new Set(["project"]);
+// `evolve` (F5) works only through the memory server's MCP tools (`flow_runs`, `flow_evolve`), and
+// no beta host's MCP wiring has been checked: held back like `project` (Claude Code and Codex get it).
+export const BETA_LATER = new Set(["project", "evolve"]);
 
 /** The label every rendered file and listing carries. */
 export const betaLabel = (label) => `Beta, untested on ${label}: no run in a real ${label} has checked this yet.`;
@@ -33,7 +35,7 @@ export function betaParts(label, codexParts = loadCodexParts()) {
 }
 
 /**
- * The shared walk: every preset and block (minus the held-back presets) and every role a
+ * The shared walk: every preset and block (minus the held-back ones) and every role a
  * rendered one names, composed with the beta parts.
  * @param {ReturnType<import("./sources.mjs").loadSources>} src
  * @param {{host: string, profile?: string, server?: string, codexParts?: Record<string,string>,
@@ -68,7 +70,7 @@ export function renderBeta(src, { host, profile = "default", server = SERVER_PLA
   const listed = new Set();
   for (const [kind, list] of [["preset", src.presets], ["block", src.blocks]]) {
     for (const s of list) {
-      const later = kind === "preset" && BETA_LATER.has(s.front.name);
+      const later = BETA_LATER.has(s.front.name);
       for (const k of Object.keys(s.front)) if (!SOURCE_KEYS[kind].includes(k)) throw new Error(`${s.file}: frontmatter key ${k} isn't allowed in a ${kind}`);
       const script = s.front.script ?? "";
       const preset = script.replace(/-run$/, "");

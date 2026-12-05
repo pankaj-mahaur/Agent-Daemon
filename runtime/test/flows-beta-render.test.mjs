@@ -19,6 +19,7 @@ import { flowsMain } from "../src/flows/cli.mjs";
 
 const SRC = loadSources();
 const NOW = SRC.presets.filter((s) => !BETA_LATER.has(s.name));
+const NOW_ALL = [...NOW, ...SRC.blocks.filter((s) => !BETA_LATER.has(s.name))];
 const HOSTS = {
   cursor: { tree: renderCursor(SRC), cmd: (n) => `.cursor/commands/flow-${n}.md`, agent: (r) => `.cursor/agents/flow-${r}.md` },
   gemini: { tree: renderGemini(SRC), cmd: (n) => `commands/flow/${n}.toml`, agent: (r) => `agents/flow-${r}.md` },
@@ -27,8 +28,8 @@ const HOSTS = {
 
 for (const [host, h] of Object.entries(HOSTS)) {
   const label = BETA_HOSTS[host];
-  test(`${host}: every preset and block a command, every called role an agent, held-back presets absent`, () => {
-    for (const s of [...NOW, ...SRC.blocks]) assert.ok(h.tree[h.cmd(s.name)], s.name);
+  test(`${host}: every preset and block a command, every called role an agent, held-back presets and blocks absent`, () => {
+    for (const s of NOW_ALL) assert.ok(h.tree[h.cmd(s.name)], s.name);
     for (const name of BETA_LATER) assert.ok(!(h.cmd(name) in h.tree), name);
     for (const r of SRC.roles.filter((r) => r.name !== "researcher")) assert.ok(h.tree[h.agent(r.name)], r.name);
     assert.ok(!(h.agent("researcher") in h.tree), "researcher is spawned only by project");
@@ -82,8 +83,8 @@ for (const [host, h] of Object.entries(HOSTS)) {
   });
 }
 
-test("held-back presets still render (a missing part fails now, not when they ship)", () => {
-  const only = { ...SRC, presets: SRC.presets.filter((s) => BETA_LATER.has(s.name)) };
+test("held-back presets and blocks still render (a missing part fails now, not when they ship)", () => {
+  const only = { ...SRC, presets: SRC.presets.filter((s) => BETA_LATER.has(s.name)), blocks: SRC.blocks.filter((s) => BETA_LATER.has(s.name)) };
   assert.doesNotThrow(() => renderCursor(only));
 });
 

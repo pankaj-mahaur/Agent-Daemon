@@ -17,7 +17,7 @@ import { renderClaude } from "../src/flows/render-claude.mjs";
 import { validateTree } from "../src/flows/validate.mjs";
 import { lintTree } from "../src/flows/lint.mjs";
 import { measureBudgets } from "../src/flows/budgets.mjs";
-import { FULL_PRESETS, LITE_PRESETS, MODEL_SKILLS, PRESETS, ROLES, TYPED_BLOCKS, WORKFLOWS } from "../src/flows/catalog.mjs";
+import { FULL_PRESETS, LITE_PRESETS, MODEL_SKILLS, PRESETS, ROLES, TYPED_BLOCKS, LATER_BLOCKS, WORKFLOWS } from "../src/flows/catalog.mjs";
 import { effectiveFamily, resolveCall, tierTable } from "../src/flows/tiers.mjs";
 import { flowsDoctorRows, flowsOverlaps, installedFlows, skippedRecipes } from "../src/flows/replacements.mjs";
 import { computeContext } from "../src/flows/context.mjs";
@@ -35,7 +35,7 @@ test("the catalog gains fix, project and the researcher; lite is still the four"
   assert.deepEqual([...LITE_PRESETS], ["build", "iterate", "critique", "parallel"]);
   assert.deepEqual([...FULL_PRESETS], ["fix", "project"]);
   const skills = Object.keys(TREE).filter((p) => p.startsWith("skills/")).map((p) => p.split("/")[1]).sort();
-  assert.deepEqual(skills, [...PRESETS, ...TYPED_BLOCKS, ...MODEL_SKILLS].sort());
+  assert.deepEqual(skills, [...PRESETS, ...TYPED_BLOCKS, ...LATER_BLOCKS, ...MODEL_SKILLS].sort());
   assert.ok(ROLES.includes("researcher") && "agents/researcher.md" in TREE);
   assert.ok(WORKFLOWS.includes("fix-run") && WORKFLOWS.includes("project-run"));
   for (const p of FULL_PRESETS) {

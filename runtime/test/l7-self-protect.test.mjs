@@ -202,6 +202,8 @@ test("every reviewToken( call site maps to verbs self-protection keeps from the 
     "src/flows/cli.mjs": { token: ["agent-daemon-memory flows profile set quality", "agent-daemon-memory flows caps set wave 2", "npx -y agent-daemon-memory flows caps set 1", "agent-daemon-memory flows prove auto", "npx -y agent-daemon-memory flows prove typed"] },
     // F1e/F1j: the host verbs (setup/uninstall --host codex, allow --write|--remove) share this gate.
     "src/flows/gate.mjs": { token: ["agent-daemon-memory flows setup --host codex", "agent-daemon-memory flows uninstall", "agent-daemon-memory flows allow --write", "npx -y agent-daemon-memory flows allow --remove"] },
+    // F3: the opt-in skills index scan; F5's skills use|evidence|propose are the presets' own calls.
+    "src/flows/skills-cli.mjs": { token: ["agent-daemon-memory flows skills scan"] },
     "src/flows/write-verbs.mjs": { token: ["agent-daemon-memory flows checks set 'npm test'", "agent-daemon-memory flows bind plan my-skill"] },
   };
   const DEFINITION = "src/memory/review-service.mjs";
@@ -216,7 +218,7 @@ test("every reviewToken( call site maps to verbs self-protection keeps from the 
   walk(path.join(RUNTIME, "src"));
   assert.deepEqual(files.filter((f) => f !== DEFINITION).sort(), Object.keys(SITES).sort(), "a new reviewToken( site needs its verbs here and in D12a");
   // flows prove without a mode, and context's prove section, only read.
-  for (const c of ["agent-daemon-memory flows prove", "agent-daemon-memory flows context --section prove"]) assert.equal(sp(c), null, c);
+  for (const c of ["agent-daemon-memory flows prove", "agent-daemon-memory flows context --section prove", "agent-daemon-memory flows skills use run-1 tdd", "agent-daemon-memory flows skills evidence tdd", "agent-daemon-memory flows skills propose tdd --file d.md"]) assert.equal(sp(c), null, c);
   for (const [file, { token = [], variant = [] }] of Object.entries(SITES)) {
     for (const c of token) assert.equal(sp(c)?.decision, "deny", `${file}: ${c}`);
     for (const c of variant) {
