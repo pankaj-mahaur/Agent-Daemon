@@ -86,6 +86,11 @@
       "reason": "maintainer tooling the engine-upgrade runbook runs: it extracts upstream's command list for the parity comparison"
     },
     {
+      "path": "runtime/scripts/codex-restamp.mjs",
+      "rules": ["A"],
+      "reason": "maintainer tooling the engine-upgrade workflow runs: it re-stamps the engine pin in the adapted files' licence headers and the notices"
+    },
+    {
       "path": "runtime/scripts/check-brand.mjs",
       "rules": ["A"],
       "reason": "the brand lint: its rules name the adapter folder and the tokens that pass"
@@ -361,7 +366,7 @@
     {
       "path": "docs/**",
       "rules": ["A"],
-      "match": "[a-z][A-Za-z0-9]*Codex[A-Za-z0-9]*|Codex[A-Z][A-Za-z0-9]*|codex[A-Z][A-Za-z0-9]*|CODEX_[A-Z_]+|AD_CODEX_[A-Z_]+|codex app-server|engine/codex/|@openai/codex|~/\\.codex|codex-home|\\.codex/|codex-rs/|codex-version|codex\\.exe|codex-session-end\\.mjs|upstream-commands\\.json|codex-slash\\.mjs|codex-schema-snapshot\\.mjs|codex-notifications\\.mjs|fake-codex-app-server\\.mjs|codex-[a-z-]+\\.test\\.mjs|gpt-[\\w.-]*codex[\\w.-]*",
+      "match": "[a-z][A-Za-z0-9]*Codex[A-Za-z0-9]*|Codex[A-Z][A-Za-z0-9]*|codex[A-Z][A-Za-z0-9]*|CODEX_[A-Z_]+|AD_CODEX_[A-Z_]+|codex app-server|engine/codex/|@openai/codex|~/\\.codex|codex-home|\\.codex/|codex-rs/|codex-version|codex\\.exe|codex-session-end\\.mjs|upstream-commands\\.json|codex-slash\\.mjs|codex-restamp\\.mjs|codex-schema-snapshot\\.mjs|codex-notifications\\.mjs|fake-codex-app-server\\.mjs|codex-[a-z-]+\\.test\\.mjs|gpt-[\\w.-]*codex[\\w.-]*",
       "reason": "maintainer and user docs may cite the engine's API tokens, file names and on-disk names; prose says 'the engine'"
     },
     {
