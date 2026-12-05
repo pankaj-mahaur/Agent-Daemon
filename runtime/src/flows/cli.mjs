@@ -27,6 +27,7 @@ import { installedFlows } from "./replacements.mjs";
 import { writeVerb } from "./write-verbs.mjs";
 import { PRODUCT } from "../product.mjs";
 import { HOSTS } from "./codex-host.mjs";
+import { BETA_HOSTS } from "./render-beta.mjs";
 
 export const PROFILES = Object.freeze(["default", "quality", "budget", "inherit"]);
 const WAVES = [1, 2, 3];
@@ -214,7 +215,7 @@ function contextVerb(rest, { out, env, home, root, cwd, git }) {
     const [k, v] = [rest[i], rest[i + 1]];
     if (typeof v !== "string") return usageErr(out);
     if (k === "--project") project = path.resolve(cwd, v);
-    else if (k === "--host" && HOSTS.includes(v)) host = v;
+    else if (k === "--host" && (HOSTS.includes(v) || Object.hasOwn(BETA_HOSTS, v))) host = v;
     else if (k === "--section" && v === "prove") section = v;
     else return usageErr(out);
   }

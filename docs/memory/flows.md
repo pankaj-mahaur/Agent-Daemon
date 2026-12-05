@@ -432,6 +432,31 @@ takes them back, and a bare `flows uninstall` removes both. Memory's own
 uninstall never touches flows' items (they live in flows' ledger, not
 memory's).
 
+## Cursor, Gemini CLI and GitHub Copilot (beta, untested)
+
+F4 renders the presets for three more hosts. **Beta, untested**: no run in a
+real Cursor, Gemini CLI or Copilot has checked them, and every rendered file and
+description says so. None of these hosts runs workflow scripts, so they get the
+same text Codex gets: the main thread runs the steps, writes and tests one part
+at a time, and the role table carries each role's effort. `project` is held back
+on all three, as on Codex, and so is the researcher role only `project` spawns.
+
+| Host | Presets and blocks | Roles | Typed as |
+|---|---|---|---|
+| Cursor | `.cursor/commands/flow-<name>.md` (plain Markdown) | `.cursor/agents/flow-<role>.md` (`model: inherit`) | `/flow-build` |
+| Gemini CLI | an extension folder: `gemini-extension.json` and `commands/flow/<name>.toml` (`{{args}}` takes your text) | `agents/flow-<role>.md` | `/flow:build` |
+| GitHub Copilot (VS Code) | `.github/prompts/flow-<name>.prompt.md` (agent mode) | `.github/agents/flow-<role>.agent.md` | `/flow-build` |
+
+No rules, instructions or context file is written: it would load in every
+session, and the presets are typed only. No name collides with memory's own
+commands (`remember`, `recall`, `report`, `forget`, `restore`), and each name is
+listed once per host; the renderer refuses a source that breaks either rule.
+`flows context --host cursor|gemini|copilot` works. There is no `flows setup`
+for these hosts yet: the renderers and their goldens come first, and setup
+follows a check in each real host. Known gaps: Cursor now points users from
+commands to skills, and VS Code says prompt files leave in February 2027, so
+both formats may move.
+
 ## Fallbacks
 
 Nothing falls back silently; each one is said in one line.

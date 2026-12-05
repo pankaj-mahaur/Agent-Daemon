@@ -435,6 +435,16 @@
       "reason": "flows F1e: the docs tell users how to set flows up in their own Codex CLI (the --host codex verb, CODEX_HOME folders)"
     },
     {
+      "path": "runtime/src/flows/render-beta.mjs",
+      "rules": ["A", "C"],
+      "reason": "flows F4: the beta hosts reuse the no-script parts written for the user's own Codex CLI (render-codex.mjs) and swap its name for theirs; not ad's engine"
+    },
+    {
+      "path": "runtime/test/flows-beta-render.test.mjs",
+      "rules": ["A"],
+      "reason": "flows F4 tests check the Codex CLI's name and advice are swapped out of the beta hosts' rendering"
+    },
+    {
       "path": "runtime/test/flows-codex*.test.mjs",
       "rules": ["A"],
       "reason": "flows F1e tests render for and install into a fake Codex home"

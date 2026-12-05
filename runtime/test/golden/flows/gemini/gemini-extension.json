@@ -1,0 +1,5 @@
+{
+  "name": "flow",
+  "version": "0.0.0",
+  "description": "Flows presets: plan, build, review and apply in a workspace (beta, untested on Gemini CLI)."
+}
