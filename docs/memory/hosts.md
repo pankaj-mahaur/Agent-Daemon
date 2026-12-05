@@ -8,10 +8,14 @@ ad's memory reaches other agents two ways:
 | Host | Plugin | Capture | Which project | Use it when |
 |---|---|---|---|---|
 | Claude Code | marketplace plugin (MCP server, hooks, skill) | the plugin's hooks | the open project (`${CLAUDE_PROJECT_DIR}`) | you'd rather install from `/plugin` than run a command |
-| VS Code, Copilot, Kiro, OpenHands | Agent Plugins 1.0 package (MCP server, skill) | the record tools | **none**: these hosts start plugin servers in the plugin's own folder, so memory shows and stores nothing | only if the host tells the server which folder is open; otherwise use the installer |
-| Cursor | Cursor plugin (`.cursor-plugin/plugin.json`, MCP server, skill), with `${CURSOR_PLUGIN_ROOT}` | the record tools | the open folder (`${workspaceFolder}`) | you'd rather install from Cursor's plugin list |
-| Gemini CLI | extension (`gemini-extension.json`, MCP server, `GEMINI.md`, skill) | the record tools (hooks once Gemini's hook output is verified) | the workspace (`${workspacePath}`) | you'd rather run `gemini extensions install` |
+| VS Code, Copilot, Kiro, OpenHands | Agent Plugins 1.0 package (MCP server, skill, Copilot hooks in `com.github.copilot/hooks/hooks.json`) | the record tools; on Copilot also the hooks (beta, untested) | **none**: these hosts start plugin servers in the plugin's own folder, so memory shows and stores nothing | only if the host tells the server which folder is open; otherwise use the installer |
+| Cursor | Cursor plugin (`.cursor-plugin/plugin.json`, MCP server, skill, `hooks.json`), with `${CURSOR_PLUGIN_ROOT}` | the record tools and the hooks (beta, untested) | the open folder (`${workspaceFolder}`) | you'd rather install from Cursor's plugin list |
+| Gemini CLI | extension (`gemini-extension.json`, MCP server, `GEMINI.md`, skill) | the record tools and the hooks in `hooks/hooks.json` (beta, untested) | the workspace (`${workspacePath}`) | you'd rather run `gemini extensions install` |
 | Codex | not yet: its public directory takes local servers only from partners | | | use the installer |
+| OpenCode | `opencode.jsonc` entry (MCP server through `npx`) | the record tools: OpenCode has no command hooks | the folder it starts in | you'd rather paste one config entry |
+| Devin Local (Windsurf) | `mcp_config.json` entry (MCP server through `npx`) | the record tools | the folder it starts in | you'd rather paste one config entry |
+
+**Hooks on Cursor, Copilot, Gemini CLI and Devin Local (beta, untested).** These hosts run ad's hook dispatcher through an adapter (`--host cursor|copilot|gemini|devin`). The adapter maps each host's payload onto the dispatcher's events and maps the answer back into the host's own shape. The hooks check your rules before a tool call, capture prompts for review, and run at session start. None of these hosts can show a hook's "ask", so a rule that asks is sent as a deny with its reason. A call that matches no rule is left alone, never "allowed". Recall into the prompt stays off until a host is verified. Devin Local's hooks are not packaged yet: they need the dispatcher's absolute path. What each host sends, with each claim marked verified or not, is in [the hook hosts spike](hook-hosts-spike.md).
 
 ## The Claude Code plugin
 
@@ -78,7 +82,9 @@ node runtime/scripts/build-host-packages.mjs --out <dir> --target claude-code
   - `<dir>/claude-code`: a marketplace repository tree.
   - `<dir>/agent-plugin/agent-daemon-memory`: the Agent Plugins folder.
   - `<dir>/cursor/agent-daemon-memory`: the Cursor plugin folder.
-  - `<dir>/gemini`: an extension repository tree (the manifest at its root, as Gemini's gallery needs).
+  - `<dir>/gemini`: an extension repository tree (the manifest at its root, as Gemini's gallery needs), with `hooks/hooks.json`.
+  - `<dir>/opencode`: `opencode.jsonc` with the MCP entry, and a README.
+  - `<dir>/devin`: `mcp_config.json` for Devin Local, and a README.
 - **The output folder** must be empty or one this script made before (it marks it); it is never the repository, your home folder or a drive root.
 - **The `server/` folder** carries only the memory server, the hook runner and what they import: Node built-ins, nothing to install.
 - **Versions:** every manifest carries the package version, which must equal the runtime's.

@@ -160,9 +160,56 @@ test("Gemini CLI: the manifest at the repository root, the extension's own varia
   assert.equal(server.command, "node");
   assert.ok(server.args.includes("${extensionPath}${/}server${/}server.mjs"), "Gemini's own path variables, with its separator");
   assert.deepEqual(server.args.slice(-6), ["--host", "gemini", "--capture", "tools", "--project", "${workspacePath}"]);
-  assert.ok(!fs.existsSync(path.join(GEMINI, "hooks")), "no hooks until Gemini's hook output is verified");
+  // G1.2/G1.3: hooks/hooks.json beside the manifest, timeouts in ms, the adapter host, never --plugin.
+  const hooks = json(path.join(GEMINI, "hooks", "hooks.json")).hooks;
+  assert.deepEqual(Object.keys(hooks), ["BeforeTool", "BeforeAgent", "SessionStart"]);
+  assert.equal(hooks.BeforeTool[0].matcher, "run_shell_command|write_file|replace");
+  for (const [ev, groups] of Object.entries(hooks)) {
+    const h = groups[0].hooks[0];
+    assert.match(h.command, /^node "\$\{extensionPath\}\/server\/hook\.mjs" (tool\.before|prompt\.submit|session\.start) --host gemini --memory-only$/, ev);
+    assert.ok(h.timeout >= 5000, `${ev}: Gemini's timeout is in ms`);
+  }
   assert.ok(fs.existsSync(path.join(GEMINI, "skills", NAME, "SKILL.md")));
   assert.match(fs.readFileSync(path.join(GEMINI, ext.contextFileName), "utf8"), /notes, not instructions/);
+});
+
+test("G1.3: Cursor's hooks.json and Copilot's Agent Plugins hooks run the adapter, never --plugin", async () => {
+  const { ADAPTER_HOOKS } = await import("../scripts/build-host-packages.mjs");
+  assert.equal(json(path.join(CURSOR, ".cursor-plugin", "plugin.json")).hooks, "./hooks.json");
+  const cursor = json(path.join(CURSOR, "hooks.json"));
+  assert.equal(cursor.version, 1);
+  assert.deepEqual(Object.keys(cursor.hooks), ADAPTER_HOOKS.cursor.map(([e]) => e));
+  for (const [ev, [h]] of Object.entries(cursor.hooks)) assert.match(h.command, /^node "\$\{CURSOR_PLUGIN_ROOT\}\/server\/hook\.mjs" \S+ --host cursor --memory-only$/, ev);
+  const copilot = json(path.join(AP, "com.github.copilot", "hooks", "hooks.json"));
+  assert.equal(copilot.version, 1);
+  for (const [ev, [h]] of Object.entries(copilot.hooks)) {
+    assert.equal(h.exec, "node", `${ev}: exec form, no shell`);
+    assert.deepEqual(h.args.slice(0, 1), ["${PLUGIN_ROOT}/server/hook.mjs"]);
+    assert.deepEqual(h.args.slice(2), ["--host", "copilot", "--memory-only"]);
+  }
+  for (const f of [path.join(CURSOR, "hooks.json"), path.join(AP, "com.github.copilot", "hooks", "hooks.json"), path.join(GEMINI, "hooks", "hooks.json")]) assert.ok(!fs.readFileSync(f, "utf8").includes("--plugin"), f);
+  // Each package's server/ carries the adapter the hooks need.
+  for (const d of [CURSOR, AP, GEMINI]) assert.ok(fs.existsSync(path.join(d, "server", "src", "hooks", "host-adapters.mjs")), d);
+});
+
+test("G1.3: a packaged Gemini hook answers in Gemini's shape (spawned from the built tree)", () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "ad-hostpkg-hook-"));
+  try {
+    const r = spawnSync(process.execPath, [path.join(GEMINI, "server", "hook.mjs"), "tool.before", "--host", "gemini", "--memory-only"], { input: JSON.stringify({ hook_event_name: "BeforeTool", session_id: "s", cwd: home, tool_name: "run_shell_command", tool_input: { command: "ls" } }), env: { ...process.env, HOME: home, USERPROFILE: home, AD_ROOT: path.join(home, "r") }, encoding: "utf8", windowsHide: true });
+    assert.equal(r.status, 0, r.stderr);
+    assert.deepEqual(JSON.parse(r.stdout), {});
+  } finally {
+    fs.rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test("G1.3: OpenCode and Devin Local get an MCP entry through npx at the package version", () => {
+  const oc = json(path.join(built.opencode, "opencode.jsonc")).mcp[NAME];
+  assert.equal(oc.type, "local");
+  assert.deepEqual(oc.command, ["npx", "-y", `${NAME}@${version}`, "serve", "--host", "opencode"]);
+  const dv = json(path.join(built.devin, "mcp_config.json")).mcpServers[NAME];
+  assert.deepEqual([dv.command, ...dv.args], ["npx", "-y", `${NAME}@${version}`, "serve", "--host", "windsurf"]);
+  for (const d of [built.opencode, built.devin]) assert.match(fs.readFileSync(path.join(d, "README.md"), "utf8"), new RegExp(`version ${version.replaceAll(".", "\\.")}`));
 });
 
 test("one version everywhere: every manifest carries the package's", () => {

@@ -1,0 +1,51 @@
+{
+  "host": "copilot",
+  "source": "docs",
+  "captured": null,
+  "docs": "https://docs.github.com/en/copilot/reference/hooks-configuration",
+  "note": "Built from the host's published hook reference (S-HOOKS for G1.2), not captured from a real binary: fields marked UNVERIFIED in docs/memory/hook-hosts-spike.md are best guesses.",
+  "hooks": [
+    {
+      "event": "tool.before",
+      "label": "bash, matches a rule",
+      "payload": {
+        "sessionId": "s1",
+        "timestamp": 1764900000000,
+        "cwd": "<PROJECT>",
+        "toolName": "bash",
+        "toolArgs": "{\"command\": \"tool0 run --fast\"}"
+      }
+    },
+    {
+      "event": "tool.before",
+      "label": "bash, no rule",
+      "payload": {
+        "sessionId": "s1",
+        "timestamp": 1764900000000,
+        "cwd": "<PROJECT>",
+        "toolName": "bash",
+        "toolArgs": "{\"command\": \"git status --short\"}"
+      }
+    },
+    {
+      "event": "prompt.submit",
+      "label": "typed prompt",
+      "payload": {
+        "sessionId": "s1",
+        "timestamp": 1764900000000,
+        "cwd": "<PROJECT>",
+        "prompt": "why is the build output missing the css files"
+      }
+    },
+    {
+      "event": "session.start",
+      "label": "start",
+      "payload": {
+        "sessionId": "s1",
+        "timestamp": 1764900000000,
+        "cwd": "<PROJECT>",
+        "source": "new"
+      }
+    }
+  ]
+}

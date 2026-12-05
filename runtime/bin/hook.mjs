@@ -43,6 +43,40 @@ if (hostFlag) process.env.AD_HOOK_HOST = hostFlag;
 process.env.AD_HOOK_NO_MIGRATE = "1";
 process.env.AD_HOOK_EVENT = event.slice(0, 40);
 
+// G1.2: Cursor, Copilot, Gemini and Devin Local (hooks/host-adapters.mjs). Their payload is
+// mapped onto Claude Code's shape before any handler reads stdin, and everything the
+// handlers print is mapped back to the host's own answer at exit. Loaded only for them.
+let adapted = null;
+if (hostFlag === "cursor" || hostFlag === "copilot" || hostFlag === "gemini" || hostFlag === "devin") {
+  try {
+    const A = await import("../src/hooks/host-adapters.mjs");
+    const { Readable } = await import("node:stream");
+    const chunks = [];
+    for await (const c of process.stdin) chunks.push(typeof c === "string" ? Buffer.from(c) : c);
+    const rawText = Buffer.concat(chunks).toString("utf8");
+    let payload = null;
+    try {
+      payload = JSON.parse(rawText);
+    } catch {
+      payload = null;
+    }
+    // An unreadable payload goes through as it came: the handlers' own fail-open paths take it.
+    const text = payload && typeof payload === "object" ? JSON.stringify(A.toCanonical(hostFlag, payload, event)) : rawText;
+    Object.defineProperty(process, "stdin", { value: Readable.from([Buffer.from(text)]), configurable: true });
+    const out = [];
+    const write = process.stdout.write.bind(process.stdout);
+    process.stdout.write = (chunk, enc, cb) => {
+      out.push(typeof chunk === "string" ? chunk : Buffer.from(chunk).toString("utf8"));
+      const fn = typeof enc === "function" ? enc : cb;
+      if (fn) queueMicrotask(fn);
+      return true;
+    };
+    adapted = { flush: (cb) => write(JSON.stringify(A.fromCanonical(hostFlag, event, out.join(""))), cb) };
+  } catch {
+    adapted = null;
+  }
+}
+
 const log = async (message) => {
   try {
     (await import("../src/hooks/hook-log.mjs")).hookLog(event, message);
@@ -395,9 +429,10 @@ async function main() {
 // Exit 0 once stdout has drained (a pipe can lose a write cut off by exit).
 // Never another code — a decision travels as JSON, and Codex reads exit 2 as a block while
 // both hosts report other codes as a failed hook.
-const done = () => process.stdout.write("", () => process.exit(0));
+const done = () => (adapted ? adapted.flush(() => process.exit(0)) : process.stdout.write("", () => process.exit(0)));
 main().then(done, async (err) => {
   await log(`failed: ${err?.message ?? err}`);
-  process.stdout.write("{}");
+  // An adapter host's answer is what the handler already printed (a deny stays a deny); its flush prints {} for nothing.
+  if (!adapted) process.stdout.write("{}");
   done();
 });

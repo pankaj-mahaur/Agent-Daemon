@@ -16,16 +16,22 @@
 //                 Capture files go to projectDataDir (P5.2), so no repo gets a folder.
 //   agent-plugin  <out>/agent-plugin/agent-daemon-memory: Agent Plugins 1.0.0
 //                 (VS Code, Copilot, Kiro, OpenHands…): plugin.json, mcp.json, skills/,
-//                 server/; record tools only. These hosts start servers in the plugin
-//                 folder, so the server is unbound unless the client names a project.
+//                 server/; record tools, and Copilot's hooks (G1.2 adapters) at
+//                 com.github.copilot/hooks/hooks.json. These hosts start servers in the
+//                 plugin folder, so the server is unbound unless the client names a project.
 // Targets (P5.4b):
 //   cursor        <out>/cursor/agent-daemon-memory: .cursor-plugin/plugin.json (Cursor's
 //                 closed manifest), mcp.json, skills/, server/. Cursor expands
-//                 ${CURSOR_PLUGIN_ROOT} (never ${PLUGIN_ROOT}); record tools only.
+//                 ${CURSOR_PLUGIN_ROOT} (never ${PLUGIN_ROOT}); record tools, and hooks.json
+//                 (G1.2 adapters: rules check, prompt capture, session start).
 //   gemini        <out>/gemini: an extension repository (the manifest at its root, as
 //                 the gallery needs): gemini-extension.json, GEMINI.md, skills/,
-//                 server/; ${extensionPath}${/}… and --project ${workspacePath}. Record
-//                 tools only until Gemini's hook output is verified (S-HOSTCFG).
+//                 server/, hooks/hooks.json (G1.2 adapters); ${extensionPath}${/}… and
+//                 --project ${workspacePath}.
+// Targets (G1.3, P5.4c), MCP only, through npx (no hook route a package can carry yet:
+// docs/memory/hook-hosts-spike.md):
+//   opencode      <out>/opencode: opencode.jsonc (the mcp entry), README.md
+//   devin         <out>/devin: mcp_config.json for Devin Local (Windsurf), README.md
 //
 // server/ is the import closure of the memory server, the hook dispatcher and the report
 // (P5.3's closure rules): Node built-ins only, better-sqlite3 optional, so it runs
@@ -47,7 +53,7 @@ import { iconPng } from "./plugin-icon.mjs";
 const RUNTIME = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const REPO = path.resolve(RUNTIME, "..");
 export const NAME = PRODUCT.plugin;
-export const TARGETS = ["claude-code", "product-repo", "agent-plugin", "cursor", "gemini", "registry"];
+export const TARGETS = ["claude-code", "product-repo", "agent-plugin", "cursor", "gemini", "opencode", "devin", "registry"];
 // The plugin's server/: the MCP server, the hook entries (memory-package's
 // HOOK_ENTRIES) and the report (run offline by the plugin's report command). No
 // installer module: a plugin can't install the parsers they need.
@@ -124,6 +130,19 @@ export const claudeHook = (event, timeout = 10, form = "exec") =>
       { type: "command", command: `node "\${CLAUDE_PLUGIN_ROOT}/server/hook.mjs" ${event} --host claude-code --plugin`, timeout }
     : { type: "command", command: "node", args: ["${CLAUDE_PLUGIN_ROOT}/server/hook.mjs", event, "--host", "claude-code", "--plugin"], timeout };
 export const HOOK_FORMS = ["exec", "string"];
+
+// G1.2 adapter hooks (hooks/host-adapters.mjs): memory steps plus the rules check, never
+// --plugin (that flag means Claude Code's plugin and would let recall into an unverified host).
+const adapterArgs = (root, event, host) => [`${root}/server/hook.mjs`, event, "--host", host, "--memory-only"];
+const adapterCommand = (root, event, host) => `node "${root}/server/hook.mjs" ${event} --host ${host} --memory-only`;
+/** Which dispatcher event each adapter host's hook runs, with its timeout in seconds. */
+export const ADAPTER_HOOKS = Object.freeze({
+  copilot: [["preToolUse", "tool.before", 5], ["userPromptSubmitted", "prompt.submit", 10], ["sessionStart", "session.start", 10]],
+  cursor: [["preToolUse", "tool.before", 5], ["beforeSubmitPrompt", "prompt.submit", 10], ["sessionStart", "session.start", 10]],
+  gemini: [["BeforeTool", "tool.before", 5], ["BeforeAgent", "prompt.submit", 10], ["SessionStart", "session.start", 10]],
+});
+// Gemini's tools a rule can cover (shell, write, edit), as its BeforeTool matcher.
+const GEMINI_TOOLS = "run_shell_command|write_file|replace";
 
 // The command skills (D20): typed only, never picked by the model.
 function writeCommandSkills(pluginDir, version) {
@@ -275,6 +294,11 @@ function buildAgentPlugin(out, version) {
     $schema: AP_MCP_SCHEMA,
     mcpServers: { [PRODUCT.mcpServerKey]: { type: "stdio", command: "node", args: [...NODE_ARGS, "${PLUGIN_ROOT}/server/server.mjs", "serve", "--host", "agent-plugins", "--capture", "tools"] } },
   });
+  // Copilot's hooks in an Agent Plugins 1.0 package (S-HOOKS for G1.2): exec + args, so no shell.
+  writeJson(path.join(plugin, "com.github.copilot", "hooks", "hooks.json"), {
+    version: 1,
+    hooks: Object.fromEntries(ADAPTER_HOOKS.copilot.map(([hostEvent, event, timeoutSec]) => [hostEvent, [{ type: "command", exec: "node", args: adapterArgs("${PLUGIN_ROOT}", event, "copilot"), timeoutSec }]])),
+  });
   writeCommon(plugin, version);
   return plugin;
 }
@@ -293,7 +317,12 @@ function buildCursor(out, version) {
     keywords: ["memory", "mcp", "corrections"],
     category: "developer-tools",
     skills: "./skills/",
+    hooks: "./hooks.json",
     mcpServers: "./mcp.json",
+  });
+  writeJson(path.join(plugin, "hooks.json"), {
+    version: 1,
+    hooks: Object.fromEntries(ADAPTER_HOOKS.cursor.map(([hostEvent, event, timeout]) => [hostEvent, [{ type: "command", command: adapterCommand("${CURSOR_PLUGIN_ROOT}", event, "cursor"), timeout }]])),
   });
   // ${workspaceFolder}: Cursor's own variable for the open folder (the installer
   // uses it too); left unexpanded, --project is only skipped.
@@ -326,9 +355,37 @@ function buildGemini(out, version) {
   });
   fs.mkdirSync(root, { recursive: true });
   fs.writeFileSync(path.join(root, "GEMINI.md"), GEMINI_MD);
+  // An extension's hooks live beside its manifest, in hooks/hooks.json; timeouts in ms.
+  writeJson(path.join(root, "hooks", "hooks.json"), {
+    hooks: Object.fromEntries(
+      ADAPTER_HOOKS.gemini.map(([hostEvent, event, timeout]) => [hostEvent, [{ ...(hostEvent === "BeforeTool" ? { matcher: GEMINI_TOOLS } : {}), hooks: [{ type: "command", command: adapterCommand("${extensionPath}", event, "gemini"), timeout: timeout * 1000 }] }]])
+    ),
+  });
   writeCommon(root, version);
   fs.writeFileSync(path.join(root, "README.md"), `# ${PRODUCT.package} for Gemini CLI\n\n\`\`\`\ngemini extensions install <this repository>\n\`\`\`\n\n${DESCRIPTION}\n\nGenerated from ${REPOSITORY} (version ${version}); don't edit here.\n`);
   return root;
+}
+
+// G1.3 (P5.4c): OpenCode and Devin Local, MCP only, through the npm package at this version.
+const npxServe = (version, host) => ["-y", `${PRODUCT.package}@${version}`, "serve", "--host", host];
+const snippetReadme = (title, file, where, version) =>
+  `# ${PRODUCT.package} for ${title}\n\nMerge \`${file}\` into ${where}. It starts the memory server through npx at version ${version}: the record tools only (${title} has no hook route this package can carry yet).\n\n${DESCRIPTION}\n\nGenerated from ${REPOSITORY} (version ${version}); don't edit here.\n`;
+
+function buildOpenCode(out, version) {
+  const dir = path.join(out, "opencode");
+  writeJson(path.join(dir, "opencode.jsonc"), {
+    $schema: "https://opencode.ai/config.json",
+    mcp: { [PRODUCT.mcpServerKey]: { type: "local", command: ["npx", ...npxServe(version, "opencode")] } },
+  });
+  fs.writeFileSync(path.join(dir, "README.md"), snippetReadme("OpenCode", "opencode.jsonc", "your project's `opencode.jsonc` or `~/.config/opencode/opencode.jsonc`", version));
+  return dir;
+}
+
+function buildDevin(out, version) {
+  const dir = path.join(out, "devin");
+  writeJson(path.join(dir, "mcp_config.json"), { mcpServers: { [PRODUCT.mcpServerKey]: { command: "npx", args: npxServe(version, "windsurf") } } });
+  fs.writeFileSync(path.join(dir, "README.md"), snippetReadme("Devin Local (Windsurf)", "mcp_config.json", "your project's `.devin/mcp_config.json` or `~/.config/devin/mcp_config.json`", version));
+  return dir;
 }
 
 // The MCP Registry entry (P5.6): the npm package at this exact version, started
@@ -375,6 +432,8 @@ const BUILDERS = {
   "agent-plugin": buildAgentPlugin,
   cursor: buildCursor,
   gemini: buildGemini,
+  opencode: buildOpenCode,
+  devin: buildDevin,
   registry: buildRegistry,
 };
 

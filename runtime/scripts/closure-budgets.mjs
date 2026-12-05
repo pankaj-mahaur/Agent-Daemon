@@ -19,9 +19,10 @@ export const BUDGETS = Object.freeze({
     forbiddenPaths: [/^src\/engine\//, /^src\/harness\//, /^src\/tui\//, /^src\/cli-full\.mjs$/, /^src\/instrument\.mjs$/, /^src\/auth\//, /^src\/orchestration\//, /^src\/daemon\//],
     forbiddenBare: ["chokidar"],
   }),
-  // Measured 5 Dec 2026: 124 files, 1,217,720 bytes.
+  // Measured 5 Dec 2026: 124 files, 1,217,720 bytes; 146 files, 1,322,403 bytes on Phase D with
+  // the G1.2 hook adapters.
   "plugin-server": Object.freeze({
-    maxFiles: 145,
+    maxFiles: 160,
     maxBytes: 1_400_000,
     // The installer and the CLI never run inside a plugin; a plugin can't install npm packages.
     forbiddenPaths: [/^src\/engine\//, /^src\/harness\//, /^src\/tui\//, /^src\/cli-full\.mjs$/, /^src\/cli\.mjs$/, /^src\/instrument\.mjs$/, /^src\/auth\//, /^src\/orchestration\//, /^src\/daemon\//, /^src\/memory-install\//],

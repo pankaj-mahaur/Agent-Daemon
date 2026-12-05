@@ -1,0 +1,63 @@
+{
+  "host": "gemini",
+  "source": "docs",
+  "captured": null,
+  "docs": "https://geminicli.com/docs/hooks/reference",
+  "note": "Built from the host's published hook reference (S-HOOKS for G1.2), not captured from a real binary: fields marked UNVERIFIED in docs/memory/hook-hosts-spike.md are best guesses.",
+  "hooks": [
+    {
+      "event": "tool.before",
+      "label": "run_shell_command, matches a rule",
+      "payload": {
+        "session_id": "s1",
+        "transcript_path": "/tmp/t.json",
+        "cwd": "<PROJECT>",
+        "timestamp": "2026-12-05T10:00:00Z",
+        "hook_event_name": "BeforeTool",
+        "tool_name": "run_shell_command",
+        "tool_input": {
+          "command": "tool0 run --fast"
+        }
+      }
+    },
+    {
+      "event": "tool.before",
+      "label": "run_shell_command, no rule",
+      "payload": {
+        "session_id": "s1",
+        "transcript_path": "/tmp/t.json",
+        "cwd": "<PROJECT>",
+        "timestamp": "2026-12-05T10:00:00Z",
+        "hook_event_name": "BeforeTool",
+        "tool_name": "run_shell_command",
+        "tool_input": {
+          "command": "git status --short"
+        }
+      }
+    },
+    {
+      "event": "prompt.submit",
+      "label": "typed prompt",
+      "payload": {
+        "session_id": "s1",
+        "transcript_path": "/tmp/t.json",
+        "cwd": "<PROJECT>",
+        "timestamp": "2026-12-05T10:00:00Z",
+        "hook_event_name": "BeforeAgent",
+        "prompt": "why is the build output missing the css files"
+      }
+    },
+    {
+      "event": "session.start",
+      "label": "start",
+      "payload": {
+        "session_id": "s1",
+        "transcript_path": "/tmp/t.json",
+        "cwd": "<PROJECT>",
+        "timestamp": "2026-12-05T10:00:00Z",
+        "hook_event_name": "SessionStart",
+        "source": "startup"
+      }
+    }
+  ]
+}
