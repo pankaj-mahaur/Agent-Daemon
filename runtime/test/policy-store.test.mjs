@@ -91,7 +91,7 @@ test("hook: the accepted copy decides; an unaccepted edit changes nothing", () =
 test("hook: fail-open — an unreadable accepted copy or a crash lets the call run with a notice", () => {
   const dir = project(YAML);
   S.acceptPolicy(dir, { root: ROOT });
-  fs.writeFileSync(S.acceptedPathOf(dir, { root: ROOT, platform: "linux" }), "{not json");
+  fs.writeFileSync(S.acceptedPathOf(dir, { root: ROOT, platform: process.platform }), "{not json");
   const out = projectPolicyBefore(hook(dir, { command: "npm publish" }), opts());
   assert.equal(out.hookSpecificOutput, undefined);
   assert.match(out.systemMessage, /malformed/);
@@ -142,7 +142,7 @@ test("doctor: golden policy and conflict lines", async () => {
   const dir = project('version: 1\nprotected_paths:\n  - { path: "infra/**", decision: deny }\n  - "infra/prod/**"\nallow:\n  - { path: "infra/dev/**" }\n');
   S.acceptPolicy(dir, { root });
   const snapshot = { global: { rules: [{ id: 1, decision: "deny", rule: { type: "command", program: "rm" } }, { id: 2, decision: "ask", rule: { type: "command", program: "rm", flags: ["-rf"] } }] }, projects: {} };
-  assert.deepEqual(await policyRows({ root, snapshot, platform: "linux" }), [
+  assert.deepEqual(await policyRows({ root, snapshot, platform: process.platform }), [
     { code: "rules.policy", ok: true, note: "1 project policy enforced" },
     { code: "rules.conflicts", ok: false, note: "1 contradiction, 2 shadowed: `ad rules policy conflicts`" },
   ]);
