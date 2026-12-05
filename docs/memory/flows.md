@@ -559,6 +559,8 @@ Nothing in it leaves your machine except skill names, as below.
 
 Scan again after adding or changing a skill. `flows skills off` removes the
 index, and with it the hints, suggestions and doctor rows.
+A bare `flows uninstall`, and a whole `uninstall` of the memory package, remove
+it too.
 
 ## Where things live
 

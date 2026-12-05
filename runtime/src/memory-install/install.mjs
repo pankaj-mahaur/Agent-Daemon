@@ -710,6 +710,15 @@ async function uninstallLocked(ctx, opts) {
   const before = all.filter((i) => i.source === "v1");
   // Items setup wrote (hooks, the marker): removed per item, by content.
   const direct = all.filter((i) => !i.source && (i.kind === "hook" || i.kind === "env" || i.kind === "skill-dir") && (!wanted || wanted.includes(i.host)));
+  // F3 (plugin-skills-workflows 03 §6): the opt-in skills index goes with a whole uninstall.
+  if (!wanted) {
+    const { indexPath } = await import("../hooks/flows-skill-hints.mjs");
+    const idx = indexPath(ctx.root);
+    if (fs.existsSync(idx)) {
+      fs.rmSync(idx, { force: true });
+      out(`Removed the flows skills index (${ctx.display(idx)}).`);
+    }
+  }
   if (!ids.length && !direct.length && !opts.purgeData) {
     out("Nothing to remove: ad's installer didn't set up any host here.");
     return 0;

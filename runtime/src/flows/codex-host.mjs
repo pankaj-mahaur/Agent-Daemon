@@ -190,7 +190,10 @@ export async function hostVerbs(verb, rest, o) {
       if (host === "codex") return a;
       const { removeAllowRules } = await import("./allow-write.mjs");
       const b = await removeAllowRules({ root, now });
-      return { code: Math.max(a.code, b.code), lines: [...a.lines, ...b.lines] };
+      // F3: and the opt-in skills index (03 §6).
+      const { removeIndex } = await import("./user-skills.mjs");
+      const c = removeIndex(root) ? ["flows skills index: removed."] : [];
+      return { code: Math.max(a.code, b.code), lines: [...a.lines, ...b.lines, ...c] };
     };
   else if (verb === "allow" && (rest[0] === "--write" || rest[0] === "--remove")) {
     const mode = opt("--mode") ?? "default";

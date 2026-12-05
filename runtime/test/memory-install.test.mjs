@@ -118,8 +118,13 @@ test("P5.4: VS Code (the portable Copilot file) and Gemini CLI (user settings): 
   assert.equal(g.mcpServers["agent-daemon-memory"].type, undefined, "Gemini's entry has no type field");
   assert.deepEqual(g.mcpServers["agent-daemon-memory"].env, { AD_ROOT: t.env.AD_ROOT }, "Gemini passes servers only safe variables");
   assert.deepEqual(Object.keys(readLedger(t.env.AD_ROOT).hosts).sort(), ["gemini", "vscode"]);
+  // F3: the opt-in flows skills index goes with a whole uninstall.
+  const skillsIndex = path.join(t.env.AD_ROOT, "flows", "skills-index.json");
+  fs.mkdirSync(path.dirname(skillsIndex), { recursive: true });
+  fs.writeFileSync(skillsIndex, '{"version":1,"user":[],"projects":{}}\n');
   assert.equal(await uninstall({ ctx: t.ctx }), 0, t.text());
   assert.equal(fs.readFileSync(path.join(t.h, ".copilot", "mcp-config.json"), "utf8"), vscodeText);
+  assert.equal(fs.existsSync(skillsIndex), false, "uninstall leaves no skills index");
   assert.equal(fs.readFileSync(path.join(t.h, ".gemini", "settings.json"), "utf8"), geminiText);
 });
 
