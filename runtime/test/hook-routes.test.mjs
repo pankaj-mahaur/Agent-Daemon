@@ -56,7 +56,7 @@ test("routes per profile and host: one per host event and dispatcher event; the 
   assert.equal(c.find((r) => r.event === "tool.after").matcher, "CronCreate|ScheduleWakeup", "Claude Code records scheduled prompts on every install");
   assert.ok(c.find((r) => r.event === "subagent.stop"));
   const x = routesFor(await stepsOf("minimal"), "codex");
-  assert.deepEqual(x.map((r) => r.event).sort(), ["prompt.submit", "session.end", "session.start", "tool.before"]);
+  assert.deepEqual(x.map((r) => r.event).sort(), ["compact.before", "prompt.submit", "session.end", "session.start", "tool.before"]);
   assert.equal(x.find((r) => r.event === "session.end").timeout, 3, "Codex caps SessionEnd at 3 s");
   assert.ok(x.filter((r) => r.event !== "session.end").every((r) => r.timeout >= 10));
   const dev = routesFor(await stepsOf("developer"), "claude").find((r) => r.event === "tool.after");
@@ -163,7 +163,7 @@ test("planClaudeHooks: older entries become routes; the user's hooks and a guard
   // Nothing of ad's at all: the routes are added.
   const fresh = planClaudeHooks(undefined, { steps: await stepsOf("minimal"), hookPath });
   assert.equal(fresh.changed, true);
-  assert.deepEqual(Object.keys(fresh.hooks).sort(), ["PostToolUse", "PreToolUse", "SessionEnd", "SessionStart", "SubagentStop", "UserPromptExpansion", "UserPromptSubmit"]);
+  assert.deepEqual(Object.keys(fresh.hooks).sort(), ["PostToolUse", "PreCompact", "PreToolUse", "SessionEnd", "SessionStart", "SubagentStop", "UserPromptExpansion", "UserPromptSubmit"]);
 });
 
 // The duplicate guard of agent-daemon-memory 3.1.0 (released; frozen here from its plugin-hook.mjs):
