@@ -1,0 +1,79 @@
+{
+  "host": "claude-code",
+  "version": "2.1.337 (Claude Code)",
+  "os": "linux",
+  "date": "2026-12-05",
+  "runs": [
+    {
+      "scenario": "default",
+      "code": 0,
+      "protocolVersion": "2025-11-25",
+      "clientElicitationCap": {
+        "form": {},
+        "url": {}
+      },
+      "elicitationSent": true,
+      "elicitationReply": {
+        "action": "cancel"
+      },
+      "hookFired": false,
+      "hookPayloadKeys": [],
+      "modelSawForm": false,
+      "toolResult": "[{\"type\":\"text\",\"text\":\"SPIKE_RESULT {\\\"action\\\":\\\"cancel\\\"}\\n\"},{\"type\":\"text\",\"text\":\"<system-reminder>\\n<total_tokens>14999985 tokens left</total_tokens>\\n</system-reminder>\"}]"
+    },
+    {
+      "scenario": "bypass",
+      "code": 0,
+      "protocolVersion": "2025-11-25",
+      "clientElicitationCap": {
+        "form": {},
+        "url": {}
+      },
+      "elicitationSent": true,
+      "elicitationReply": {
+        "action": "cancel"
+      },
+      "hookFired": false,
+      "hookPayloadKeys": [],
+      "modelSawForm": false,
+      "toolResult": "[{\"type\":\"text\",\"text\":\"SPIKE_RESULT {\\\"action\\\":\\\"cancel\\\"}\\n\"},{\"type\":\"text\",\"text\":\"<system-reminder>\\n<total_tokens>14999985 tokens left</total_tokens>\\n</system-reminder>\"}]"
+    },
+    {
+      "scenario": "hook-observe",
+      "code": 0,
+      "protocolVersion": "2025-11-25",
+      "clientElicitationCap": {
+        "form": {},
+        "url": {}
+      },
+      "elicitationSent": true,
+      "elicitationReply": {
+        "action": "cancel"
+      },
+      "hookFired": false,
+      "hookPayloadKeys": [],
+      "modelSawForm": false,
+      "toolResult": "[{\"type\":\"text\",\"text\":\"SPIKE_RESULT {\\\"action\\\":\\\"cancel\\\"}\\n\"},{\"type\":\"text\",\"text\":\"<system-reminder>\\n<total_tokens>14999985 tokens left</total_tokens>\\n</system-reminder>\"}]"
+    },
+    {
+      "scenario": "hook-accept",
+      "code": 0,
+      "protocolVersion": "2025-11-25",
+      "clientElicitationCap": {
+        "form": {},
+        "url": {}
+      },
+      "elicitationSent": true,
+      "elicitationReply": {
+        "action": "accept",
+        "content": {
+          "save": true
+        }
+      },
+      "hookFired": false,
+      "hookPayloadKeys": [],
+      "modelSawForm": false,
+      "toolResult": "[{\"type\":\"text\",\"text\":\"SPIKE_RESULT {\\\"action\\\":\\\"accept\\\",\\\"content\\\":{\\\"save\\\":true}}\\n\"},{\"type\":\"text\",\"text\":\"<system-reminder>\\n<total_tokens>14999985 tokens left</total_tokens>\\n</system-remin"
+    }
+  ]
+}
