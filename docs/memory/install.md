@@ -241,6 +241,7 @@ unless you add `--force`.
 ```sh
 npx agent-daemon-memory accept --host claude-code --surface cli   # or desktop, vscode
 npx agent-daemon-memory accept --host codex
+npx agent-daemon-memory accept --host cursor   # or vscode, gemini (installer route)
 ```
 
 `accept` checks the activation path on your host and writes one JSON file to
@@ -254,7 +255,8 @@ changed and nothing goes over the network. It can run from the agent's own
 shell. Steps it can't check from outside a live session are listed as
 `manualSteps`; after you check recall in a new session, rerun with
 `--recall passed` or `--recall failed`. Exit code: 0 pass, 1 a check failed
-(the file is still written), 2 a bad flag.
+(the file is still written), 2 a bad flag. The [acceptance kits](acceptance-kits.md)
+have the checklists to run around it for Claude Code, Windows and the beta hosts.
 
 ## Reviewing what agents record
 

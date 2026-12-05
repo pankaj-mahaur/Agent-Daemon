@@ -24,10 +24,10 @@ const { main } = await import("../src/memory-install/cli.mjs");
 const { PRODUCT } = await import("../src/product.mjs");
 
 /** A fake home and ad root; codex: an installed MCP entry; plugin: Claude Code's plugin, served by this clone. */
-async function home({ codex = false, plugin = false, env: extraEnv = {} } = {}) {
+async function home({ codex = false, plugin = false, hosts = [], env: extraEnv = {} } = {}) {
   const h = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), "ad-accept-test-")));
   made.push(h);
-  for (const d of [".codex", ".claude"]) fs.mkdirSync(path.join(h, d), { recursive: true });
+  for (const d of [".codex", ".claude", ".cursor", ".copilot", ".gemini"]) fs.mkdirSync(path.join(h, d), { recursive: true });
   const env = { HOME: h, USERPROFILE: h, CODEX_HOME: path.join(h, ".codex"), CLAUDE_CONFIG_DIR: path.join(h, ".claude"), AD_ROOT: path.join(h, ".agent-daemon"), PATH: process.env.PATH, ...extraEnv };
   if (process.env.AD_SQLITE_DRIVER) env.AD_SQLITE_DRIVER = process.env.AD_SQLITE_DRIVER;
   // A fake codex that answers --version (doctor's codexVersionOf asks it).
@@ -45,6 +45,7 @@ async function home({ codex = false, plugin = false, env: extraEnv = {} } = {}) 
     claudeVersion: async () => "2.1.200",
   });
   if (codex) assert.equal(await install({ ctx, yes: true, hosts: ["codex"] }), 0, lines.join("\n"));
+  if (hosts.length) assert.equal(await install({ ctx, yes: true, hosts }), 0, lines.join("\n"));
   if (plugin) {
     const id = `${PRODUCT.plugin}@${PRODUCT.marketplace}`;
     const installPath = path.join(h, ".claude", "plugins", "cache", "x", PRODUCT.plugin, "3.2.0");
@@ -110,7 +111,7 @@ function assertEveryField(rec) {
 
 test("flags: host required, surface only for claude-code, recall passed|failed", () => {
   assert.match(parseAcceptFlags([]).error, /--host must be/);
-  assert.match(parseAcceptFlags(["--host", "cursor"]).error, /--host must be/);
+  assert.match(parseAcceptFlags(["--host", "windsurf"]).error, /--host must be/);
   assert.match(parseAcceptFlags(["--host", "codex", "--surface", "cli"]).error, /claude-code only/);
   assert.match(parseAcceptFlags(["--host", "claude-code", "--surface", "web"]).error, /--surface must be/);
   assert.match(parseAcceptFlags(["--host", "codex", "--recall", "yes"]).error, /passed or failed/);
@@ -179,6 +180,35 @@ test("claude-code (plugin): surface from the agent's shell, every field, store u
   assert.deepEqual(snapshot(t.env.AD_ROOT), before, "accept changed ad's root");
   assert.ok(t.lines.some((l) => /Wrote ~\/\.agent-daemon\/acceptance\/claude-code-2026-12-01\.json/.test(l)), t.lines.join("\n"));
 });
+
+// FINAL-PLAN §7 W14: the beta hosts. Their installer entries bind the way the host starts them:
+// Cursor from --project ${workspaceFolder}, VS Code and Gemini CLI from the working folder.
+for (const host of ["cursor", "vscode", "gemini"]) {
+  test(`${host} (installer): every field, bound, record tool saved, version and package route left to the tester`, async () => {
+    const t = await home({ hosts: [host] });
+    const before = snapshot(t.env.AD_ROOT);
+    const file = path.join(t.h, "out", `${host}.json`);
+    const code = await accept(["--host", host, "--recall", "passed", "--out", file], { ctx: t.ctx, cwd: t.h, out: (l) => t.lines.push(l) });
+    const rec = JSON.parse(fs.readFileSync(file, "utf8"));
+    assertEveryField(rec);
+    assert.equal(rec.host.id, host);
+    assert.equal(rec.host.version, null);
+    assert.equal(rec.host.surface, undefined);
+    assert.equal(rec.route, "installer");
+    assert.match(rec.installCommand, new RegExp(`install --host ${host}`));
+    assert.equal(rec.toolsVisible.ok, true, JSON.stringify(rec.toolsVisible));
+    assert.equal(rec.projectBound.ok, true, JSON.stringify(rec.projectBound));
+    assert.equal(rec.capturePath.path, "tools");
+    assert.equal(rec.capturePath.ok, true, JSON.stringify(rec.capturePath));
+    assert.equal(rec.hooksTrust, undefined);
+    assert.ok(rec.manualSteps.some((s) => /host\.version/.test(s)));
+    assert.ok(rec.manualSteps.some((s) => /installer's entry only/.test(s)));
+    assert.deepEqual(rec.failed, [], JSON.stringify(rec));
+    assert.equal(code, 0);
+    assert.ok(!JSON.stringify(rec).includes(t.h), "the record names the home folder");
+    assert.deepEqual(snapshot(t.env.AD_ROOT), before, "accept changed ad's root");
+  });
+}
 
 test("nothing set up: route none, still one record, exit 1", async () => {
   const t = await home();

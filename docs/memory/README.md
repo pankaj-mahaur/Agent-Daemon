@@ -55,6 +55,7 @@ afterwards. Details and every option: [install](install.md).
 | Page | What |
 |---|---|
 | [install](install.md) | The installer, the hosts it supports, doctor, uninstall |
+| [acceptance kits](acceptance-kits.md) | Checklists and a script for recording that memory works live: Claude Code, Windows, Cursor, VS Code, Gemini CLI |
 | [hosts and plugins](hosts.md) | Each host's plugin route, and when to use the installer instead |
 | [capture, review and forget](review.md) | What a correction becomes, the review checklist, forget and restore, review mode |
 | [your learnings](learnings.md) | `learnings list`, `show`, `edit`, `forget`, `export`, `import` |

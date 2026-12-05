@@ -210,7 +210,8 @@ tools and nested agents with their own settings aren't checked.
   neither your rules nor self-protection apply to that one call. The hook log
   and `doctor` show it afterwards. Someone who can break the check or damage
   ad's rules file can therefore get calls through unchecked.
-- Not yet verified: the typed code on a real Windows console.
+- Not yet verified: the typed code on a real Windows console (the
+  [Windows kit](acceptance-kits.md#windows-kit) checks it).
 
 See also: [the starter safety policy](security.md#starter-safety-policy-off-by-default),
 [capture, review and forget](review.md), [uninstall](install.md#doctor-repair-status-uninstall).
