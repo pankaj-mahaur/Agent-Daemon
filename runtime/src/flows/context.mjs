@@ -13,6 +13,8 @@ import { adRoot } from "../ad-root.mjs";
 import { gitRunner as sharedRunner, STATUS_ARGS } from "./git.mjs";
 import { EXTRA_FAMILIES, tierTable } from "./tiers.mjs";
 import TIERS from "./tiers-data.mjs";
+import { costRange, lookup, readMeasured, MEASURED_FILE, PRESET_NAMES, DEPTHS, FAMILIES } from "./measured.mjs";
+import { fileURLToPath } from "node:url";
 
 export const SAFE_BRANCH = /^[\w./-]{1,80}$/;
 const SAFE_NAME = /^[a-z0-9][a-z0-9-]{0,63}$/;
@@ -315,7 +317,7 @@ const cell = (c) => `${c.model ?? "-"}/${c.effort ?? "session"}`;
 const LITE = (table) => table.roles.filter((r) => r !== "implementer-skills");
 
 /** Format the facts as lines. Pure. */
-export function formatContext({ host, g, r, table = TIERS, section = null }) {
+export function formatContext({ host, g, r, table = TIERS, section = null, measured = null }) {
   const lines = ["flows-context: 1"];
   if (section === "prove") {
     lines.push(`prove: ${r.prove} saved=${r.proveSaved}`);
@@ -363,7 +365,36 @@ export function formatContext({ host, g, r, table = TIERS, section = null }) {
     const wave = Math.min(c.wave, r.wave);
     lines.push(`cost ${p}: agents<=${c.perRun} wave=${wave} rounds<=${c.rounds}${c.perRound ? ` per-round<=${c.perRound}` : ""}${c.parts ? ` parts<=${c.parts}` : ""}`);
   }
+  lines.push(...measuredLines(measured, r.profile.name));
   return lines;
+}
+
+// The measured half of the cost lines (05 F1v). Context can't know the run's depth (the main
+// thread picks it at size-up, from this block) or its session family (the main thread's own
+// model), but it does know the saved profile. So: every LIVE row at the saved profile, for both
+// depths and every family the pass measured, in preset/depth/family order and at most
+// MEASURED_MAX lines; the main thread reads the row for its own family and the depth it picks.
+// No such row (no file, a mock pass, an unmeasured profile) prints one "not yet measured" line.
+export const MEASURED_MAX = 16;
+export function measuredLines(doc, profile) {
+  const out = [];
+  for (const preset of PRESET_NAMES)
+    for (const depth of DEPTHS)
+      for (const family of FAMILIES) {
+        const q = { preset, depth, profile, family };
+        if (out.length < MEASURED_MAX && lookup(doc, q)) out.push(`cost-measured ${preset} ${depth} ${profile} ${family}: ${costRange(doc, q)}`);
+      }
+  return out.length ? out : [`cost-measured: not yet measured`];
+}
+
+/** flows/tiers.measured.json: beside the built plugin's server folder, else in the repo's flows/. */
+export function readMeasuredFor(serverDir) {
+  const here = path.dirname(fileURLToPath(import.meta.url));
+  for (const f of [serverDir && path.join(serverDir, "..", MEASURED_FILE), path.join(here, "..", "..", "..", "flows", MEASURED_FILE)].filter(Boolean)) {
+    const doc = readMeasured(f);
+    if (doc) return doc;
+  }
+  return null;
 }
 
 const TOKEN = "[a-z0-9-]+";
@@ -397,17 +428,19 @@ export const LINE_PATTERNS = Object.freeze([
   /^versions: (?:match|differ|unknown)$/,
   /^tier (?:default|quality|budget|inherit) (?:haiku|sonnet|opus|fable|opusplan|unknown):(?: [a-z-]+=(?:-|haiku|sonnet|opus)\/(?:low|medium|high|xhigh|session))+$/,
   /^cost (?:build|iterate|critique|parallel|fix|project): agents<=\d+ wave=[1-3] rounds<=\d+(?: per-round<=\d+)?(?: parts<=\d+)?$/,
+  /^cost-measured: not yet measured$/,
+  /^cost-measured (?:build|iterate|critique|parallel) (?:light|full) (?:default|quality|budget|inherit) (?:haiku|sonnet|opus|fable|opusplan|unknown): tokens \d+(?:\.\d)?[kM]?-\d+(?:\.\d)?[kM]? \(median \d+(?:\.\d)?[kM]?, n=\d+\), time \d+-\d+ min(?:, first-run prompts (?:\d+|\?) with allow rules, (?:\d+|\?) without)?$/,
 ]);
 
 /** The lines that match no pattern (empty when the output is safe to inject). */
 export const offGrammar = (lines) => lines.filter((l) => !LINE_PATTERNS.some((re) => re.test(l)));
 
 /** Compute the context for a project: { lines, readinessMs }. Never throws for a bad repo. */
-export function computeContext({ project, host = "claude-code", section = null, env = process.env, home = os.homedir(), root = adRoot({ env }), serverDir = null, git, now = () => Date.now() }) {
+export function computeContext({ project, host = "claude-code", section = null, env = process.env, home = os.homedir(), root = adRoot({ env }), serverDir = null, git, now = () => Date.now(), measured }) {
   const g = section === "prove" ? { git: "none" } : gitFacts(project, { git: git ?? gitRunner(project, { env }), now });
   const t0 = now();
   const r = readinessFacts({ project, top: g.top ?? null, env, home, root, serverDir });
   const readinessMs = now() - t0;
-  const lines = formatContext({ host, g, r, section });
+  const lines = formatContext({ host, g, r, section, measured: section === "prove" ? null : measured === undefined ? readMeasuredFor(serverDir) : measured });
   return offGrammar(lines).length ? { lines: ["flows-context: error internal"], readinessMs } : { lines, readinessMs };
 }

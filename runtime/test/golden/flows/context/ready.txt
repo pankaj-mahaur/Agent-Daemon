@@ -48,3 +48,4 @@ cost critique: agents<=9 wave=2 rounds<=1
 cost parallel: agents<=18 wave=2 rounds<=2 parts<=6
 cost fix: agents<=8 wave=2 rounds<=1
 cost project: agents<=24 wave=2 rounds<=5 per-round<=4
+cost-measured: not yet measured

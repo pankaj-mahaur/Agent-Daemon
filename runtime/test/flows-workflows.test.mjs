@@ -174,6 +174,20 @@ test("F1b canary: each round's first agent writes it; a reply without the guard'
   assert.equal(bad.calls.length, 1, "stops at the first agent");
 });
 
+test("F1b canary: it goes to the round's first agent that can Write or run Bash, never a read-only role", async () => {
+  const canary = "/tmp/.flows-canary-r00001-abc";
+  const capable = new Set(["implementer", "implementer-skills", "integrator", "tester"]);
+  const withNonce = () => "denied guard-nonce:0123456789abcdef01\nCONFIRMED-BLOCKING: 1\nCONTINUE";
+  // Rounds 2+ of build-run and project-run start with a reviewer and hold no writer: no canary there.
+  for (const [name, want] of [["build-run", ["implement"]], ["project-run", ["precondition"]]]) {
+    const { calls, error } = await run(name, { ...ARGS[name], canary }, withNonce);
+    assert.equal(error, undefined, name);
+    const carriers = calls.filter((c) => c.prompt.includes(canary));
+    assert.deepEqual(carriers.map((c) => c.opts.label), want, name);
+    for (const c of carriers) assert.ok(capable.has(c.opts.agentType.split(":").pop()), `${name}: ${c.opts.agentType} has no Write or Bash`);
+  }
+});
+
 test("F1b snapshots: the scripts' lines equal templates.mjs's, pass the guard, and SHAs come back", async () => {
   const sha = (n) => String(n).repeat(40).slice(0, 40);
   const { calls, result } = await run("iterate-run", ARGS["iterate-run"], (prompt, opts) => {

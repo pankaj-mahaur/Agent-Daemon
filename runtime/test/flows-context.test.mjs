@@ -11,7 +11,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { assertGolden } from "../testkit/golden.mjs";
-import { computeContext, denyCoversNode, readinessFacts, gitRunner, LINE_PATTERNS, offGrammar, parseStatus, READ_ONLY_GIT } from "../src/flows/context.mjs";
+import { computeContext, measuredLines, MEASURED_MAX, denyCoversNode, readinessFacts, gitRunner, LINE_PATTERNS, offGrammar, parseStatus, READ_ONLY_GIT } from "../src/flows/context.mjs";
 import { main, parseArgs } from "../src/flows/server.mjs";
 import TIERS from "../src/flows/tiers-data.mjs";
 import { resolveCall } from "../src/flows/tiers.mjs";
@@ -285,4 +285,22 @@ test("repo skills: the same folder spelled twice (a link, macOS /var → /privat
   const h = homes("twice");
   const r = readinessFacts({ project: alias, top: dir, env: { ...ENV, AD_ROOT: h.root, HOME: h.home }, home: h.home, root: h.root });
   assert.equal(r.unsafeSkills, 1);
+});
+
+test("cost-measured: live rows at the saved profile, both depths, every family; else not yet measured", () => {
+  const row = (o) => ({ preset: "build", depth: "light", profile: "default", family: "sonnet", n: 5, tokens: { min: 100_000, median: 150_000, max: 1_260_000 }, ms: { min: 120_000, median: 300_000, max: 600_000 }, prompts: { withAllow: 2, withoutAllow: null }, ...o });
+  const doc = (source, rows) => ({ v: 1, source, generated: "2026-12-01T00:00:00Z", rows });
+  const live = doc("live", [row({}), row({ depth: "full", family: "opus" }), row({ profile: "quality" }), row({ preset: "parallel", prompts: undefined })]);
+  const lines = measuredLines(live, "default");
+  assert.deepEqual(lines, [
+    "cost-measured build light default sonnet: tokens 100k-1.3M (median 150k, n=5), time 2-10 min, first-run prompts 2 with allow rules, ? without",
+    "cost-measured build full default opus: tokens 100k-1.3M (median 150k, n=5), time 2-10 min, first-run prompts 2 with allow rules, ? without",
+    "cost-measured parallel light default sonnet: tokens 100k-1.3M (median 150k, n=5), time 2-10 min",
+  ]);
+  assert.deepEqual(offGrammar(lines), []);
+  assert.deepEqual(measuredLines(live, "budget"), ["cost-measured: not yet measured"], "an unmeasured profile");
+  assert.deepEqual(measuredLines(doc("mock", [row({})]), "default"), ["cost-measured: not yet measured"], "a mock pass is never a measurement");
+  assert.deepEqual(measuredLines(null, "default"), ["cost-measured: not yet measured"]);
+  const many = doc("live", ["build", "iterate", "critique", "parallel"].flatMap((preset) => ["light", "full"].flatMap((depth) => ["haiku", "sonnet", "opus"].map((family) => row({ preset, depth, family })))));
+  assert.equal(measuredLines(many, "default").length, MEASURED_MAX, "bounded");
 });

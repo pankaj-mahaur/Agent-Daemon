@@ -85,7 +85,8 @@ Every preset starts the same way: a size-up (files, risk, check commands and a
 depth: **chat** for an obvious one-file change, **light** or **full**, or
 **too big**: split it), then one host dialog (how to run, depth, skill picks),
 then the approval: the plan, a summary of at most 6 lines with the cost line
-(agents, wave and rounds; token and time ranges are not measured yet), and
+(agents, wave and rounds, plus token and time ranges once a live pass has
+measured them), and
 **Run**, **Revise** or **Cancel**. Only the skills you tick run; a repo's own
 skills are marked "from this repo" and are never pre-selected.
 
@@ -583,8 +584,10 @@ against the real run mechanics and costs no tokens; it proves the harness and it
 model. `--live` needs an explicit `--budget-tokens` and `--yes-spend-tokens`, prints its estimate
 first and cuts coexistence evals, then paraphrased triggers, then repeats (20 → 10), never the
 leak gate. A live pass writes the measured token, time and prompt ranges to
-`flows/tiers.measured.json` (reader: `runtime/src/flows/measured.mjs`). `flows context`'s cost line
-doesn't read that file yet: today it prints the caps (agents, wave, rounds) only. The README has the
+`flows/tiers.measured.json` (reader: `runtime/src/flows/measured.mjs`). `flows context` prints, after
+the caps lines, one `cost-measured` line per live row at the saved profile, for both depths and every
+measured family (at most 16): context can't know the run's depth or session family, the main thread
+can, so it picks its row. No live row prints `cost-measured: not yet measured`. The README has the
 owner's commands, and says why the full gate set's estimate (about 13 M tokens) is above the 10 M
 cap: the cut order brings a live pass under it, and never cuts the leak gate.
 

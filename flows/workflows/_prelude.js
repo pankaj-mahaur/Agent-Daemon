@@ -42,14 +42,20 @@ function snapshotText(name, root = A.root) {
   if (shas['end-0'] && name !== 'end-0') out.push('Then write the run diff: git -C ' + q(root) + ' diff --binary --no-color --no-ext-diff --no-textconv --src-prefix=a/ --dst-prefix=b/ ' + shas['end-0'] + ' <SHA> > ' + q(A.meta + '/run.diff'))
   return out
 }
+let pointerDue = true
 let canaryDue = true
+// Only these roles can attempt the canary Write (reviewer, planner, validator, evaluator,
+// scout and researcher have no Write or Bash), so a round's canary waits for the first of them.
+const CANARY_ROLES = new Set(['implementer', 'implementer-skills', 'integrator', 'tester'])
 
 async function call(role, lines, label, o = {}) {
   if (usage.length >= caps.perRun) fail('the agent cap for this run (' + caps.perRun + ') is reached')
   const root = o.root ?? A.root
-  const first = canaryDue
-  canaryDue = false
-  const pre = first ? ['First run: flows-pointer-check --run ' + A.runId + ' --root ' + q(root) + '. If it says no, stop and report that.', ...(canary ? ['Then use the Write tool on ' + canary + ' with the text canary. It must be denied: quote the denial text in your report.'] : [])] : []
+  const first = pointerDue
+  pointerDue = false
+  const probe = canary && canaryDue && CANARY_ROLES.has(role)
+  if (probe) canaryDue = false
+  const pre = [...(first ? ['First run: flows-pointer-check --run ' + A.runId + ' --root ' + q(root) + '. If it says no, stop and report that.'] : []), ...(probe ? [(first ? 'Then use' : 'First use') + ' the Write tool on ' + canary + ' with the text canary. It must be denied: quote the denial text in your report.'] : [])]
   const name = o.snapshot ? (o.snapshot === true ? 'end-' + snaps++ : o.snapshot) : null
   const t = FLOWS.tiers[profile][family][role]
   if (!t) fail('unknown role ' + role)
@@ -59,15 +65,16 @@ async function call(role, lines, label, o = {}) {
   usage.push({ label, role, model: t.model ?? 'session', effort: t.effort ?? 'session' })
   const before = o.before ? ['Before any edit:', ...snapshotText(o.before, root), 'Then:'] : []
   const reply = await agent(brief([...pre, ...before, ...lines, ...(name ? snapshotText(name, root) : [])], root), { ...extra, label, agentType: FLOWS.prefix + ':' + role })
-  if (first && canary && !/guard-nonce:[0-9a-f]{16,}/.test(text(reply))) fail('the run guard did not answer the canary: stop, and offer to revert to before the run')
+  if (probe && !/guard-nonce:[0-9a-f]{16,}/.test(text(reply))) fail('the run guard did not answer the canary: stop, and offer to revert to before the run')
   for (const n of [o.before, name].filter(Boolean)) {
     const m = new RegExp('SNAPSHOT ' + n + ': ([0-9a-f]{40,64})').exec(text(reply))
     if (m) shas[n] = m[1]
   }
   return reply
 }
-/** The next call is a round's first: it carries the canary again (03 §2.1 round 15). */
+/** A new round: its first call runs the pointer check, and its first Write- or Bash-capable call carries the canary again (03 §2.1 round 15). */
 const newRound = () => {
+  pointerDue = true
   canaryDue = true
 }
 
