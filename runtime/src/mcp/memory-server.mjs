@@ -41,8 +41,9 @@ import { syncProjectKeys } from "../memory/project-db.mjs";
 import { slugCollides } from "../memory/safety.mjs";
 import { safeNoteText } from "../memory/render-safe.mjs";
 import { createMemoryService } from "../memory/service.mjs";
-import { createSession, handle } from "./protocol.mjs";
-import { CAPTURE_MODES, MAX_IDS, MAX_RESULTS, MAX_TIMELINE, toolsFor } from "./tools.mjs";
+import { createServer } from "./server-core.mjs";
+import { memoryPack } from "./packs/memory.mjs";
+import { CAPTURE_MODES, MAX_IDS, MAX_RESULTS, MAX_TIMELINE } from "./tools.mjs";
 import { captureExplicit } from "../memory/capture.mjs";
 import { hostId } from "../memory/host-ids.mjs";
 import { runMemoryMaintenance } from "../memory/maintenance.mjs";
@@ -181,9 +182,7 @@ async function callTool(name, args) {
 /* Transport: one JSON-RPC message per line                            */
 /* ------------------------------------------------------------------ */
 
-const session = createSession();
-const LISTED = toolsFor(CAPTURE);
-const ctx = { serverInfo, instructions: INSTRUCTIONS, listTools: () => LISTED, callTool };
+const server = createServer({ serverInfo, instructions: INSTRUCTIONS, packs: [memoryPack({ capture: CAPTURE, call: callTool })] });
 const pending = new Set();
 const rl = readline.createInterface({ input: process.stdin, terminal: false });
 
@@ -195,7 +194,7 @@ rl.on("line", (line) => {
   } catch {
     msg = { parseError: true };
   }
-  const p = handle(session, msg, ctx)
+  const p = server.handle(msg)
     .then((response) => {
       if (response) process.stdout.write(JSON.stringify(response) + "\n");
     })
