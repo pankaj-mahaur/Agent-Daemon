@@ -136,9 +136,28 @@ memoryScope().catch((e) => process.stderr.write(`[agent-daemon memory] scope: ${
 setTimeout(() => runMemoryMaintenance({ budgetMs: 1000 }).catch(() => {}), 2000).unref();
 
 let SERVICE = null;
-async function callTool(name, args) {
+// H4d (C-ELICIT): on a host whose profile allows it (Claude Code), a record tool asks the
+// person in the host first. Decline: nothing is saved. Accept, cancel (headless -p cancels)
+// or no elicitation: the note goes to the review queue as before. The answer comes from
+// the host, never from the tool's arguments, so the model cannot give it.
+async function confirmRecord(name, args, extras) {
+  if (typeof extras?.elicit !== "function") return null;
+  const what = name === "memory_record_correction" ? `${args.wrong ?? ""} → ${args.right ?? ""}` : String(args.text ?? "");
+  const r = await extras.elicit({
+    message: `Save this note to agent-daemon memory for review?\n\n${safeNoteText(what).slice(0, 400)}`,
+    requestedSchema: { type: "object", properties: { save: { type: "boolean", title: "Save for review", default: true } }, required: ["save"] },
+  });
+  if (r?.action === "decline" || (r?.action === "accept" && r.content?.save === false)) return "Not saved: the user declined in the host.";
+  return null;
+}
+
+async function callTool(name, args, extras) {
   const s = await memoryScope();
   // Record tools: memory/capture.mjs decides (an unbound server records nothing).
+  if (RECORDERS[name] && typeof extras?.elicit === "function") {
+    const declined = await confirmRecord(name, args, extras);
+    if (declined) return declined;
+  }
   if (RECORDERS[name]) return (await captureExplicit({ kind: RECORDERS[name], fields: args, scope: s, host: HOST, mode: CAPTURE })).message;
   if (name === "memory_stats" && s.kind !== "project" && s.kind !== "cross-project") return `scope: ${s.kind}${s.kind === "unbound" ? " (no project signal)" : ""}`;
   if (s.kind === "collision") return COLLISION_TEXT;
@@ -166,7 +185,9 @@ async function callTool(name, args) {
       // Counts for this project only: database-wide counts would describe other projects.
       const st = await svc.stats();
       if (!st) throw new Error(storeUnavailable("no database"));
-      return `scope: ${s.kind === "cross-project" ? "every project (--allow-cross-project)" : `project (${s.source})`} | learnings: ${st.learnings}, user facts: ${st.facts}`;
+      const text = `scope: ${s.kind === "cross-project" ? "every project (--allow-cross-project)" : `project (${s.source})`} | learnings: ${st.learnings}, user facts: ${st.facts}`;
+      // H4a: the same answer as data for clients on 2025-06-18 or later; the text always goes too.
+      return { text, structuredContent: { scope: s.kind, learnings: st.learnings, facts: st.facts } };
     }
     case "user_facts_list":
       return renderFacts(await svc.userFacts());
@@ -183,7 +204,7 @@ async function callTool(name, args) {
 /* Transport: one JSON-RPC message per line                            */
 /* ------------------------------------------------------------------ */
 
-const server = createServer({ serverInfo, instructions: INSTRUCTIONS, packs: [memoryPack({ capture: CAPTURE, call: callTool })] });
+const server = createServer({ serverInfo, instructions: INSTRUCTIONS, packs: [memoryPack({ capture: CAPTURE, call: callTool })], send: (m) => process.stdout.write(JSON.stringify(m) + "\n") });
 const pending = new Set();
 const rl = readline.createInterface({ input: process.stdin, terminal: false });
 
