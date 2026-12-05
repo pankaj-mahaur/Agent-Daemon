@@ -485,6 +485,9 @@ function buildFlows(out, version) {
     fs.copyFileSync(path.join(RUNTIME, rel), dest);
   }
   fs.writeFileSync(path.join(server, "flows.mjs"), FLOWS_SERVER_MAIN);
+  // F1v: the measured cost ranges, when a pass has written them, sit beside server/ (context.mjs readMeasuredFor).
+  const measured = path.join(REPO, "flows", "tiers.measured.json");
+  if (fs.existsSync(measured)) fs.copyFileSync(measured, path.join(plugin, "tiers.measured.json"));
   writeJson(path.join(server, "package.json"), { name: `${PRODUCT.package}-flows`, version, type: "module", private: true });
   fs.mkdirSync(path.join(plugin, "bin"), { recursive: true });
   for (const [name, verb, what] of [["flows-apply", "apply", "Apply or undo a finished run (main thread only)"], ["flows-pointer-check", "pointer-check", "Is this run live? (read-only)"]]) {
