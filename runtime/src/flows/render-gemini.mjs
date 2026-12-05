@@ -20,7 +20,11 @@ export function renderGemini(src, { version = "0.0.0", ...o } = {}) {
     host: GEMINI_HOST,
     spell,
     args: "{{args}}",
-    command: ({ name, desc, body }) => [`commands/${PREFIX}/${name}.toml`, `description = ${JSON.stringify(desc)}\nprompt = ${tomlBasic(body)}\n`],
+    command: ({ name, desc, body }) => {
+      // Gemini expands !{…} (shell), @{…} (files) and {{…}} in a prompt: only {{args}} may reach it.
+      if (/[!@]\{/.test(body + desc) || /\{\{(?!args\}\})/.test(body + desc)) throw new Error(`${name}: Gemini CLI would expand text in this command`);
+      return [`commands/${PREFIX}/${name}.toml`, `description = ${JSON.stringify(desc)}\nprompt = ${tomlBasic(body)}\n`];
+    },
     agent: ({ name, desc, body }) => [`agents/${name}.md`, yamlFront([["name", name], ["description", desc]]) + body],
   });
   const manifest = { name: PREFIX, version, description: "Flows presets: plan, build, review and apply in a workspace (beta, untested on Gemini CLI)." };

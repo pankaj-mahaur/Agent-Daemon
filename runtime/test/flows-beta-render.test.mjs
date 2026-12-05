@@ -69,6 +69,13 @@ for (const [host, h] of Object.entries(HOSTS)) {
     assert.throws(() => renderBeta({ ...SRC, presets: [], blocks: [{ ...SRC.blocks[0], front: { ...SRC.blocks[0].front, name: "recall" } }] }, { host, spell: flatSpelling, args: "", command: ({ name }) => [name, ""], agent: ({ name }) => [name, ""] }), /already listed/);
   });
 
+  test(`${host}: a name used twice (preset and block, or command and role) is refused`, () => {
+    const o = { host, spell: flatSpelling, args: "", command: ({ name, kind }) => [kind + name, ""], agent: ({ name }) => ["a/" + name, ""] };
+    const b = SRC.blocks[0];
+    assert.throws(() => renderBeta({ ...SRC, presets: [], blocks: [b, { ...b, front: { ...b.front } }] }, o), /already listed/);
+    assert.throws(() => renderBeta({ ...SRC, presets: [], blocks: [{ ...b, front: { ...b.front, name: "planner" } }] }, o), /already listed/);
+  });
+
   test(`${host}: goldens`, () => {
     for (const [p, text] of Object.entries(h.tree)) assertGolden(`flows/${host}/${p}`, text);
     assertGolden(`flows/${host}/INDEX`, Object.keys(h.tree).join("\n"));
@@ -78,6 +85,11 @@ for (const [host, h] of Object.entries(HOSTS)) {
 test("held-back presets still render (a missing part fails now, not when they ship)", () => {
   const only = { ...SRC, presets: SRC.presets.filter((s) => BETA_LATER.has(s.name)) };
   assert.doesNotThrow(() => renderCursor(only));
+});
+
+test("Gemini refuses text it would expand", () => {
+  const b = SRC.blocks[0];
+  for (const bad of ["!{ls}", "@{x}"]) assert.throws(() => renderGemini({ ...SRC, presets: [], blocks: [{ ...b, body: b.body + bad }] }), /would expand/, bad);
 });
 
 test("Gemini: commands are TOML with a prompt, args as {{args}}, and a manifest named flow", () => {

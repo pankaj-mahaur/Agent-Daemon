@@ -85,6 +85,7 @@ export function renderBeta(src, { host, profile = "default", server = SERVER_PLA
     const role = r.front.name;
     if (usedBy.later.some((t) => named(t, role)) && !usedBy.now.some((t) => named(t, role))) continue;
     for (const k of Object.keys(r.front)) if (!SOURCE_KEYS.role.includes(k)) throw new Error(`${r.file}: frontmatter key ${k} isn't allowed in a role`);
+    if (listed.has(role)) throw new Error(`${role} is already listed on ${label}`);
     const body = tidy(banner + spell(compose(r.body, { parts, vars: base })));
     const desc = `${spell(compose(r.front.description ?? "", { parts: {}, vars: base }))} (beta, untested on ${label})`;
     put(agent({ name: `${PREFIX}-${role}`, desc, body }));
