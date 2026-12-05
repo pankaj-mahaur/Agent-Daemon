@@ -218,6 +218,12 @@ export async function memoryVerbMain(verb, argv = [], o = {}) {
       return 1;
     }
     if (value === "setup") {
+      // It installs a package and downloads a model: the user's own terminal only.
+      const t = await getToken();
+      if (!t.token) {
+        out(`${PRODUCT.displayName}: semantic recall setup needs your own terminal (${t.refused}).`);
+        return 2;
+      }
       const { spawnSync } = await import("node:child_process");
       out(`Installing ${S.SEMANTIC_LIBRARY}@${S.SEMANTIC_LIBRARY_VERSION} and the ${S.SEMANTIC_MODEL} model into ${S.semanticDir(root)} (one download, about 100 MB with the runtime)...`);
       const r = await S.setupSemantic(root, { spawn: spawnSync });

@@ -63,6 +63,15 @@ test("lexical picks stay and at most one note is added", () => {
   assert.ok(rows.length <= S.SEMANTIC.max);
 });
 
+test("a prompt with no words of its own gets nothing", () => {
+  assert.deepEqual(S.selectPromptHybrid(NOTES, "ok thanks", { promptVec: vec(0), noteVec: (n) => ({ a: vec(0), b: vec(1), c: vec(2) })[n.id] }), []);
+});
+
+test("a slow embedder falls back to lexical after the time limit", async () => {
+  const slow = async () => async () => new Promise(() => {});
+  assert.equal(await S.semanticPick(path.join(ROOT, "slow"), NOTES, "big uploads fail", { embedder: slow, timeoutMs: 50 }), null);
+});
+
 test("no prompt vector, no notes: nothing", () => {
   assert.deepEqual(S.selectPromptHybrid(NOTES, "anything at all", { promptVec: null, noteVec: () => null }), []);
   assert.deepEqual(S.selectPromptHybrid([], "anything at all", { promptVec: vec(0), noteVec: () => null }), []);
@@ -109,6 +118,7 @@ test("the hook uses semantic rows only when the user turned it on", async () => 
   assert.equal(await run(["semantic", "off"], null), 0, "off needs no token");
   assert.equal(await semanticRows(handle, NOTES, "big uploads fail", { root: AD, pick }), null);
   assert.equal(await run(["semantic", "bogus"], null), 1);
+  assert.equal(await run(["semantic", "setup"], null), 2, "setup needs the token");
 });
 
 test("the embedding library is not a dependency of the package", () => {

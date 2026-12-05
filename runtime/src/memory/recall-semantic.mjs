@@ -46,6 +46,8 @@ export const cosine = (a, b) => {
 export function selectPromptHybrid(notes, prompt, { own = null, opts = SEMANTIC, lex = PROMPT, promptVec, noteVec } = {}) {
   if (!notes.length || !promptVec) return [];
   const q = promptQuery(prompt, { own });
+  // A prompt with no words of its own ("ok thanks") gets nothing, as in lexical recall.
+  if (!q.size) return [];
   const ix = indexNotes(notes);
   const lexScore = new Map(q.size ? scoreNotes(ix, q).map((r) => [r.note.id, r]) : []);
   const rows = notes.map((note) => {
@@ -128,7 +130,7 @@ const key = (text) => createHash("sha256").update(`${SEMANTIC_MODEL}\n${text}`).
  * Vectors for notes, from a file cache keyed by text hash (a note's vector is computed
  * once). Best-effort: a damaged cache is rebuilt.
  */
-export async function noteVectors(root, embed, notes) {
+export async function noteVectors(root, embed, notes, { batch = 64 } = {}) {
   const file = path.join(semanticDir(root), "vectors.json");
   let cache = {};
   try {
@@ -136,14 +138,16 @@ export async function noteVectors(root, embed, notes) {
   } catch {
     cache = {};
   }
-  const missing = [...new Set(notes.map((n) => n.text).filter((t) => !cache[key(t)]))];
+  // At most `batch` new vectors per call: a cold cache fills over a few prompts.
+  const missing = [...new Set(notes.map((n) => n.text).filter((t) => !cache[key(t)]))].slice(0, batch);
   if (missing.length) {
     const vecs = await embed(missing);
     missing.forEach((t, i) => (cache[key(t)] = Buffer.from(vecs[i].buffer, vecs[i].byteOffset, vecs[i].byteLength).toString("base64")));
     try {
       fs.mkdirSync(path.dirname(file), { recursive: true });
-      fs.writeFileSync(file + ".tmp", JSON.stringify(cache));
-      fs.renameSync(file + ".tmp", file);
+      const tmp = `${file}.${process.pid}.tmp`;
+      fs.writeFileSync(tmp, JSON.stringify(cache));
+      fs.renameSync(tmp, file);
     } catch {
       // cache only
     }
@@ -160,15 +164,23 @@ export async function noteVectors(root, embed, notes) {
  * Prompt recall with embeddings when they are on and ready, else null (the caller
  * falls back to lexical). Never throws.
  */
-export async function semanticPick(root, notes, prompt, { own = null, max = SEMANTIC.max, embedder = loadEmbedder } = {}) {
-  try {
+export async function semanticPick(root, notes, prompt, { own = null, max = SEMANTIC.max, embedder = loadEmbedder, timeoutMs = 3000 } = {}) {
+  let timer;
+  const work = (async () => {
     const embed = await embedder(root);
     if (!embed) return null;
     const [promptVec] = await embed([prompt]);
     const noteVec = await noteVectors(root, embed, notes);
     return selectPromptHybrid(notes, prompt, { own, opts: { ...SEMANTIC, max }, promptVec, noteVec });
+  })();
+  try {
+    // Past the time limit the prompt gets lexical recall (the work may still fill the cache).
+    return await Promise.race([work, new Promise((r) => (timer = setTimeout(() => r(null), timeoutMs)))]);
   } catch {
     return null;
+  } finally {
+    clearTimeout(timer);
+    work.catch(() => {});
   }
 }
 
@@ -186,6 +198,10 @@ export async function setupSemantic(root, { spawn, npm = process.platform === "w
   }
   const embed = await loadEmbedder(root, { allowRemote: true });
   if (!embed) return { ok: false, step: "model", detail: "the model could not be downloaded or loaded" };
-  await embed(["warm up"]);
+  try {
+    await embed(["warm up"]);
+  } catch (e) {
+    return { ok: false, step: "model", detail: String(e?.message ?? e) };
+  }
   return { ok: modelPresent(root), step: "done", detail: modelDir(root) };
 }

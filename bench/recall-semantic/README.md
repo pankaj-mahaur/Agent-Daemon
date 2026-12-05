@@ -49,3 +49,5 @@ none        prompts  16  returned   0  precision   n/a (0/0)  recall   n/a (0/0)
 ```
 
 **Reading: it does not beat lexical.** Recall rose (0.803 → 0.833, two more relevant notes) and false on empty stayed 0, but precision fell 0.031 (0.964 → 0.933), past the 0.02 allowed. Of the five notes the hybrid added, two were wrong. It still clears the plan's 0.8 bar. Semantic recall therefore stays **off by default**, opt-in only. Not tuned after the run.
+
+**After the run (review fixes, not tuning):** a prompt with no words of its own now gets nothing (as in lexical recall), the hook falls back to lexical after 3 s, and a cold cache fills at most 64 notes per prompt. The thresholds are unchanged. The held-out set was not re-run: this change can only remove notes from prompts with no query words, and the `none` tag already returned nothing.
