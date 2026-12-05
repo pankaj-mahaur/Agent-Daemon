@@ -13,12 +13,14 @@ import path from "node:path";
 
 export const BUDGETS = Object.freeze({
   // Measured 5 Dec 2026: 196 files, 1,984,414 bytes.
-  // 5 Dec 2026, Phase D: 228 files, 2,165,097 bytes; raised to 230. Each addition is reached from
+  // 5 Dec 2026, Phase D: 230 files, 2,193,201 bytes; raised to 230. Each addition is reached from
   // the package's own entries: G2.1 memory/regress.mjs (report read side); G1.2
   // hooks/host-adapters.mjs (dispatcher); G4.2/G4.3 hooks/claim-check.mjs, memory/claims.mjs,
   // memory/session-extras.mjs (the Stop route, the schema v7 migration); G1.4
   // memory/rule-sync-cli.mjs and rules/sync.mjs (the package CLI's `rules sync`, lazy-loaded);
-  // G2.2 memory/anchors/tables.mjs (the schema v9 migration, recall's anchor flags).
+  // G2.2 memory/anchors/tables.mjs (the schema v9 migration, recall's anchor flags); G4.1c
+  // rules/audit.mjs (the rule hook's audit rows) and rules/native-mirrors.mjs (the package CLI's
+  // `rules mirror`, and uninstall removes mirrors).
   "memory-package": Object.freeze({
     maxFiles: 230,
     maxBytes: 2_300_000,
@@ -32,10 +34,11 @@ export const BUDGETS = Object.freeze({
   // G4.2/G4.3: the Stop route runs hooks/claim-check.mjs (memory/claims.mjs), and opening the
   // store runs the schema v7 migration (memory/session-extras.mjs); the config verbs stay CLI-only.
   // G2.2: opening the store runs the schema v9 migration and recall reads the anchor flags
-  // (memory/anchors/tables.mjs). Measured 151 files, 1,350,509 bytes. G1.4 rule sync and G3.2
-  // session search add nothing here.
+  // (memory/anchors/tables.mjs). G4.1c: the rule hook appends audit rows (rules/audit.mjs).
+  // Measured 152 files, 1,355,051 bytes. G1.4 rule sync, G3.2 session search and the G4.1c
+  // native mirrors add nothing here.
   "plugin-server": Object.freeze({
-    maxFiles: 151,
+    maxFiles: 152,
     maxBytes: 1_400_000,
     // The installer and the CLI never run inside a plugin; a plugin can't install npm packages.
     forbiddenPaths: [/^src\/engine\//, /^src\/harness\//, /^src\/tui\//, /^src\/cli-full\.mjs$/, /^src\/cli\.mjs$/, /^src\/instrument\.mjs$/, /^src\/auth\//, /^src\/orchestration\//, /^src\/daemon\//, /^src\/memory-install\//],

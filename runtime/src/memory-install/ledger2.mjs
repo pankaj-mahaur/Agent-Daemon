@@ -5,7 +5,8 @@
 //   item = { id, host, kind, file, locator, value, canonicalSha256, preExisted,
 //            installedAt, updatedAt, version, source? }
 //   kind:    "mcp" (the MCP server entry), "hook" (one hook handler), "env" (one
-//            variable, e.g. the agent-shell marker), "skill-dir" (a skill folder)
+//            variable, e.g. the agent-shell marker), "skill-dir" (a skill folder),
+//            "native-rule" (one opt-in native rule mirror, rules/native-mirrors.mjs)
 //   locator: what finds the item by content, never by position:
 //            mcp {key, scope?} · hook {event, step, script} · env {path: [...keys]} · skill-dir {name}
 //   source:  "v1" while the item mirrors a v1 record; a direct write clears it.
@@ -244,6 +245,8 @@ export function carriesIdentity(item, live) {
   const text = slashes(typeof live === "string" ? live : JSON.stringify(live));
   if (item.kind === "mcp") return item.locator?.key === PRODUCT.mcpServerKey && AD_PATHS.some((re) => re.test(text));
   if (item.kind === "hook") return AD_PATHS.some((re) => re.test(text));
+  // A native rule mirror (G4.1c): the exact entry ad wrote, found by its text.
+  if (item.kind === "native-rule") return typeof live === "string" && live === item.value;
   if (item.kind === "env") return Array.isArray(item.locator?.path) && item.locator.path.at(-1) === "AD_TOOL_SHELL" && String(live) === "1";
   return false;
 }
