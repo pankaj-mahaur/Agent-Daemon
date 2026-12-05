@@ -583,8 +583,10 @@ against the real run mechanics and costs no tokens; it proves the harness and it
 model. `--live` needs an explicit `--budget-tokens` and `--yes-spend-tokens`, prints its estimate
 first and cuts coexistence evals, then paraphrased triggers, then repeats (20 → 10), never the
 leak gate. A live pass writes the measured token, time and prompt ranges to
-`flows/tiers.measured.json` (reader: `runtime/src/flows/measured.mjs`), which `flows context`'s cost
-line will print; until then it says "not yet measured". The README has the owner's commands.
+`flows/tiers.measured.json` (reader: `runtime/src/flows/measured.mjs`). `flows context`'s cost line
+doesn't read that file yet: today it prints the caps (agents, wave, rounds) only. The README has the
+owner's commands, and says why the full gate set's estimate (about 13 M tokens) is above the 10 M
+cap: the cut order brings a live pass under it, and never cuts the leak gate.
 
 ## Known limits
 

@@ -80,6 +80,7 @@ git grep -nIE "sk-[A-Za-z0-9]{20}|ghp_[A-Za-z0-9]{20}|AKIA[0-9A-Z]{16}|BEGIN [A-
 - Fill the name/path/client list from the user's memory and the machine (`$USER`, home folder, other repos the user works on). The repo URL `pankaj-mahaur/Agent-Daemon` and the SECURITY.md contact are the project's public identity and stay.
 - Internal working material stays local and ignored: `docs/plans/`, `docs/research/`, `.out-of-scope/`, `HANDOFF.md`, `FUTURE-*-PLAN.md`, `.agent-daemon/`, `.claude/*` (except `.claude/skills/`), scratch scripts, logs, `graphify-out/`. A new kind of internal file gets a `.gitignore` rule (`git rm --cached` if it was tracked; the local copy stays).
 - Test data, goldens and examples use generic names (`shop-app`, `marketing-site`, `Sam`, `D:\…\work\app`), never the user's projects or plan.
+- **Flows packs** (`flows/packs/**`): run `node runtime/scripts/check-flows-pack.mjs` with `AD_PACK_PERSONAL_TERMS` set to a local, untracked file of private names (one per line). Without it the check sweeps structural patterns only (paths, emails, Hinglish), not names; CI runs it that way.
 - Never rewrite published history to remove something (no force push) without the user's explicit OK; untrack and ignore instead, and say what is still in history.
 
 ### 6. Verify, then push
