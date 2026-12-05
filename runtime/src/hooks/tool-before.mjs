@@ -33,6 +33,8 @@ import { PRODUCT } from "../product.mjs";
 import * as SPW from "./self-protect-words.mjs";
 import { FAMILY_TEXT } from "../rules/policy.mjs";
 import { currentBranch, defaultBranches, upstreamMerge } from "./git-branch.mjs";
+import { anyAccepted, readAccepted } from "../rules/policy-store.mjs";
+import { evaluatePolicy } from "../rules/project-policy.mjs";
 
 const OS = { win32: "windows", darwin: "macos" };
 const WRITE_TOOLS = new Set(["Write", "Edit", "MultiEdit", "NotebookEdit", "apply_patch"]);
@@ -425,10 +427,113 @@ function renderPolicy(input, { host, cmd, name, id, what, family, callId, more }
 export function toolBefore(input, opts = {}) {
   const sp = opts.selfProtect ?? null;
   if (sp?.decision === "deny") return selfProtected(sp, input, opts);
-  const out = rulesBefore(input, opts);
+  const out = mergePolicy(rulesBefore(input, opts), projectPolicyGuarded(input, opts));
   if (sp?.decision === "ask" && out?.hookSpecificOutput?.permissionDecision !== "deny") return selfProtected(sp, input, opts);
   return out;
 }
+
+// ---- the project policy (Phase D G4.1b), judged alongside the rules ----------------------
+
+const RANK = { deny: 3, ask: 2, allow: 1 };
+const decisionOf = (o) => o?.hookSpecificOutput?.permissionDecision ?? null;
+
+/** The stricter of the rules' answer and the policy's (deny > ask > a notice > nothing). */
+export function mergePolicy(rules, policy) {
+  if (!policy) return rules;
+  if (!rules) return policy;
+  const r = RANK[decisionOf(rules)] ?? 0;
+  const p = RANK[decisionOf(policy)] ?? 0;
+  const lead = p > r ? policy : rules;
+  const other = lead === rules ? policy : rules;
+  const notice = [lead.systemMessage, other.systemMessage].filter(Boolean).join(" · ");
+  return notice ? { ...lead, systemMessage: notice } : lead;
+}
+
+/** Fail-open wrapper: a crash in the policy check lets the call run, with a notice and a log line. */
+function projectPolicyGuarded(input, opts) {
+  try {
+    return projectPolicyBefore(input, opts);
+  } catch (err) {
+    opts.onCheckFail?.(`project policy: ${String(err?.message ?? err).slice(0, 200)}`);
+    return noticeOnly(opts.host ?? "claude", `${PRODUCT.displayName}: couldn't check this call against the project policy, so it ran unchecked`);
+  }
+}
+
+/** The nearest existing folders of the absolute paths a call names (at most 8). */
+export function namedDirs(input, platform = process.platform) {
+  const tin = input?.tool_input && typeof input.tool_input === "object" ? input.tool_input : {};
+  const texts = [tin.file_path, tin.notebook_path, tin.path, tin.command, tin.patch, tin.input].flat().filter((v) => typeof v === "string");
+  const abs = platform === "win32" ? /(?:^|[\s'"=(])([A-Za-z]:[\\/][^\s'"`;|&<>)]*)/g : /(?:^|[\s'"=(])(\/[^\s'"`;|&<>)]*)/g;
+  const out = new Set();
+  for (const t of texts) {
+    for (const m of t.matchAll(abs)) {
+      let d = m[1];
+      for (let i = 0; i < 64 && d; i++) {
+        try {
+          if (fs.statSync(d).isDirectory()) break;
+        } catch {
+          // not there (yet): its parent
+        }
+        const up = path.dirname(d);
+        if (up === d) break;
+        d = up;
+      }
+      if (d && d !== path.parse(d).root) out.add(d);
+      if (out.size >= 8) return [...out];
+    }
+  }
+  return [...out];
+}
+
+/** The accepted project policy for the folders this call runs in (git top, main checkout, the folder). */
+export function projectPolicyBefore(input, { host = "claude", env = process.env, root, platform = process.platform, realpath = realOf, log = null, now = Date.now(), store = null } = {}) {
+  const ps = store ?? POLICY_STORE;
+  const rootOpts = root ? { root } : {};
+  if (!ps.anyAccepted(rootOpts)) return null;
+  const sessionDir = host === "claude" ? env.CLAUDE_PROJECT_DIR || null : null;
+  const callDir = input?.cwd || null;
+  const seen = new Set();
+  let found = null;
+  // Also the folders of absolute paths the call names: a write into a project from a
+  // workdir outside it (Codex sends no project folder) still meets that project's policy.
+  for (const dir of [callDir, sessionDir, ...namedDirs(input, platform)].filter(Boolean)) {
+    const real = realpath(dir) ?? dir;
+    const git = gitRoots(real, { platform });
+    for (const cand of [git?.top, git?.main, real, dir].filter(Boolean)) {
+      if (seen.has(cand)) continue;
+      seen.add(cand);
+      const rec = ps.readAccepted(cand, { ...rootOpts, platform });
+      if (rec?.error) return noticeOnly(host, `${PRODUCT.displayName}: ${rec.error}, so this call ran without the project policy`);
+      if (rec) {
+        found = { rec, projectRoot: cand };
+        break;
+      }
+    }
+    if (found) break;
+  }
+  if (!found) return null;
+  const call = callOf(input, { host, platform, root: found.projectRoot });
+  call.project_root = found.projectRoot;
+  const res = ps.evaluatePolicy(found.rec.policy, call);
+  if (!res) return null;
+  const cmd = "ad";
+  const lead = res.hits.find((h) => h.effect === res.decision) ?? res.hits[0];
+  const why = lead.reason ? ` (${neutralText(lead.reason) || "a project policy entry"})` : "";
+  const more = res.hits.length > 1 ? ` (+${res.hits.length - 1} more)` : "";
+  const notice = `${PRODUCT.displayName} project policy ${lead.origin.replace(/^policy:/, "")}${more}: ${lead.what}${why} · review: \`${cmd} rules policy show\``;
+  const out = toolDecision(res.decision, {
+    host,
+    permissionMode: input?.permission_mode,
+    reason: res.decision === "deny" ? `The project policy (${lead.origin.replace(/^policy:/, "")}: ${lead.what}) stops this call. Tell the user; only they can change the policy.` : `The project policy (${lead.origin.replace(/^policy:/, "")}: ${lead.what}) asks before this call.`,
+    notice,
+  });
+  const final = out.hookSpecificOutput.permissionDecision;
+  const writeLog = log ?? ((e) => appendRuleEvent(e, root ? { root, now } : { now }));
+  writeLog({ project: null, policy: res.hits.map((h) => h.origin), decision: final === "deny" ? "stopped" : "asked", host, mode: typeof input?.permission_mode === "string" ? input.permission_mode.slice(0, 40) : null });
+  return out;
+}
+
+const POLICY_STORE = { anyAccepted, readAccepted, evaluatePolicy };
 
 // A self-protection decision, counted in the rule events (report's rules section, D20): its
 // class only, never the command.

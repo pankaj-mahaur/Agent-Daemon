@@ -77,6 +77,8 @@ export async function rulesMain(argv = [], o = {}) {
   const name = PRODUCT.displayName;
   const fromAgent = env.AD_TOOL_SHELL === "1" || !isTTY();
   const sub = argv[0] ?? "list";
+  // The project policy (Phase D G4.1b): its own subcommands (memory/policy-cli.mjs).
+  if (sub === "policy") return (await import("./policy-cli.mjs")).policyMain(argv.slice(1), { ...o, out, env, isTTY, command });
   if (sub === "--help" || sub === "-h" || sub === "help") {
     out(rulesUsage({ fromAgent, command }));
     return 0;

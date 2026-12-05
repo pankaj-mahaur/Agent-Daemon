@@ -32,6 +32,11 @@ All notable changes to agent-daemon. Format: [Keep a Changelog](https://keepacha
 - **Test runs no longer leave folders in the temp folder.** A full run used to leave about 50 (`ad-uph`, `ad-apply-dedup`, `ad-journal`, `agent-daemon-launch`, `ad-drain`, `ad-tmux` and others), and hundreds with the real home (one `ad-test-locks-<pid>` and `ad-test-launch-<pid>` per test process). Those per-process folders are now removed when the process exits; the engine removes its temp launch folder when it exits; and each leaking test file removes its folders when done.
 - **The real-engine terminal UI test no longer leaves an empty `/tmp/.git`.** The engine's Linux sandbox mounted a read-only `.git` inside its writable `/tmp` root, and while that folder existed 5 other tests failed. The test engine home now keeps `/tmp` and `$TMPDIR` out of the sandbox's writable roots.
 
+### Held for after the launch
+
+- Project policy (`policy.yml`): protected paths, production targets and command rules, judged beside your rules before each tool call. It takes effect only after you accept the text you reviewed with `ad rules policy accept --sha <sha>`, and an unreadable policy never blocks a call. `ad rules policy show|check|drop`.
+- Rule-conflict report: `ad rules policy conflicts` lists contradicting and shadowed entries across your rules and the accepted policy; `ad doctor` shows a `rules.conflicts` line.
+
 ## [3.2.0] — 2026-11-16
 
 ### Added
