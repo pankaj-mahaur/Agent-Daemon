@@ -94,6 +94,7 @@ test("retention: prompts past 90 days are not kept, and are pruned later", async
   const later = new Date(NOW.getTime() + 2 * 86_400_000);
   assert.equal(S.searchSessions(h, { query: "invoice", projectId: "p1", now: later }).length, 0, "expired rows never match");
   assert.equal(S.pruneSessions(h, { now: later }), 1);
+  assert.equal(h.get("SELECT COUNT(*) AS n FROM session_snippets_fts WHERE session_snippets_fts MATCH 'ancient'").n, 0);
   h.close();
 });
 
@@ -114,7 +115,7 @@ test("secure-delete and off: rows gone and the text is no longer in the database
   await S.indexSessions(h, { projectId: "p2", cwd: "/w/b", now: NOW, list: fakeList, read: reader([P("cc:2", "other project words")]) });
   h.raw.prepare("PRAGMA wal_checkpoint(TRUNCATE)").get();
   assert.ok(readFileSync(file).includes(marker), "the text is on disk before");
-  assert.equal(S.secureDeleteSessions(h, { projectId: "p1" }), 1);
+  assert.deepEqual(S.secureDeleteSessions(h, { projectId: "p1" }), { deleted: 1, compacted: true });
   assert.equal(h.get("SELECT COUNT(*) AS n FROM session_snippets").n, 1, "the other project stays");
   const onDisk = () => readFileSync(file).includes(marker) || (existsSync(file + "-wal") && readFileSync(file + "-wal").includes(marker));
   assert.equal(onDisk(), false, "the text is gone from the file and the WAL");

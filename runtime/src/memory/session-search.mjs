@@ -42,12 +42,11 @@ export function sessionSearchEnabled(handle) {
   }
 }
 
-/** Turn session search on or off. Off wipes every snippet (secureDeleteSessions). */
+/** Turn session search on or off. Off wipes every snippet (secureDeleteSessions). → {mode, deleted, compacted} */
 export function setSessionSearch(handle, mode, { now = new Date() } = {}) {
   if (!["on", "off"].includes(mode)) throw new Error("session search: on or off");
   putSetting(handle, SESSION_SEARCH_SETTING, mode, { now });
-  if (mode === "off") secureDeleteSessions(handle);
-  return mode;
+  return mode === "off" ? { mode, ...secureDeleteSessions(handle) } : { mode, deleted: 0, compacted: true };
 }
 
 /** A prompt as it may be kept: secrets masked, home as ~, clipped; null when not keepable. */
@@ -57,34 +56,55 @@ export function snippetOf(text, { home = os.homedir() } = {}) {
   return t.length > SNIPPET_CHARS ? `${t.slice(0, SNIPPET_CHARS - 1)}…` : t;
 }
 
-/** Delete rows past retention. → rows deleted */
+/** Run fn with secure_delete on, restoring the connection's earlier setting. */
+function withSecureDelete(raw, fn) {
+  // Plain PRAGMA statements: both drivers (better-sqlite3, node:sqlite) run them.
+  const prior = Object.values(raw.prepare("PRAGMA secure_delete").get() ?? {})[0];
+  raw.exec("PRAGMA secure_delete = ON");
+  try {
+    return fn();
+  } finally {
+    raw.exec(`PRAGMA secure_delete = ${Number(prior) === 1 ? "ON" : "OFF"}`);
+  }
+}
+
+/**
+ * Delete rows past retention, with secure_delete on and the FTS index merged so the
+ * expired text is not left in free pages or old index segments. → rows deleted
+ */
 export function pruneSessions(handle, { now = new Date(), days = SESSION_RETENTION_DAYS } = {}) {
   const cutoff = new Date(now.getTime() - days * DAY_MS).toISOString();
-  return handle.run("DELETE FROM session_snippets WHERE at < ?", [cutoff]).changes ?? 0;
+  return withSecureDelete(handle.raw, () => {
+    const n = handle.run("DELETE FROM session_snippets WHERE at < ?", [cutoff]).changes ?? 0;
+    if (n) handle.raw.exec("INSERT INTO session_snippets_fts(session_snippets_fts) VALUES ('optimize')");
+    return n;
+  });
 }
 
 /**
  * Wipe snippets (one project's, or all) so the text is gone from the file: secure_delete
  * zeroes freed content, the FTS index is merged so no old segment keeps a term, VACUUM
- * rewrites the file and the WAL is truncated. → rows deleted
+ * rewrites the file and the WAL is truncated. → {deleted, compacted}
  */
 export function secureDeleteSessions(handle, { projectId = null } = {}) {
   const raw = handle.raw;
-  // Plain PRAGMA statements: both drivers (better-sqlite3, node:sqlite) run them.
-  const prior = Object.values(raw.prepare("PRAGMA secure_delete").get() ?? {})[0];
-  raw.exec("PRAGMA secure_delete = ON");
-  try {
-    const n = projectId
+  const n = withSecureDelete(raw, () => {
+    const d = projectId
       ? handle.run("DELETE FROM session_snippets WHERE project_id = ?", [projectId]).changes
       : handle.run("DELETE FROM session_snippets").changes;
     // The next index reads every transcript again (within retention).
     handle.run("DELETE FROM memory_settings WHERE key = ? OR key LIKE ?", projectId ? [`${SESSION_INDEXED_SETTING}:${projectId}`, ""] : [SESSION_INDEXED_SETTING, `${SESSION_INDEXED_SETTING}:%`]);
     raw.exec("INSERT INTO session_snippets_fts(session_snippets_fts) VALUES ('optimize')");
+    return d ?? 0;
+  });
+  try {
     raw.exec("VACUUM");
     raw.prepare("PRAGMA wal_checkpoint(TRUNCATE)").get();
-    return n ?? 0;
-  } finally {
-    raw.exec(`PRAGMA secure_delete = ${Number(prior) === 1 ? "ON" : "OFF"}`);
+    return { deleted: n, compacted: true };
+  } catch {
+    // Another connection holds the file: rows are gone and freed pages were zeroed, but
+    // the file was not rewritten; the caller says so and a re-run finishes it.
+    return { deleted: n, compacted: false };
   }
 }
 
@@ -107,6 +127,7 @@ export async function indexSessions(handle, o) {
   const cutoff = now.getTime() - SESSION_RETENTION_DAYS * DAY_MS;
   const key = `${SESSION_INDEXED_SETTING}:${o.projectId}`;
   const last = Number(getSetting(handle, key)) || 0;
+  const mark = Date.now();
   const src = list({ env: o.env, home, cwd: o.cwd });
   const fresh = (f) => f.mtimeMs >= Math.max(last, cutoff);
   const sources = { ...src, claude: { ...src.claude, files: src.claude.files.filter(fresh) }, codex: { ...src.codex, files: src.codex.files.filter(fresh) } };
@@ -125,7 +146,8 @@ export async function indexSessions(handle, o) {
       added += ins.run(o.projectId, p.host === "codex" ? "codex" : "claude", p.session ? String(p.session).slice(0, 128) : null, String(p.id), new Date(p.ts).toISOString(), snippet, scopeToken(o.projectId)).changes;
     }
   })();
-  putSetting(handle, key, String(now.getTime()), { now });
+  // The time the files were listed: a prompt written while reading is read next time.
+  putSetting(handle, key, String(Math.min(mark, now.getTime())), { now });
   return { added, skipped };
 }
 

@@ -9,6 +9,7 @@
 import path from "node:path";
 import { PRODUCT } from "../product.mjs";
 
+const PENDING = ": the database is busy, so the file was not compacted yet; run `ad memory sessions delete --all-projects` again";
 const USAGE = "usage: ad memory sessions on|off|status|index|search <words…> [--all-projects] [--json]|delete [--all-projects]";
 
 /**
@@ -52,14 +53,14 @@ export async function sessionsMain(argv = [], o = {}) {
   }
   if (verb === "off") {
     const was = S.sessionStats(handle).all;
-    S.setSessionSearch(handle, "off", { now });
-    out(`Session search is off: ${was} snippet${was === 1 ? "" : "s"} wiped (secure delete). Nothing is read or kept.`);
-    return 0;
+    const r = S.setSessionSearch(handle, "off", { now });
+    out(`Session search is off: ${was} snippet${was === 1 ? "" : "s"} deleted${r.compacted ? " (secure delete)" : PENDING}. Nothing is read or kept.`);
+    return r.compacted ? 0 : 1;
   }
   if (verb === "delete") {
-    const n = S.secureDeleteSessions(handle, { projectId: o.allProjects ? null : projectId });
-    out(`${n} snippet${n === 1 ? "" : "s"} wiped (secure delete)${o.allProjects ? " in every project" : " in this project"}.`);
-    return 0;
+    const r = S.secureDeleteSessions(handle, { projectId: o.allProjects ? null : projectId });
+    out(`${r.deleted} snippet${r.deleted === 1 ? "" : "s"} deleted${o.allProjects ? " in every project" : " in this project"}${r.compacted ? " (secure delete)" : PENDING}.`);
+    return r.compacted ? 0 : 1;
   }
   if (!S.sessionSearchEnabled(handle)) {
     out(`Session search is off: nothing is kept. Turn on in your own terminal: ad memory sessions on`);
