@@ -13,6 +13,7 @@
 // approved parsers, and better-sqlite3 as an optional driver (node:sqlite is used
 // when it is missing).
 
+import { checkBudget } from "./closure-budgets.mjs";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -94,7 +95,8 @@ if (code !== null) process.exitCode = code;
 
 export function build({ out = TEMPLATE } = {}) {
   const c = closure();
-  if (c.problems.length) throw new Error(`memory package closure:\n  ${c.problems.join("\n  ")}`);
+  const problems = [...c.problems, ...checkBudget("memory-package", c, RUNTIME)];
+  if (problems.length) throw new Error(`memory package closure:\n  ${problems.join("\n  ")}`);
   const tpl = JSON.parse(fs.readFileSync(path.join(TEMPLATE, "package.json"), "utf8"));
   const runtimeVersion = JSON.parse(fs.readFileSync(path.join(RUNTIME, "package.json"), "utf8")).version;
   if (tpl.version !== runtimeVersion) throw new Error(`packages/${PRODUCT.package}/package.json is ${tpl.version}, the runtime ${runtimeVersion}: bump them together`);
