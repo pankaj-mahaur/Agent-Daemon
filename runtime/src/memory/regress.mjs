@@ -8,7 +8,8 @@
 //                        program name). Violation: one of the named programs ran.
 //   forbidden-pattern    files that must not be written (a folder glob, "dist/*.js").
 //                        Relevant: the session wrote any file. Violation: it wrote a file
-//                        under one of the globs.
+//                        directly in that folder with that extension (the log keeps only
+//                        a hash of the glob, so subfolders can't match).
 //   required-convention  after touching a scope, a program must run ("npm" after editing
 //                        "src/*.mjs"). Relevant: the session touched the scope. Violation:
 //                        none of the named programs ran at or after its last touch.
@@ -30,6 +31,7 @@ import { toolEventsEnabled, hashGlob, pathGlob } from "./tool-events.mjs";
 import { isoWeek, weekWindows } from "./weekly.mjs";
 
 export const CHECKS_SETTING = "regress_checks";
+export const NEXT_SETTING = "regress_checks_next";
 export const CHECK_KINDS = ["forbidden-command", "forbidden-pattern", "required-convention", "must-mention"];
 export const WRITE_TOOLS = new Set(["Edit", "Write", "MultiEdit", "NotebookEdit", "apply_patch", "edit", "write"]);
 const FAMILY = /^[a-z0-9][a-z0-9._+-]{0,31}$/;
@@ -38,11 +40,20 @@ const MAX_CHECKS = 200;
 const list = (v) => (Array.isArray(v) ? v : v == null ? [] : [v]).map((x) => String(x).trim()).filter(Boolean);
 
 /** A glob as the tool-event log hashes it: "src/a/*.mjs" stays, a file path becomes its glob. */
-export function normalizeGlob(g) {
-  const s = String(g ?? "").trim().replace(/\\/g, "/").replace(/^\.\//, "");
+// Only "<folder>/*<.ext>" can ever match: the log hashes exactly that shape, with the
+// extension lowercased. Anything else (**, *.js anywhere, a path outside the project)
+// would never match and read as a false 0%, so it is refused.
+export function normalizeGlob(g, cwd = process.cwd()) {
+  let s = String(g ?? "").trim().replace(/\\/g, "/").replace(/^\.\//, "");
   if (!s) return null;
-  if (s.includes("*")) return s;
-  return pathGlob(s);
+  if (s.includes("*")) {
+    const m = /^((?:[^*/]+\/)*)\*(\.[A-Za-z0-9_-]+)?$/.exec(s);
+    if (!m || s.startsWith("/") || /^[A-Za-z]:/.test(s)) throw new Error(`"${s}" is not a folder glob like src/memory/*.mjs (one folder, no **, no absolute path)`);
+    return `${m[1]}*${(m[2] ?? "").toLowerCase()}`;
+  }
+  const base = String(cwd || "").replace(/\\/g, "/").replace(/\/+$/, "");
+  if (/^(\/|[A-Za-z]:\/|~)/.test(s) && !(base && s.startsWith(base + "/"))) throw new Error(`"${s}" is outside this project: give a path inside it, or a glob like src/*.mjs`);
+  return pathGlob(s, base);
 }
 
 /**
@@ -109,9 +120,12 @@ function writeChecks(handle, checks, now) {
 export function addCheck(handle, spec, { now = new Date() } = {}) {
   const checks = readChecks(handle);
   if (checks.length >= MAX_CHECKS) throw new Error(`at most ${MAX_CHECKS} checks`);
-  const next = checks.reduce((m, c) => Math.max(m, Number(c.id.slice(1)) || 0), 0) + 1;
+  // Ids never come back after a remove: the counter only grows.
+  const stored = Number(getSetting(handle, NEXT_SETTING));
+  const next = Math.max(Number.isInteger(stored) ? stored : 1, checks.reduce((m, c) => Math.max(m, Number(c.id.slice(1)) || 0), 0) + 1);
   const check = { id: `c${next}`, ...makeCheck(spec) };
   writeChecks(handle, [...checks, check], now);
+  putSetting(handle, NEXT_SETTING, String(next + 1), { now });
   return check;
 }
 
@@ -191,7 +205,15 @@ export function repeatMistakeRate(handle, { weeks = 4, now = Date.now(), checks,
   const to = windows[windows.length - 1].to;
   let rows;
   try {
-    rows = handle.all("SELECT id, at, session_id, tool, family, path_hash FROM tool_events WHERE at >= ? AND at < ? ORDER BY at, id", [from, to]);
+    // Every event of each session seen in the window, so a session that began earlier is
+    // judged whole and filed under the week of its true first event.
+    rows = handle.all(
+      `SELECT id, at, session_id, tool, family, path_hash FROM tool_events
+        WHERE (session_id IS NULL AND at >= ? AND at < ?)
+           OR session_id IN (SELECT DISTINCT session_id FROM tool_events WHERE session_id IS NOT NULL AND at >= ? AND at < ?)
+        ORDER BY at, id`,
+      [from, to, from, to]
+    );
   } catch {
     return empty("tool-events-off");
   }
@@ -254,7 +276,7 @@ export function cannotMeasure(reason, command = (v) => `ad ${v}`) {
 export function regressLines(r, { share = false, command } = {}) {
   if (!r) return [];
   if (!r.measurable) return [`  Repeat-mistake rate         ${cannotMeasure(r.reason, command)}`];
-  const lines = [`  Repeat-mistake rate         ${r.total.violations} of ${r.total.relevant} relevant (${pct(r.total.rate)}, lower is better; ${r.checks} check${r.checks === 1 ? "" : "s"})`];
+  const lines = [`  Repeat-mistake rate         ${r.total.violations} of ${r.total.relevant} relevant (${pct(r.total.rate)}, lower is better; ${r.checks} check${r.checks === 1 ? "" : "s"}; this machine, every project)`];
   lines.push(`    by week                   ${r.weeks.map((w) => `${w.week} ${pct(w.rate)}`).join(", ")}`);
   if (r.total.unmeasured) lines.push(`    unmeasured (no transcript) ${r.total.unmeasured}`);
   if (!share) for (const p of r.perCheck.filter((p) => p.violations)) lines.push(`    ${p.id} ${p.what}: ${p.violations} of ${p.relevant}`);
@@ -271,6 +293,11 @@ const USAGE = [
   "  (add takes --learning <id> to link the lesson the check comes from)",
   "memory regress remove <id>",
 ];
+
+/** The rate with no check text (program names, globs, phrases): for --share. */
+export function shareSafe(r) {
+  return r ? { ...r, perCheck: r.perCheck.map(({ what, ...rest }) => rest) } : r;
+}
 
 /** `ad memory regress ...` → exit code */
 export async function regressMain(argv, { out = (l) => console.log(l), handle: given, now = Date.now(), command = (v) => `ad ${v}` } = {}) {
@@ -296,6 +323,10 @@ export async function regressMain(argv, { out = (l) => console.log(l), handle: g
     const spec = { kind, families: [], globs: [], scope: [], require: [], phrases: [] };
     for (let i = 0; i < args.length; i++) {
       const a = args[i];
+      if (["--scope", "--require", "--phrase", "--learning", "--note"].includes(a) && (args[i + 1] === undefined || args[i + 1].startsWith("--"))) {
+        out(`${a} needs a value`);
+        return 1;
+      }
       if (a === "--scope") spec.scope.push(args[++i]);
       else if (a === "--require") spec.require.push(args[++i]);
       else if (a === "--phrase") spec.phrases.push(args[++i]);
@@ -333,7 +364,13 @@ export async function regressMain(argv, { out = (l) => console.log(l), handle: g
   let json = false;
   let check = false;
   for (let i = 0; i < argv.length; i++) {
-    if (argv[i] === "--weeks") weeks = Number(argv[++i]);
+    if (argv[i] === "--weeks") {
+      weeks = Number(argv[++i]);
+      if (!Number.isInteger(weeks) || weeks < 1) {
+        out("--weeks takes a whole number of weeks (1 to 25)");
+        return 1;
+      }
+    }
     else if (argv[i] === "--json") json = true;
     else if (argv[i] === "--check") check = true;
     else {
@@ -341,7 +378,6 @@ export async function regressMain(argv, { out = (l) => console.log(l), handle: g
       return 1;
     }
   }
-  if (!Number.isInteger(weeks) || weeks < 1) weeks = 4;
   const r = repeatMistakeRate(handle, { weeks: Math.min(weeks, 25), now });
   if (json) out(JSON.stringify(r));
   else if (!r.measurable) out(cannotMeasure(r.reason, command));

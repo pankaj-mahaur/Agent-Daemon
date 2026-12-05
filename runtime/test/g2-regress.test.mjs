@@ -291,11 +291,56 @@ test("report gains the rate; --share hides per-check detail; off says it cannot 
   const rep = memoryReport(s, { keys: null, weeks: 2, now: NOW });
   assert.equal(rep.repeatMistakes.total.rate, 4 / 13);
   const text = renderReport(rep);
-  assert.match(text, /Repeat-mistake rate +4 of 13 relevant \(31%, lower is better; 4 checks\)/);
+  assert.match(text, /Repeat-mistake rate +4 of 13 relevant \(31%, lower is better; 4 checks; this machine, every project\)/);
   assert.match(text, /2026-W48 43%, 2026-W49 17%/);
   assert.match(text, /c1 never run yarn: 1 of 3/);
   assert.doesNotMatch(renderReport(rep, { share: true }), /never run yarn/);
   s.run("UPDATE memory_settings SET value = 'off' WHERE key = 'tool_events'");
   assert.match(renderReport(memoryReport(s, { keys: null, weeks: 2, now: NOW })), /Repeat-mistake rate +Cannot measure/);
+  s.close();
+});
+
+// ── review fixes ────────────────────────────────────────────────────────────
+test("globs that could never match are refused; extensions lowercase; project paths relativise", () => {
+  for (const g of ["src/**/*.mjs", "src/*/a.mjs", "/abs/*.js", "C:/x/*.js", "src/a*.js"]) assert.throws(() => R.normalizeGlob(g, "/w/app"), /folder glob/, g);
+  assert.equal(R.normalizeGlob("src/*.MJS", "/w/app"), "src/*.mjs");
+  assert.equal(R.normalizeGlob("*.js", "/w/app"), "*.js");
+  assert.equal(R.normalizeGlob("/w/app/dist/a.js", "/w/app"), "dist/*.js");
+  assert.throws(() => R.normalizeGlob("/elsewhere/dist/a.js", "/w/app"), /outside this project/);
+});
+
+test("a session that began before the window is judged whole, in its own week", async () => {
+  const s = await store();
+  TE.setToolEvents(s, "on", { now: new Date(NOW) });
+  R.addCheck(s, { kind: "required-convention", scope: ["src/*.mjs"], require: ["npm"] });
+  TE.recordToolEvent(s, { tool: "Edit", filePath: `${CWD}/src/a.mjs`, cwd: CWD, sessionId: "x", now: new Date("2026-11-29T23:00:00Z") });
+  TE.recordToolEvent(s, { tool: "Bash", command: "npm test", cwd: CWD, sessionId: "x", now: new Date("2026-11-30T01:00:00Z") });
+  const r = R.repeatMistakeRate(s, { weeks: 1, now: NOW });
+  assert.equal(r.total.relevant, 0); // filed under 2026-W48, outside a one-week window
+  const r2 = R.repeatMistakeRate(s, { weeks: 2, now: NOW });
+  assert.deepEqual([r2.weeks[0].relevant, r2.weeks[0].violations], [1, 0]);
+  s.close();
+});
+
+test("ids never come back after a remove; flags need values; bad --weeks errors", async () => {
+  const s = await store();
+  R.addCheck(s, { kind: "forbidden-command", families: ["a"] });
+  R.addCheck(s, { kind: "forbidden-command", families: ["b"] });
+  R.removeCheck(s, "c2");
+  assert.equal(R.addCheck(s, { kind: "forbidden-command", families: ["c"] }).id, "c3");
+  assert.equal((await cli(s, ["add", "must-mention", "--phrase", "x", "--scope"])).code, 1);
+  assert.equal((await cli(s, ["add", "must-mention", "--scope", "--phrase", "x"])).code, 1);
+  assert.equal((await cli(s, ["--weeks", "abc"])).code, 1);
+  s.close();
+});
+
+test("report --json --share drops the checks' text", async () => {
+  const s = await seeded();
+  const { reportCommand } = await import("../src/memory/report.mjs");
+  const lines = [];
+  await reportCommand({ handle: s, keys: null, json: true, share: true, weeks: 2, now: NOW, ruleEvents: [], out: (l) => lines.push(l) });
+  const j = JSON.parse(lines[0]);
+  assert.equal(j.repeatMistakes.total.violations, 4);
+  assert.ok(!lines[0].includes("yarn"));
   s.close();
 });

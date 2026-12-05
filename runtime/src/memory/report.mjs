@@ -13,7 +13,7 @@ import { PROVISIONAL_DAYS } from "./purge.mjs";
 import { idOfKeys } from "./projects.mjs";
 import { rulesLines, rulesSection } from "./rules-read.mjs";
 import { PRODUCT } from "../product.mjs";
-import { repeatMistakeRate, regressLines } from "./regress.mjs";
+import { repeatMistakeRate, regressLines, shareSafe } from "./regress.mjs";
 import { weeklyCounts, weeklyRuleCounts, ruleEventsSince, shareLink } from "./weekly.mjs";
 
 const median = (xs) => {
@@ -179,7 +179,7 @@ export async function reportCommand({ cwd = process.cwd(), days = 30, weeks = 4,
     out(shareLink(r.weekly, { expiring: r.expiringThisWeek }));
     return 0;
   }
-  out(json ? JSON.stringify(r) : renderReport(r, { share }));
+  out(json ? JSON.stringify(share ? { ...r, repeatMistakes: shareSafe(r.repeatMistakes) } : r) : renderReport(r, { share }));
   return 0;
 }
 

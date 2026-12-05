@@ -80,14 +80,15 @@ A lesson becomes a **check**, one of four kinds:
 | Kind | Relevant session | Violation |
 |---|---|---|
 | `forbidden-command` | it ran any shell command | it ran one of the named programs |
-| `forbidden-pattern` | it wrote any file | it wrote a file under one of the globs |
+| `forbidden-pattern` | it wrote any file | it wrote a file directly in one of the globs' folders with that extension (not a subfolder) |
 | `required-convention` | it touched the scope glob | none of the named programs ran at or after its last touch |
 | `must-mention` | it touched the scope glob | no assistant message of the session holds a phrase (case-insensitive) |
 
 A session with no stored transcript is *unmeasured* for `must-mention`: shown
 separately, never counted either way. Globs are a folder and an extension
-(`src/memory/*.mjs`), the same shape the tool-event log hashes; a file path is turned
-into its glob. Programs are names only (`npm`, `yarn`), never arguments.
+(`src/memory/*.mjs`), the same shape the tool-event log hashes, so `**`, a bare `*.js`
+or a path outside the project are refused rather than silently never matching; a file
+path inside the project is turned into its glob. Programs are names only (`npm`, `yarn`), never arguments.
 
 **The rate**, per ISO week (Monday 00:00 UTC; a session belongs to the week of its first
 tool event): violations ÷ relevant sessions. With several checks both sides count
@@ -104,8 +105,9 @@ ad memory regress --check              # exit 1 when this week has a violation
 ad memory regress remove c2
 ```
 
-`ad memory report` shows the same rate in one line, by week; `--share` leaves out
-which checks were broken.
+`ad memory report` shows the same rate in one line, by week, for this machine (not just
+the project the report is about); `--share`, with or without `--json`, leaves out the
+checks' programs, globs and phrases.
 
 ## Week by week, the weekly line and sharing
 
