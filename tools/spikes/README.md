@@ -10,6 +10,7 @@ Scripts behind the L0 spikes of the MCP + plugin platform plan (spike table in t
 | `s-history.mjs` | S-HISTORY | `bench`: reading 2,000 synthetic Claude Code transcripts and Codex rollouts; `sample`: a shape-preserving, scrubbed copy of a captured transcript |
 | `flows/` | flows F0 (S-MOCK, S-CAPTURE, S-SUBHOOK, S-TIER, S-PLUGIN, S-INJECT, S-WF, S-RUN) | The flows layer's spikes: the real `claude` against a step-scripted mock, plus the run-mechanics git sequences; see [flows/README.md](flows/README.md) |
 | `mcp-protocol/` | S-ELICIT, S-MRTR (Phase D, H4) | The real `claude -p` and a mock MCP server: who answers `elicitation/create`, plus a per-host and per-spec-era report; see [mcp-protocol/README.md](mcp-protocol/README.md) |
+| `anchor/` | S-ANCHOR (Phase D, G2.2) | Anchoring a learning to code (path, symbol, body hash) and re-validating 1,000 notes after renames, moves, edits and deletes; see [anchor/README.md](anchor/README.md) |
 | `s-review-tty.mjs` | S-REVIEW-TTY | The cost of one process snapshot and the ancestry shapes of every running shell (process names only) |
 
 ## Running them
