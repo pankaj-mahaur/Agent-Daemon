@@ -1,0 +1,72 @@
+{
+  "host": "cursor",
+  "source": "docs",
+  "captured": null,
+  "docs": "https://docs.grok.com/build/agents-window/hooks (redirected from cursor.com/docs/agent/hooks)",
+  "note": "Built from the host's published hook reference (S-HOOKS for G1.2), not captured from a real binary: fields marked UNVERIFIED in docs/memory/hook-hosts-spike.md are best guesses.",
+  "hooks": [
+    {
+      "event": "tool.before",
+      "label": "shell, matches a rule",
+      "payload": {
+        "conversation_id": "c1",
+        "generation_id": "g1",
+        "model": "m",
+        "cursor_version": "2.0.0",
+        "workspace_roots": [
+          "<PROJECT>"
+        ],
+        "hook_event_name": "beforeShellExecution",
+        "command": "tool0 run --fast",
+        "cwd": "<PROJECT>"
+      }
+    },
+    {
+      "event": "tool.before",
+      "label": "preToolUse Shell, no rule",
+      "payload": {
+        "conversation_id": "c1",
+        "generation_id": "g1",
+        "model": "m",
+        "cursor_version": "2.0.0",
+        "workspace_roots": [
+          "<PROJECT>"
+        ],
+        "hook_event_name": "preToolUse",
+        "tool_name": "Shell",
+        "tool_input": {
+          "command": "git status --short"
+        }
+      }
+    },
+    {
+      "event": "prompt.submit",
+      "label": "typed prompt",
+      "payload": {
+        "conversation_id": "c1",
+        "generation_id": "g1",
+        "model": "m",
+        "cursor_version": "2.0.0",
+        "workspace_roots": [
+          "<PROJECT>"
+        ],
+        "hook_event_name": "beforeSubmitPrompt",
+        "prompt": "why is the build output missing the css files"
+      }
+    },
+    {
+      "event": "session.start",
+      "label": "start",
+      "payload": {
+        "conversation_id": "c1",
+        "generation_id": "g1",
+        "model": "m",
+        "cursor_version": "2.0.0",
+        "workspace_roots": [
+          "<PROJECT>"
+        ],
+        "hook_event_name": "sessionStart"
+      }
+    }
+  ]
+}
