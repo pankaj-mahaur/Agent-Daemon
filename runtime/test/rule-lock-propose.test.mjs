@@ -105,3 +105,33 @@ test("propose: routed from `rules lock`; bad usage is exit 1; unknown project re
 test("lineDiff marks kept, removed and added lines", () => {
   assert.deepEqual(lineDiff("a\nb\nc", "a\nc\nd"), ["  a", "- b", "  c", "+ d"]);
 });
+
+test("propose: never writes through a symlinked .agent-daemon folder or lock (outside the project); no temp file left", async (t) => {
+  const s = await setup();
+  note(s.h, "Use pnpm.");
+  const outside = fs.mkdtempSync(path.join(ROOT, "outside-"));
+  try {
+    fs.symlinkSync(outside, path.join(s.dir, ".agent-daemon"), "junction");
+  } catch {
+    return t.skip("symlinks not available here");
+  }
+  const r = await run(s, ["propose"]);
+  assert.equal(r.code, 1);
+  assert.match(r.lines.join("\n"), /symlink/);
+  assert.deepEqual(fs.readdirSync(outside), []);
+  // The lock file itself a link (a fresh project, a real folder).
+  const s2 = await setup();
+  note(s2.h, "Use pnpm.");
+  fs.mkdirSync(path.join(s2.dir, ".agent-daemon"));
+  const target = path.join(outside, "victim.txt");
+  fs.writeFileSync(target, "keep");
+  fs.symlinkSync(target, path.join(s2.dir, LOCK_FILE));
+  const r2 = await run(s2, ["propose"], { token: async () => ({ token: testReviewToken() }) });
+  assert.equal(r2.code, 1);
+  assert.equal(fs.readFileSync(target, "utf8"), "keep");
+  // A clean write leaves only the lock.
+  const s3 = await setup();
+  note(s3.h, "Use pnpm.");
+  assert.equal((await run(s3, ["propose"])).code, 0);
+  assert.deepEqual(fs.readdirSync(path.join(s3.dir, ".agent-daemon")), ["rules.lock"]);
+});

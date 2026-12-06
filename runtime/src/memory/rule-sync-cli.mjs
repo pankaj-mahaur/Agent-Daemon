@@ -193,8 +193,13 @@ export async function lockMain(argv = [], o = {}) {
       return 1;
     }
   }
-  fsx.mkdirSync(path.dirname(file), { recursive: true });
-  fsx.writeFileSync(file, next);
+  // Never through a symlink (the folder or the file could point outside the project), and
+  // written whole (temp file + rename): a half-written lock is never left behind.
+  if (sync.linkOn(projectRoot, sync.LOCK_FILE, fsx)) {
+    out(`${name}: ${sync.LOCK_FILE}: a symlink on the way; not written through links. Nothing changed.`);
+    return 1;
+  }
+  sync.atomicWrite(file, next, fsx);
   out(`${name}: wrote ${sync.LOCK_FILE} (${rows.length} rule${rows.length === 1 ? "" : "s"}). Review it, commit it, then run \`${command("rules sync --write")}\`.`);
   return 0;
 }

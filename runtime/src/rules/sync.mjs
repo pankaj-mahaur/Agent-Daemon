@@ -194,7 +194,7 @@ export function checkSync(projectRoot, { fsx = fs } = {}) {
   return { none: Boolean(parsed.none), lock: parsed.lock, errors: parsed.errors, skipped: parsed.skipped, files, code };
 }
 
-const atomicWrite = (file, text, fsx) => {
+export const atomicWrite = (file, text, fsx) => {
   fsx.mkdirSync(path.dirname(file), { recursive: true });
   const tmp = `${file}.${process.pid}.tmp`;
   try {
@@ -209,7 +209,7 @@ const atomicWrite = (file, text, fsx) => {
 };
 
 /** A symlink on the way to a target (the file or a folder under the project): never written through. */
-function linkOn(projectRoot, rel, fsx) {
+export function linkOn(projectRoot, rel, fsx) {
   let cur = projectRoot;
   for (const part of rel.split(path.sep)) {
     cur = path.join(cur, part);
