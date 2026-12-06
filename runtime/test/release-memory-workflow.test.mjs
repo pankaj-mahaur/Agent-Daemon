@@ -79,6 +79,20 @@ test("the publish job needs a real run and the owner's environment; it checks, t
   assert.match(text, /PUSH_TREE: \|\n[\s\S]*if \[ -z "\$\{KEY:-\}" \] \|\| \[ -z "\$\{REPO:-\}" \]; then echo "::notice::/, "an unconfigured target is skipped");
 });
 
+test("the launch goes to latest through npm publish alone (W5): no dist-tag add, no prerelease on latest", () => {
+  const publish = block("publish");
+  assert.doesNotMatch(text, /npm dist-tag (add|rm)/, "trusted publishing covers npm publish only; dist-tag add would need a token");
+  assert.match(publish, /case "\$DIST_TAG\/\$V" in latest\/\*-\*\) echo "::error::/, "a prerelease version can't go to latest");
+  // The guard as bash runs it.
+  const guard = (tag, v) => spawnSync("bash", ["-c", 'case "$DIST_TAG/$V" in latest/*-*) exit 1 ;; esac'], { env: { PATH: process.env.PATH, DIST_TAG: tag, V: v } }).status;
+  if (spawnSync("bash", ["-c", "true"]).status === 0) {
+    assert.equal(guard("latest", "3.3.0"), 0);
+    assert.equal(guard("latest", "3.3.0-rc.1"), 1);
+    assert.equal(guard("beta", "3.3.0-rc.1"), 0);
+  }
+  assert.doesNotMatch(text, /needs? the environment's approval|behind an approved environment/, "the environment has no required reviewer (C1)");
+});
+
 test("the name gate: the final name passes with no flag; a retired name or a half-done rename fails", () => {
   assert.equal(FINAL_NAME, "agent-daemon-memory", "the owner kept the name (28 Nov 2026)");
   assert.equal(PRODUCT.package, FINAL_NAME);

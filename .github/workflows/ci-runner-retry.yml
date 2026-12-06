@@ -1,0 +1,47 @@
+# W8: re-run PR and push runs that have waited 15+ minutes for a runner (queued with
+# 0 jobs, or a job such as a macOS leg queued with no runner). A runner wait is not a
+# failure: see docs/testing.md, "Runner waits". Release runs (release-memory.yml,
+# engine-upgrade.yml) are only reported, never re-run: the owner dispatches them again.
+# Each run is retried at most 3 attempts; the logic is runtime/scripts/ci-runner-retry.mjs.
+
+name: ci runner retry
+
+on:
+  schedule:
+    - cron: "*/15 * * * *"
+  workflow_dispatch:
+    inputs:
+      apply:
+        description: "Cancel and re-run stuck PR/push runs (off: report only)"
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-runner-retry
+  cancel-in-progress: false
+
+jobs:
+  retry:
+    name: re-run runs with no runner
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: write
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          sparse-checkout: runtime/scripts/ci-runner-retry.mjs
+          sparse-checkout-cone-mode: false
+
+      - name: Re-run stuck runs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          APPLY: ${{ github.event_name == 'schedule' || inputs.apply }}
+        run: |
+          if [ "$APPLY" = "true" ]; then set -- --apply; else set --; fi
+          node runtime/scripts/ci-runner-retry.mjs --repo "$GITHUB_REPOSITORY" --minutes 15 "$@" || [ $? -eq 3 ]

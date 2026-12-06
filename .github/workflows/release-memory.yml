@@ -124,10 +124,14 @@ jobs:
           node-version: "24"
           registry-url: "https://registry.npmjs.org"
 
+      # W5, the launch: publish the launch version with dist_tag latest in one run. The
+      # trusted publisher authorizes `npm publish` only; moving a tag onto a version that
+      # is already published (promoting a beta) would need a token again, so it isn't done here.
       - name: npm publish
         run: |
           node -e 'const [a,b,c]=process.argv[1].split(".").map(Number); if (a*1e6+b*1e3+c < 11005001) { console.error(`::error::npm ${process.argv[1]} cannot use the trusted publisher (needs 11.5.1+)`); process.exit(1); }' "$(npm --version)"
           case "$DIST_TAG" in beta|latest) ;; *) echo "::error::unknown dist_tag $DIST_TAG"; exit 1 ;; esac
+          case "$DIST_TAG/$V" in latest/*-*) echo "::error::$V is a prerelease: it can't go to latest"; exit 1 ;; esac
           npm publish "out/dist/agent-daemon-memory-$V.tgz" --provenance --access public --tag "$DIST_TAG"
 
       - name: Push the product repository's tree
