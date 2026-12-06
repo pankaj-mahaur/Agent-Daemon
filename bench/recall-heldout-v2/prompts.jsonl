@@ -1,0 +1,80 @@
+{"id": "ledgerline-p01", "project": "ledgerline", "prompt": "the card charge task ran twice after a worker restart, how do we avoid double charging", "relevant": ["ledgerline:celery-ack"], "acceptable": [], "tag": "plain"}
+{"id": "ledgerline-p02", "project": "ledgerline", "prompt": "I need to add a required column to ledger_entry", "relevant": ["ledgerline:migr-lock"], "acceptable": [], "tag": "plain"}
+{"id": "ledgerline-p03", "project": "ledgerline", "prompt": "statement me 1 paisa ka difference aa raha hai, rounding kaise karni hai", "relevant": ["ledgerline:decimal"], "acceptable": [], "tag": "hinglish"}
+{"id": "ledgerline-p04", "project": "ledgerline", "prompt": "month end statement ka cutoff galat date pe ho raha hai, timezone dekhna padega kya", "relevant": ["ledgerline:tz"], "acceptable": [], "tag": "hinglish"}
+{"id": "ledgerline-p05", "project": "ledgerline", "prompt": "select_for_update not locking in test_post_transfer", "relevant": ["ledgerline:pytest-db"], "acceptable": [], "tag": "identifier"}
+{"id": "ledgerline-p06", "project": "ledgerline", "prompt": "CELERY_BROKER_URL kis redis db pe hona chahiye", "relevant": ["ledgerline:env"], "acceptable": [], "tag": "identifier"}
+{"id": "ledgerline-p07", "project": "ledgerline", "prompt": "two beat pods are running and users get every reminder twice", "relevant": ["ledgerline:beat-dup"], "acceptable": ["ledgerline:beat-dup2"], "tag": "near-dup"}
+{"id": "ledgerline-p08", "project": "ledgerline", "prompt": "the Transaction admin page is super slow", "relevant": ["ledgerline:admin-perf"], "acceptable": [], "tag": "plain"}
+{"id": "ledgerline-p09", "project": "ledgerline", "prompt": "add a dark mode toggle to the marketing site header", "relevant": [], "acceptable": [], "tag": "none"}
+{"id": "ledgerline-p10", "project": "ledgerline", "prompt": "what's a good name for the new onboarding email campaign", "relevant": [], "acceptable": [], "tag": "none"}
+{"id": "parcelpath-p01", "project": "parcelpath", "prompt": "dispatch froze because one carrier api never responded", "relevant": ["parcelpath:ctx-timeout"], "acceptable": [], "tag": "plain"}
+{"id": "parcelpath-p02", "project": "parcelpath", "prompt": "route:{depot_id} lock sometimes released by the wrong worker", "relevant": ["parcelpath:redis-lock"], "acceptable": [], "tag": "identifier"}
+{"id": "parcelpath-p03", "project": "parcelpath", "prompt": "removing the weight field from shipment.proto", "relevant": ["parcelpath:proto-field"], "acceptable": [], "tag": "identifier"}
+{"id": "parcelpath-p04", "project": "parcelpath", "prompt": "pods scale hone pe postgres too many connections de raha hai", "relevant": ["parcelpath:pgx-pool"], "acceptable": [], "tag": "hinglish"}
+{"id": "parcelpath-p05", "project": "parcelpath", "prompt": "distance kabhi miles me kabhi km me aa raha hai", "relevant": ["parcelpath:geo"], "acceptable": [], "tag": "hinglish"}
+{"id": "parcelpath-p06", "project": "parcelpath", "prompt": "data race in the ETA cache map", "relevant": ["parcelpath:race", "parcelpath:eta-cache"], "acceptable": [], "tag": "near-dup"}
+{"id": "parcelpath-p07", "project": "parcelpath", "prompt": "the same carrier webhook event got processed several times", "relevant": ["parcelpath:retry"], "acceptable": [], "tag": "plain"}
+{"id": "parcelpath-p08", "project": "parcelpath", "prompt": "changed the Notifier interface, tests won't compile", "relevant": ["parcelpath:mock"], "acceptable": [], "tag": "plain"}
+{"id": "parcelpath-p09", "project": "parcelpath", "prompt": "write a haiku about logistics for the team offsite", "relevant": [], "acceptable": [], "tag": "none"}
+{"id": "parcelpath-p10", "project": "parcelpath", "prompt": "how do I rename a branch in git", "relevant": [], "acceptable": [], "tag": "none"}
+{"id": "mintboard-p01", "project": "mintboard", "prompt": "a user from another workspace could read cards through the api", "relevant": ["mintboard:trpc-auth"], "acceptable": [], "tag": "plain"}
+{"id": "mintboard-p02", "project": "mintboard", "prompt": "board created without any columns and the page crashed", "relevant": ["mintboard:prisma-tx"], "acceptable": [], "tag": "plain"}
+{"id": "mintboard-p03", "project": "mintboard", "prompt": "hydration error after importing dnd-kit in BoardColumn.tsx", "relevant": ["mintboard:rsc-client"], "acceptable": [], "tag": "identifier"}
+{"id": "mintboard-p04", "project": "mintboard", "prompt": "revalidatePath after updateCard is slow", "relevant": ["mintboard:cache-tag"], "acceptable": [], "tag": "identifier"}
+{"id": "mintboard-p05", "project": "mintboard", "prompt": "naya env var add kiya par build me undefined aa raha hai", "relevant": ["mintboard:env-zod"], "acceptable": [], "tag": "hinglish"}
+{"id": "mintboard-p06", "project": "mintboard", "prompt": "card ko drag karke dusri jagah rakhne pe order kaise save karte hain", "relevant": ["mintboard:order"], "acceptable": [], "tag": "hinglish"}
+{"id": "mintboard-p07", "project": "mintboard", "prompt": "how is card position stored when moving a card", "relevant": ["mintboard:order"], "acceptable": [], "tag": "near-dup"}
+{"id": "mintboard-p08", "project": "mintboard", "prompt": "e2e tests fail on a fresh database", "relevant": ["mintboard:e2e"], "acceptable": [], "tag": "plain"}
+{"id": "mintboard-p09", "project": "mintboard", "prompt": "explain the difference between TCP and UDP", "relevant": [], "acceptable": [], "tag": "none"}
+{"id": "mintboard-p10", "project": "mintboard", "prompt": "draft a tweet announcing our new pricing page", "relevant": [], "acceptable": [], "tag": "none"}
+{"id": "fieldnote-p01", "project": "fieldnote", "prompt": "users lost all their notes after the update", "relevant": ["fieldnote:room-migr"], "acceptable": [], "tag": "plain"}
+{"id": "fieldnote-p02", "project": "fieldnote", "prompt": "sasta phone pe app ANR de raha hai notes list kholte time", "relevant": ["fieldnote:main-thread"], "acceptable": [], "tag": "hinglish"}
+{"id": "fieldnote-p03", "project": "fieldnote", "prompt": "note_sync worker backoff resets every launch", "relevant": ["fieldnote:workmgr"], "acceptable": [], "tag": "identifier"}
+{"id": "fieldnote-p04", "project": "fieldnote", "prompt": "release build crashes with SerializationException but debug works", "relevant": ["fieldnote:proguard"], "acceptable": [], "tag": "identifier"}
+{"id": "fieldnote-p05", "project": "fieldnote", "prompt": "play store ne location permission ki wajah se reject kiya", "relevant": ["fieldnote:perm"], "acceptable": [], "tag": "hinglish"}
+{"id": "fieldnote-p06", "project": "fieldnote", "prompt": "attached photo disappears after reopening the note", "relevant": ["fieldnote:photos"], "acceptable": [], "tag": "near-dup"}
+{"id": "fieldnote-p07", "project": "fieldnote", "prompt": "writing a test for the NoteDao", "relevant": ["fieldnote:test-room"], "acceptable": ["fieldnote:main-thread"], "tag": "plain"}
+{"id": "fieldnote-p08", "project": "fieldnote", "prompt": "where should I add the new okhttp version", "relevant": ["fieldnote:gradle"], "acceptable": [], "tag": "plain"}
+{"id": "fieldnote-p09", "project": "fieldnote", "prompt": "what's the capital of Australia", "relevant": [], "acceptable": [], "tag": "none"}
+{"id": "fieldnote-p10", "project": "fieldnote", "prompt": "summarise yesterday's standup", "relevant": [], "acceptable": [], "tag": "none"}
+{"id": "orbitcache-p01", "project": "orbitcache", "prompt": "whole server stalls when one client reads a big file", "relevant": ["orbitcache:block-async"], "acceptable": [], "tag": "plain"}
+{"id": "orbitcache-p02", "project": "orbitcache", "prompt": "max_bulk_len check missing, huge allocation on malformed RESP", "relevant": ["orbitcache:proto-resp"], "acceptable": [], "tag": "identifier"}
+{"id": "orbitcache-p03", "project": "orbitcache", "prompt": "VM ka clock aage gaya aur saari keys expire ho gayi", "relevant": ["orbitcache:ttl-clock"], "acceptable": [], "tag": "hinglish"}
+{"id": "orbitcache-p04", "project": "orbitcache", "prompt": "server crash ke baad snapshot file aadhi likhi hui mili", "relevant": ["orbitcache:persist"], "acceptable": [], "tag": "hinglish"}
+{"id": "orbitcache-p05", "project": "orbitcache", "prompt": "adding an unsafe block in shard.rs", "relevant": ["orbitcache:unsafe"], "acceptable": [], "tag": "identifier"}
+{"id": "orbitcache-p06", "project": "orbitcache", "prompt": "how are snapshots written to disk", "relevant": ["orbitcache:persist"], "acceptable": [], "tag": "near-dup"}
+{"id": "orbitcache-p07", "project": "orbitcache", "prompt": "eviction is slow because of lock contention", "relevant": ["orbitcache:evict"], "acceptable": [], "tag": "plain"}
+{"id": "orbitcache-p08", "project": "orbitcache", "prompt": "how do I enable TLS in the build", "relevant": ["orbitcache:feature"], "acceptable": [], "tag": "plain"}
+{"id": "orbitcache-p09", "project": "orbitcache", "prompt": "recommend a mechanical keyboard", "relevant": [], "acceptable": [], "tag": "none"}
+{"id": "orbitcache-p10", "project": "orbitcache", "prompt": "translate this paragraph into French", "relevant": [], "acceptable": [], "tag": "none"}
+{"id": "quarry-etl-p01", "project": "quarry-etl", "prompt": "rerunning yesterday's DAG doubled the rows", "relevant": ["quarry-etl:idem"], "acceptable": [], "tag": "plain"}
+{"id": "quarry-etl-p02", "project": "quarry-etl", "prompt": "naya DAG deploy kiya aur usne purane saare din chala diye, quota khatam", "relevant": ["quarry-etl:catchup"], "acceptable": [], "tag": "hinglish"}
+{"id": "quarry-etl-p03", "project": "quarry-etl", "prompt": "is_incremental() model misses late events", "relevant": ["quarry-etl:dbt-incr"], "acceptable": ["quarry-etl:lookback"], "tag": "identifier"}
+{"id": "quarry-etl-p04", "project": "quarry-etl", "prompt": "bigquery bill bahut zyada aaya ek query se", "relevant": ["quarry-etl:bq-cost"], "acceptable": [], "tag": "hinglish"}
+{"id": "quarry-etl-p05", "project": "quarry-etl", "prompt": "vendor API returns 429 from fetch_orders task", "relevant": ["quarry-etl:pool"], "acceptable": [], "tag": "identifier"}
+{"id": "quarry-etl-p06", "project": "quarry-etl", "prompt": "why are daily numbers changing a couple of days later", "relevant": ["quarry-etl:lookback"], "acceptable": ["quarry-etl:dbt-incr"], "tag": "near-dup"}
+{"id": "quarry-etl-p07", "project": "quarry-etl", "prompt": "where do I put the api key for the new source connection", "relevant": ["quarry-etl:secrets"], "acceptable": [], "tag": "plain"}
+{"id": "quarry-etl-p08", "project": "quarry-etl", "prompt": "a waiting sensor is blocking all worker slots", "relevant": ["quarry-etl:sensor"], "acceptable": [], "tag": "plain"}
+{"id": "quarry-etl-p09", "project": "quarry-etl", "prompt": "book a meeting room for Thursday", "relevant": [], "acceptable": [], "tag": "none"}
+{"id": "quarry-etl-p10", "project": "quarry-etl", "prompt": "what is the best pizza topping", "relevant": [], "acceptable": [], "tag": "none"}
+{"id": "tidepool-p01", "project": "tidepool", "prompt": "a user could edit someone else's pool", "relevant": ["tidepool:rules"], "acceptable": [], "tag": "plain"}
+{"id": "tidepool-p02", "project": "tidepool", "prompt": "setState() called after dispose() in PoolDetailPage", "relevant": ["tidepool:setstate"], "acceptable": [], "tag": "identifier"}
+{"id": "tidepool-p03", "project": "tidepool", "prompt": "riverpod provider change kiya par generated file update nahi hui", "relevant": ["tidepool:riverpod"], "acceptable": [], "tag": "hinglish"}
+{"id": "tidepool-p04", "project": "tidepool", "prompt": "iOS build pe firebase module missing error aa raha hai", "relevant": ["tidepool:ios-pods"], "acceptable": [], "tag": "hinglish"}
+{"id": "tidepool-p05", "project": "tidepool", "prompt": "FAILED_PRECONDITION: The query requires an index on pools", "relevant": ["tidepool:index"], "acceptable": [], "tag": "identifier"}
+{"id": "tidepool-p06", "project": "tidepool", "prompt": "firestore read bill went up a lot", "relevant": ["tidepool:cost", "tidepool:cost-2"], "acceptable": [], "tag": "near-dup"}
+{"id": "tidepool-p07", "project": "tidepool", "prompt": "golden tests fail on my mac", "relevant": ["tidepool:golden"], "acceptable": [], "tag": "plain"}
+{"id": "tidepool-p08", "project": "tidepool", "prompt": "iOS users are not getting push notifications", "relevant": ["tidepool:fcm"], "acceptable": [], "tag": "plain"}
+{"id": "tidepool-p09", "project": "tidepool", "prompt": "what should we order for the team lunch", "relevant": [], "acceptable": [], "tag": "none"}
+{"id": "tidepool-p10", "project": "tidepool", "prompt": "how many days until new year", "relevant": [], "acceptable": [], "tag": "none"}
+{"id": "beaconops-p01", "project": "beaconops", "prompt": "terraform plan stuck with a state lock from a crashed run", "relevant": ["beaconops:state-lock"], "acceptable": [], "tag": "plain"}
+{"id": "beaconops-p02", "project": "beaconops", "prompt": "kya main local se prod pe terraform apply kar sakta hoon", "relevant": ["beaconops:plan-review"], "acceptable": [], "tag": "hinglish"}
+{"id": "beaconops-p03", "project": "beaconops", "prompt": "pods restarting during database failover, livenessProbe /ready", "relevant": ["beaconops:probe"], "acceptable": [], "tag": "identifier"}
+{"id": "beaconops-p04", "project": "beaconops", "prompt": "node upgrade ke time api pura down ho gaya", "relevant": ["beaconops:pdb"], "acceptable": [], "tag": "hinglish"}
+{"id": "beaconops-p05", "project": "beaconops", "prompt": "browser says certificate not trusted, ClusterIssuer letsencrypt-staging", "relevant": ["beaconops:ingress"], "acceptable": [], "tag": "identifier"}
+{"id": "beaconops-p06", "project": "beaconops", "prompt": "does argocd auto sync prod", "relevant": ["beaconops:argocd"], "acceptable": [], "tag": "near-dup"}
+{"id": "beaconops-p07", "project": "beaconops", "prompt": "how should I pin the network module version", "relevant": ["beaconops:module-pin"], "acceptable": [], "tag": "plain"}
+{"id": "beaconops-p08", "project": "beaconops", "prompt": "where do I add the database password for the new service", "relevant": ["beaconops:secrets"], "acceptable": [], "tag": "plain"}
+{"id": "beaconops-p09", "project": "beaconops", "prompt": "write a birthday message for a colleague", "relevant": [], "acceptable": [], "tag": "none"}
+{"id": "beaconops-p10", "project": "beaconops", "prompt": "suggest a weekend hiking trail", "relevant": [], "acceptable": [], "tag": "none"}

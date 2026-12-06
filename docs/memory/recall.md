@@ -44,7 +44,9 @@ When a prompt clearly matches up to 3 learnings, they are added for that prompt
 (learnings already sent this session are not sent again). A file path in the prompt
 counts less than your own words, and a learning that several of your words reach counts
 more than one a single word reaches (in the recall command's topic search too). Most prompts get none: recall matches words, not
-meaning, and it would rather send nothing than send noise.
+meaning, and it would rather send nothing than send noise. How well this works is
+measured on a held-out set written before tuning: see
+[bench/recall-heldout-v2](../../bench/recall-heldout-v2/README.md).
 
 ## See what was sent: `/agent-daemon-memory:recall`
 
