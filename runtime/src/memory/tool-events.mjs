@@ -7,7 +7,9 @@
 //   tool       the tool's name (Bash, Edit, Write, ...), [A-Za-z0-9_.:-], 64 chars max
 //   family     the command's program name only ("npm", "git", "pytest"), never its
 //              arguments, flags, paths or env assignments; "other" when it doesn't look
-//              like a plain program name
+//              like a plain program name. Three subcommands are kept, as their own
+//              family, because a commit or push claim needs them (G4.2): "git commit",
+//              "git push", "gh pr" (one extra row per such step of a chained command)
 //   path_hash  16 hex chars of SHA-256 over the file's glob (its folder and extension,
 //              "src/memory/*.mjs"; "<outside>/*.md" outside the project), never the
 //              file name; NULL without a path
@@ -20,6 +22,9 @@ import { getSetting, putSetting } from "./l5-tables.mjs";
 
 export const TOOL_EVENTS_SETTING = "tool_events";
 export const TOOL_EVENTS_RETENTION_DAYS = 180;
+// When this store first recorded "git commit" / "git push" / "gh pr" as their own family.
+// A bare "git" / "gh" row from before then may have been a commit or a push (legacy row).
+export const SUBCOMMANDS_SINCE_SETTING = "tool_events_subcommands_since";
 const DAY_MS = 86_400_000;
 
 /**
@@ -56,6 +61,15 @@ export function toolEventsEnabled(handle) {
   }
 }
 
+/** When subcommand families began here (ISO), or null: every older row is a legacy row. */
+export function subcommandsSince(handle) {
+  try {
+    return getSetting(handle, SUBCOMMANDS_SINCE_SETTING) ?? null;
+  } catch {
+    return null;
+  }
+}
+
 /** Turn the log on or off. Off also deletes every row already kept. */
 export function setToolEvents(handle, mode, { now = new Date() } = {}) {
   if (!["on", "off"].includes(mode)) throw new Error("tool events: on or off");
@@ -78,6 +92,41 @@ export function commandFamily(command) {
   if (first.startsWith("-")) return "other";
   const name = first.replace(/^["']|["']$/g, "").split(/[\\/]/).pop().toLowerCase().replace(/\.(exe|cmd|bat|ps1)$/, "");
   return /^[a-z0-9][a-z0-9._+-]{0,31}$/.test(name) ? name : "other";
+}
+
+// The only subcommands a family may carry: never any other word of the command.
+const SUBCOMMANDS = { git: new Set(["commit", "push"]), gh: new Set(["pr"]) };
+// git's global options that take a value as the next word.
+const VALUE_OPTS = new Set(["-C", "-c", "--git-dir", "--work-tree", "--namespace", "--exec-path", "--config-env"]);
+
+/** "git commit" | "git push" | "gh pr" for one simple command, or null. */
+function subFamily(segment) {
+  const fam = commandFamily(segment);
+  const subs = SUBCOMMANDS[fam];
+  if (!subs) return null;
+  const tokens = segment.trim().split(/\s+/).filter(Boolean);
+  let i = tokens.findIndex((t) => t.replace(/^["']|["']$/g, "").split(/[\\/]/).pop().toLowerCase().replace(/\.(exe|cmd|bat|ps1)$/, "") === fam) + 1;
+  if (i <= 0) return null;
+  while (i < tokens.length && tokens[i].startsWith("-")) i += VALUE_OPTS.has(tokens[i]) ? 2 : 1;
+  const sub = tokens[i];
+  return sub && subs.has(sub) ? `${fam} ${sub}` : null;
+}
+
+/**
+ * The families one shell command records: its program (commandFamily, refined to
+ * "git commit" / "git push" / "gh pr" when that is the first step) and any of those three
+ * later in a chain ("git add -A && git commit -m x"). First entry = the row's family.
+ */
+export function commandFamilies(command) {
+  const base = commandFamily(command);
+  if (!base) return [];
+  const steps = String(command).split(/&&|\|\||[;|\n]/);
+  const out = [subFamily(steps[0]) ?? base];
+  for (const s of steps.slice(1)) {
+    const f = subFamily(s);
+    if (f && !out.includes(f)) out.push(f);
+  }
+  return out;
 }
 
 /** The glob a path falls under: its folder (relative to cwd when inside it) and extension. */
@@ -114,15 +163,21 @@ export function recordToolEvent(handle, { tool, command = null, filePath = null,
     if (!handle || !toolEventsEnabled(handle)) return null;
     const name = cleanTool(tool);
     if (!name) return null;
+    const families = command ? commandFamilies(command) : [];
     const row = {
       at: now.toISOString(),
       session_id: sessionId ? String(sessionId).slice(0, 128) : null,
       tool: name,
-      family: command ? commandFamily(command) : null,
+      family: families[0] ?? null,
       path_hash: hashGlob(pathGlob(filePath, cwd))
     };
-    handle.run("INSERT INTO tool_events (at, session_id, tool, family, path_hash) VALUES (?, ?, ?, ?, ?)",
-      [row.at, row.session_id, row.tool, row.family, row.path_hash]);
+    handle.transaction(() => {
+      if (!getSetting(handle, SUBCOMMANDS_SINCE_SETTING)) putSetting(handle, SUBCOMMANDS_SINCE_SETTING, row.at, { now });
+      handle.run("INSERT INTO tool_events (at, session_id, tool, family, path_hash) VALUES (?, ?, ?, ?, ?)",
+        [row.at, row.session_id, row.tool, row.family, row.path_hash]);
+      for (const f of families.slice(1))
+        handle.run("INSERT INTO tool_events (at, session_id, tool, family, path_hash) VALUES (?, ?, ?, ?, NULL)", [row.at, row.session_id, row.tool, f]);
+    });
     pruneToolEvents(handle, { now });
     return row;
   } catch {

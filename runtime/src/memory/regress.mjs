@@ -133,7 +133,7 @@ export function judge(check, { events = [], transcript = null } = {}) {
   if (check.kind === "forbidden-command") {
     if (!events.some((e) => e.family)) return "irrelevant";
     const bad = new Set(check.families);
-    return events.some((e) => e.family && bad.has(e.family)) ? "violation" : "pass";
+    return events.some((e) => e.family && (bad.has(e.family) || bad.has(e.family.split(" ")[0]))) ? "violation" : "pass";
   }
   if (check.kind === "forbidden-pattern") {
     const writes = events.filter((e) => e.path_hash && WRITE_TOOLS.has(e.tool));
@@ -149,7 +149,7 @@ export function judge(check, { events = [], transcript = null } = {}) {
   if (last < 0) return "irrelevant";
   if (check.kind === "required-convention") {
     const need = new Set(check.require);
-    return events.slice(last).some((e) => e.family && need.has(e.family)) ? "pass" : "violation";
+    return events.slice(last).some((e) => e.family && (need.has(e.family) || need.has(e.family.split(" ")[0]))) ? "pass" : "violation";
   }
   if (!Array.isArray(transcript) || !transcript.length) return "unmeasured";
   const text = transcript.join("\n").toLowerCase();

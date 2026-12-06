@@ -7,7 +7,7 @@
 // Nothing is stored: the reply is read in memory and only the report is printed.
 
 import { getSetting, putSetting } from "./l5-tables.mjs";
-import { hashGlob, pathGlob, toolEventsEnabled } from "./tool-events.mjs";
+import { hashGlob, pathGlob, subcommandsSince, toolEventsEnabled } from "./tool-events.mjs";
 import { pathKey, sessionExtrasEnabled } from "./session-extras.mjs";
 
 export const CLAIM_CHECK_SETTING = "claim_check";
@@ -104,9 +104,12 @@ const TEST_FAMILIES = new Set(["npm", "pnpm", "yarn", "bun", "node", "deno", "np
 const EDIT_TOOLS = new Set(["Edit", "Write", "MultiEdit", "NotebookEdit", "apply_patch"]);
 const EDIT_FAMILIES = new Set(["sed", "perl", "awk", "tee", "patch", "python", "python3", "node", "ruby", "mv", "cp", "touch", "git", "echo", "printf", "cat", "rm", "mkdir", "prettier", "eslint", "black", "ruff", "gofmt", "rustfmt", "cargo", "npm", "npx"]);
 
+/** Rows recorded before subcommand families: a bare "git" there may have been a commit. */
+const markLegacy = (rows, since) => rows.map((r) => (!since || r.at < since ? { ...r, legacy: true } : r));
+
 function evidence(handle, sessionId) {
   const events = toolEventsEnabled(handle)
-    ? handle.all("SELECT tool, family, path_hash FROM tool_events WHERE session_id IS ?", [sessionId ?? null])
+    ? markLegacy(handle.all("SELECT at, tool, family, path_hash FROM tool_events WHERE session_id IS ?", [sessionId ?? null]), subcommandsSince(handle))
     : null;
   const extras = sessionExtrasEnabled(handle)
     ? handle.all("SELECT kind, label, path_hash FROM session_extras WHERE session_id IS ?", [sessionId ?? null])
@@ -123,7 +126,12 @@ export function judgeClaims(claims, ev, { handle = null, cwd = "" } = {}) {
   const events = ev.events ?? [];
   const extras = ev.extras ?? [];
   if (!ev.events && !ev.extras) return claims.map((c) => ({ ...c, status: "unchecked", reason: "no tool log is on" }));
-  const bash = (fams) => events.some((e) => /^(?:Bash|PowerShell|shell|exec_command)$/.test(e.tool) && fams.has(e.family));
+  // A family may carry a subcommand ("git commit"): a program set matches its program.
+  const bash = (fams) => events.some((e) => /^(?:Bash|PowerShell|shell|exec_command)$/.test(e.tool) && e.family && (fams.has(e.family) || fams.has(e.family.split(" ")[0])));
+  const bashExact = (fams) => events.some((e) => /^(?:Bash|PowerShell|shell|exec_command)$/.test(e.tool) && fams.has(e.family));
+  // A commit or push needs that command (G4.2): "git status" is no evidence. Only a legacy
+  // row (recorded before families kept the subcommand) still counts as a bare program.
+  const legacy = (fams) => events.some((e) => e.legacy === true && /^(?:Bash|PowerShell|shell|exec_command)$/.test(e.tool) && fams.has(e.family));
   const extra = (kind, label) => extras.some((x) => x.kind === kind && (!label || x.label === label));
   return claims.map((c) => {
     let ok;
@@ -132,10 +140,10 @@ export function judgeClaims(claims, ev, { handle = null, cwd = "" } = {}) {
       ok = extra("test") || bash(TEST_FAMILIES);
       reason = "no test command ran this session";
     } else if (c.kind === "commit") {
-      ok = extra("git", "git commit") || bash(new Set(["git"]));
-      reason = "no git command ran this session";
+      ok = extra("git", "git commit") || bashExact(new Set(["git commit"])) || legacy(new Set(["git"]));
+      reason = "no git commit ran this session";
     } else if (c.kind === "push") {
-      ok = extra("git", "git push") || extra("git", "gh pr") || bash(new Set(["git", "gh"]));
+      ok = extra("git", "git push") || extra("git", "gh pr") || bashExact(new Set(["git push", "gh pr"])) || legacy(new Set(["git", "gh"]));
       reason = "no git push ran this session";
     } else {
       const edits = events.filter((e) => EDIT_TOOLS.has(e.tool));

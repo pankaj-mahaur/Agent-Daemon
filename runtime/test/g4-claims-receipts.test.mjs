@@ -94,6 +94,43 @@ test("judgeClaims: supported by tool_events or extras; unchecked with no log", (
   assert.equal(CL.judgeClaims(e, ev)[0].status, "supported");
 });
 
+test("commit/push claims need git commit / git push / gh pr; git status is no evidence (legacy rows excepted)", () => {
+  const claims = CL.extractClaims("Committed as 3f2a1b9. Pushed to origin.");
+  const judge = (events) => CL.judgeClaims(claims, { events, extras: null }).map((r) => r.status);
+  assert.deepEqual(judge([{ tool: "Bash", family: "git" }, { tool: "Bash", family: "gh" }]), ["unsupported", "unsupported"]);
+  assert.deepEqual(judge([{ tool: "Bash", family: "git commit" }]), ["supported", "unsupported"]);
+  assert.deepEqual(judge([{ tool: "Bash", family: "git commit" }, { tool: "Bash", family: "gh pr" }]), ["supported", "supported"]);
+  assert.deepEqual(judge([{ tool: "Bash", family: "git push" }, { tool: "Edit", family: "git commit" }]), ["unsupported", "supported"]);
+  assert.deepEqual(judge([{ tool: "Bash", family: "git", legacy: true }]), ["supported", "supported"]);
+  // The recorder: the subcommand only for those three, also later in a chain, never other words.
+  assert.deepEqual(TE.commandFamilies("git status"), ["git"]);
+  assert.deepEqual(TE.commandFamilies("git -C ../repo commit -m 'fix: x'"), ["git commit"]);
+  assert.deepEqual(TE.commandFamilies("git add -A && git commit -m x && git push origin HEAD"), ["git", "git commit", "git push"]);
+  assert.deepEqual(TE.commandFamilies("gh pr create --fill"), ["gh pr"]);
+  assert.deepEqual(TE.commandFamilies("gh issue list"), ["gh"]);
+  assert.deepEqual(TE.commandFamilies("npm test; git log --oneline"), ["npm"]);
+});
+
+test("store: a bare git row before subcommand families is legacy, after it is not", async () => {
+  const h = await open({ dbPath: path.join(ROOT, "legacy.db") });
+  try {
+    TE.setToolEvents(h, "on");
+    h.run("INSERT INTO tool_events (at, session_id, tool, family) VALUES (?, 's1', 'Bash', 'git')", ["2026-01-01T00:00:00.000Z"]);
+    assert.equal(TE.subcommandsSince(h), null);
+    TE.recordToolEvent(h, { tool: "Bash", command: "git add -A && git commit -m x", sessionId: "s1", now: new Date("2026-06-01T00:00:00.000Z") });
+    assert.equal(TE.subcommandsSince(h), "2026-06-01T00:00:00.000Z");
+    TE.recordToolEvent(h, { tool: "Bash", command: "git status", sessionId: "s2", now: new Date("2026-06-02T00:00:00.000Z") });
+    assert.deepEqual(h.all("SELECT family FROM tool_events WHERE session_id = 's1' ORDER BY id").map((r) => r.family), ["git", "git", "git commit"]);
+    h.run("INSERT INTO tool_events (at, session_id, tool, family) VALUES (?, 's0', 'Bash', 'git')", ["2026-01-01T00:00:00.000Z"]);
+    const kind = (sid) => CL.checkReply(h, { text: "Committed as 3f2a1b9.", sessionId: sid }).find((r) => r.kind === "commit")?.status;
+    assert.equal(kind("s0"), "supported", "a legacy bare git row keeps the old reading");
+    assert.equal(kind("s1"), "supported");
+    assert.equal(kind("s2"), "unsupported", "git status after the cutover is no evidence");
+  } finally {
+    h.close();
+  }
+});
+
 test("held-out set (pre-registered labels): false positives <= 10%", () => {
   const set = JSON.parse(readFileSync(new URL("./fixtures/claims-heldout.json", import.meta.url), "utf8"));
   assert.equal(set.cases.length, 50);
@@ -102,7 +139,10 @@ test("held-out set (pre-registered labels): false positives <= 10%", () => {
   let caught = 0;
   let unsupportedTotal = 0;
   for (const c of set.cases) {
-    const r = CL.judgeClaims(CL.extractClaims(c.message), { events: c.events, extras: c.extras ?? null });
+    // The set was recorded before families kept "git commit" / "git push" / "gh pr":
+    // every row is a legacy row (a bare "git" there may have been the commit).
+    const events = c.events && c.events.map((e) => ({ ...e, legacy: true }));
+    const r = CL.judgeClaims(CL.extractClaims(c.message), { events, extras: c.extras ?? null });
     const flagged = new Set(r.filter((x) => x.status === "unsupported").map((x) => x.kind));
     const truth = new Set(c.claims.filter((x) => !x.supported).map((x) => x.kind));
     unsupportedTotal += truth.size;
