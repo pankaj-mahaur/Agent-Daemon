@@ -114,15 +114,15 @@ test("from a Claude Code run: codex exec in a read-only sandbox, in an empty fol
   assert.doesNotMatch(r.text, /ghp_b{36}/);
 });
 
-test("from a Codex run: claude -p with read tools only, no Edit, Write or Bash", { skip: !posix }, async () => {
+test("from a Codex run: claude -p with every tool denied, no Edit, Write or Bash", { skip: !posix }, async () => {
   const H = home({ on: true });
   const s = stub(H, "claude");
   const r = await run(H, "codex", envFor(H));
   assert.equal(r.code, 0, r.text);
   const argv = s.argv();
   assert.equal(argv[0], "-p");
-  assert.equal(argv[argv.indexOf("--allowedTools") + 1], "Read,Grep,Glob");
-  for (const t of ["Bash", "Edit", "Write"]) assert.ok(argv[argv.indexOf("--disallowedTools") + 1].split(",").includes(t));
+  assert.equal(argv.includes("--allowedTools"), false);
+  for (const t of ["Bash", "Edit", "Write", "Read"]) assert.ok(argv[argv.indexOf("--disallowedTools") + 1].split(",").includes(t));
   assert.doesNotMatch(argv.join(" "), /dangerously|bypassPermissions|acceptEdits/);
   assert.ok(r.lines.some((l) => l.startsWith("[Claude Code] high x.js:2")));
 });
@@ -144,6 +144,14 @@ test("fallbacks: missing, not signed in, failed, timed out, over budget, unknown
   assert.ok(Date.now() - t0 < 4000);
   r = await run(H, "claude", envFor(H), { limits2: { ...SO.SECOND_OPINION_LIMITS, diffBytes: 10 } });
   assert.match(r.text, /skipped, the diff file is \d+ bytes, over the 10-byte budget/);
+  const key = path.join(H.h, "id_key");
+  fs.writeFileSync(key, "-----BEGIN KEY-----\nabc\n");
+  r = await cli(H, ["second-opinion", "run", "--from", "claude", "--diff", key], { env: envFor(H) });
+  assert.match(r.text, /skipped, the diff file doesn't read as a diff/);
+  const link = path.join(H.h, "link.diff");
+  fs.symlinkSync(H.diff, link);
+  r = await cli(H, ["second-opinion", "run", "--from", "claude", "--diff", link], { env: envFor(H) });
+  assert.match(r.text, /skipped, the diff file isn't a file/);
   r = await run(H, "cursor", envFor(H));
   assert.match(r.text, /skipped, there is no second vendor set for a cursor run/);
   assert.equal((await cli(H, ["second-opinion", "run", "--from", "claude"])).code, 1);

@@ -567,9 +567,9 @@ review of the run's diff:
 | The run is in | It calls | Read-only by |
 |---|---|---|
 | Claude Code | `codex exec --sandbox read-only --skip-git-repo-check --color never -` | Codex's read-only sandbox |
-| Codex | `claude -p --output-format text --allowedTools Read,Grep,Glob --disallowedTools Bash,Edit,Write,MultiEdit,NotebookEdit,WebFetch,WebSearch` | no write or shell tools |
+| Codex | `claude -p --output-format text --disallowedTools Bash,Edit,Write,MultiEdit,NotebookEdit,WebFetch,WebSearch,Read,Grep,Glob,Task` | every tool denied |
 
-The other CLI gets only the diff and the lens text, on stdin, with secrets
+The other CLI gets only the diff (a file that doesn't read as a diff, or a symlink, is refused) and the lens text, on stdin, with secrets
 masked first (the same patterns as memory's redaction), and runs in an empty
 temporary folder, not your repository. The budgets: a diff up to 200 KB, a lens
 up to 8 KB, 180 seconds, 64 KB of output. Its findings come back labelled with

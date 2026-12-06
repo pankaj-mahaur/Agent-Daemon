@@ -2,7 +2,7 @@
 // `critique` preset may ask the OTHER vendor's CLI, already installed and signed in on the user's
 // machine, for a second opinion, read-only, through the host's shell:
 //   from a Claude Code run: codex exec --sandbox read-only (prompt on stdin, an empty folder as cwd)
-//   from a Codex run:       claude -p with only Read, Grep and Glob allowed (Edit, Write, Bash … denied)
+//   from a Codex run:       claude -p with every tool denied (Read, Edit, Write, Bash …)
 //
 //   flows second-opinion                 show the setting (off by default)
 //   flows second-opinion on|off          the user's, from their own terminal (the write verbs' gate)
@@ -32,7 +32,8 @@ export const OTHER = Object.freeze({
 /** The argv for the other CLI: read-only, no write tools, prompt on stdin. */
 export function secondArgs(cli) {
   if (cli === "codex") return ["exec", "--sandbox", "read-only", "--skip-git-repo-check", "--color", "never", "-"];
-  return ["-p", "--output-format", "text", "--allowedTools", "Read,Grep,Glob", "--disallowedTools", "Bash,Edit,Write,MultiEdit,NotebookEdit,WebFetch,WebSearch"];
+  // No tools at all: the diff is in the prompt, so nothing needs reading from disk.
+  return ["-p", "--output-format", "text", "--disallowedTools", "Bash,Edit,Write,MultiEdit,NotebookEdit,WebFetch,WebSearch,Read,Grep,Glob,Task"];
 }
 
 export function secondPrompt(lens, diff) {
@@ -64,7 +65,8 @@ export function askOther({ cli, overrideVar, prompt, env, timeoutMs, outBytes })
   return new Promise((resolve) => {
     let child;
     try {
-      child = spawnResolved(r, secondArgs(cli), { cwd, env, stdio: ["pipe", "pipe", "pipe"] });
+      // Its own process group on POSIX, so a timeout kills a shim's children too.
+      child = spawnResolved(r, secondArgs(cli), { cwd, env, stdio: ["pipe", "pipe", "pipe"], detached: process.platform !== "win32" });
     } catch (e) {
       clean();
       resolve({ status: e?.code === "ENOENT" ? "missing" : "failed", detail: e?.message });
@@ -82,8 +84,13 @@ export function askOther({ cli, overrideVar, prompt, env, timeoutMs, outBytes })
     };
     const timer = setTimeout(() => {
       try {
-        child.kill("SIGKILL");
-      } catch {}
+        if (process.platform !== "win32") process.kill(-child.pid, "SIGKILL");
+        else child.kill("SIGKILL");
+      } catch {
+        try {
+          child.kill("SIGKILL");
+        } catch {}
+      }
       finish({ status: "timeout" });
     }, timeoutMs);
     child.stdout.on("data", (b) => {
@@ -106,7 +113,8 @@ export function askOther({ cli, overrideVar, prompt, env, timeoutMs, outBytes })
 function readCapped(file, max) {
   let st;
   try {
-    st = fs.statSync(file);
+    // lstat: a symlink is refused, so the path can't point the other CLI at another file.
+    st = fs.lstatSync(file);
   } catch {
     return { error: "can't be read" };
   }
@@ -155,6 +163,8 @@ export async function runSecondOpinion(words, { out, env, config, limits = SECON
   const diff = readCapped(a.diff, limits.diffBytes);
   if (diff.error) return SKIP(out, `the diff file ${diff.error}`);
   if (!diff.text.trim()) return SKIP(out, "the diff is empty");
+  // Only a diff is sent: a file that doesn't read as one (a key file, an .env) never leaves the machine.
+  if (!/^(diff --git |--- |Index: )/m.test(diff.text)) return SKIP(out, "the diff file doesn't read as a diff");
   let lens = "";
   if (a.lens) {
     const l = readCapped(a.lens, limits.lensBytes);

@@ -103,9 +103,20 @@ async function secondOpinionVia(args, { write, env }) {
       resolve(0);
       return;
     }
+    // The runner's own budget is 180 s; past that and a margin, stop waiting.
+    const timer = setTimeout(() => {
+      try {
+        child.kill("SIGKILL");
+      } catch {}
+      write("second opinion: skipped, it took too long. critique continues without it.\n");
+      resolve(0);
+    }, 240e3);
     child.stdout.on("data", (b) => write(b.toString("utf8")));
     child.on("error", () => {});
-    child.on("close", () => resolve(0));
+    child.on("close", () => {
+      clearTimeout(timer);
+      resolve(0);
+    });
   });
 }
 
