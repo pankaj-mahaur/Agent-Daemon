@@ -12,7 +12,7 @@ const ROOT = fs.mkdtempSync(path.join(os.tmpdir(), "ad-c2c3-"));
 process.env.HOME = ROOT;
 process.env.USERPROFILE = ROOT;
 process.env.AD_ROOT = path.join(ROOT, ".agent-daemon");
-for (const k of ["AD_MEMORY_DB", "AD_MEMORY_PROJECT", "CLAUDE_PROJECT_DIR", "AD_TOOL_SHELL", "CLAUDE_CONFIG_DIR", "CODEX_HOME"]) delete process.env[k];
+for (const k of ["AD_MEMORY_DB", "AD_MEMORY_PROJECT", "CLAUDE_PROJECT_DIR", "AD_TOOL_SHELL", "CLAUDE_CONFIG_DIR"]) delete process.env[k];
 after(() => fs.rmSync(ROOT, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }));
 
 const { rulesMain } = await import("../src/memory/rules-cli.mjs");
@@ -113,19 +113,19 @@ const WNOW = Date.parse("2026-11-25T12:00:00Z"); // a Wednesday in 2026-W48
 const at = (s) => `${s}T10:00:00.000Z`;
 const EVENTS = [
   { at: at("2026-11-24"), project: "p1", host: "claude", decision: "asked", rules: [{ id: 3 }] },
-  { at: at("2026-11-23"), project: "p1", host: "codex", decision: "stopped", rules: [{ id: 3 }, { id: 7 }] },
+  { at: at("2026-11-23"), project: "p1", host: "cursor", decision: "stopped", rules: [{ id: 3 }, { id: 7 }] },
   { at: at("2026-11-12"), project: "p1", host: "claude", decision: "asked", rules: [{ id: 7 }] },
   { at: at("2026-11-12"), project: "p2", host: "claude", decision: "asked", rules: [{ id: 9 }] },
   { at: at("2026-11-12"), project: "p1", host: "claude", decision: "passed", rules: [{ id: 3 }] },
   { at: at("2026-11-11"), decision: "self-protect", outcome: "deny", host: "claude" },
   { at: at("2026-11-11"), project: "p1", host: "bad host\u{1b}[31m", decision: "asked", rules: [{ id: 3 }] },
 ];
-const CORR = [{ host: "claude", match_kind: "exact" }, { host: "claude", match_kind: null }, { host: "codex", match_kind: null }, { host: null, match_kind: null }];
+const CORR = [{ host: "claude", match_kind: "exact" }, { host: "claude", match_kind: null }, { host: "cursor", match_kind: null }, { host: null, match_kind: null }];
 
 test("hostSplit and ruleTimeline: exact numbers, this project's events only", () => {
   assert.deepEqual(hostSplit(CORR, EVENTS, { projectId: "p1", days: 30, now: WNOW }), [
     { host: "claude", corrections: 2, repeats: 1, asked: 2, stopped: 0 },
-    { host: "codex", corrections: 1, repeats: 0, asked: 0, stopped: 1 },
+    { host: "cursor", corrections: 1, repeats: 0, asked: 0, stopped: 1 },
     { host: "other", corrections: 0, repeats: 0, asked: 1, stopped: 0 },
     { host: "unknown", corrections: 1, repeats: 0, asked: 0, stopped: 0 },
   ]);
@@ -150,12 +150,12 @@ test("report --share: the growth lines carry no rule text (end to end over a see
   const { reportCommand } = await import("../src/memory/report.mjs");
   const h = await ep.db();
   const key = "D--work-shop";
-  h.run("INSERT INTO correction_events (ts, project_slug, source, host) VALUES (?, ?, 'hooks', 'codex')", [new Date(NOW - 86_400_000).toISOString(), key]);
+  h.run("INSERT INTO correction_events (ts, project_slug, source, host) VALUES (?, ?, 'hooks', 'cursor')", [new Date(NOW - 86_400_000).toISOString(), key]);
   const id = await ep.insertLearning({ projectSlug: key, category: "correction", text: "never run supersecretdeploy", origin: "user" });
   const { acceptLearnings } = await import("../testkit/memory-trust.mjs");
   acceptLearnings(h, id);
   const ruleId = 5; // the event names only the rule id; the lesson text is in the store
-  const events = [{ at: new Date(NOW - 3_600_000).toISOString(), project: null, host: "codex", decision: "asked", rules: [{ id: ruleId }] }];
+  const events = [{ at: new Date(NOW - 3_600_000).toISOString(), project: null, host: "cursor", decision: "asked", rules: [{ id: ruleId }] }];
   for (const share of [true, false]) {
     const lines = [];
     await reportCommand({ handle: h, keys: null, share, ruleEvents: events, now: NOW, out: (l) => lines.push(l) });
@@ -166,7 +166,7 @@ test("report --share: the growth lines carry no rule text (end to end over a see
     const json = [];
     await reportCommand({ handle: h, keys: null, share, json: true, ruleEvents: events, now: NOW, out: (l) => json.push(l) });
     const j = JSON.parse(json[0]);
-    assert.equal(j.byHost.find((x) => x.host === "codex").asked, 1);
+    assert.equal(j.byHost.find((x) => x.host === "cursor").asked, 1);
     assert.ok(!json[0].includes("supersecretdeploy"));
   }
   ep.closeDb();
