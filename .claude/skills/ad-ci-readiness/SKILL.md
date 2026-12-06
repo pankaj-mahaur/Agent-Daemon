@@ -127,6 +127,12 @@ One table per leg (this machine, the Linux container, the PR's CI per job), each
 | Node 22 cancels a test: "Promise resolution is still pending" | an unref'd worker plus an unref'd wait timer leave nothing holding the event loop | keep the timer ref'd and always clear it |
 | A summary grep finds no pass/fail count | Node 22 prints TAP off a TTY (`# pass N`), Node 26 the spec reporter (`ℹ pass N`) | match both forms, or run with `--test-reporter=tap` |
 | journal-drain (ENOENT), capture-prompt or the outside-a-git-folder test fails in a full run and passes alone | load at `--test-concurrency=2` | rerun the file alone before blaming the change; a failure alone is real |
+| Windows cleanup: `EBUSY` on a `.db` in the temp root | a job started detached at session start (the anchor job) still had the store open; the cleanup only waits for jobs that write the recall job marker | every detached job writes the marker when spawned (`onSpawn` → `markJobRunning`) and clears it in `finally`; tests call `waitForRecallJobs` before removing the root |
+| Ubuntu cleanup: `ENOTEMPTY` removing a fresh temp root | `session.start` upgrades the store in the background, and it was still writing | wait until the store reports the current schema (20 s at most) before removing the root |
+| macOS fixture: a byte-identical check hits `ENOENT` on `objects/maintenance.lock` | newer git runs maintenance detached after a commit | fixture repos set `maintenance.auto=false` and `gc.auto=0` |
+| Node 22.16: a side-effect probe finds a file handle still open | the module loader's fs close is still in flight | let the close settle before asserting |
+| Windows: a child spawned with an env allowlist can't find commands | Windows env keys are `Path`, `SystemRoot`, `ComSpec`, not upper case | match allowlisted env keys case-insensitively; compare paths with forward slashes |
+| `flows run / macos-latest sandboxed` and `flows run / windows-latest plain` fail | report-only legs that fail on `main` too (December 2026) | read them per test; they block a merge only if a test the change touched fails |
 | `AD_HOOK_LATENCY=strict`, or a latency budget, fails | a slow file system (a worktree on an NTFS mount fails the baseline too) or a runner burst (every case slow, not one) | run HEAD and the change back to back on the same machine; measure again rather than raise the budget |
 
 ## Anti-patterns
