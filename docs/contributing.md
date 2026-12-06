@@ -8,21 +8,26 @@ For new developers joining the agent-daemon project. Skim this once before your 
 
 ```sh
 git clone https://github.com/pankaj-mahaur/Agent-Daemon.git
-cd Agent-Daemon
-cd runtime
-npm install
-npm link
+cd Agent-Daemon/runtime
+npm ci            # devDependencies included; not --omit=dev
+npm link          # optional: puts `ad` on your PATH
 ```
+
+**The SQLite driver in a fresh clone or worktree.** `better-sqlite3` is a native module. `npm ci` normally fetches a prebuilt binary for your Node version. If your npm blocks install scripts (`--ignore-scripts`, or a policy that refuses `npm rebuild better-sqlite3`), fetch it by hand:
+
+```sh
+cd runtime/node_modules/better-sqlite3 && npx prebuild-install
+```
+
+A test that fails loading it (`invalid ELF header`, `NODE_MODULE_VERSION`, `Could not locate the bindings file`) is a setup problem, not your change. A git worktree has no `runtime/node_modules` of its own: run the same steps in its `runtime/`.
 
 Verify:
 
 ```sh
-ad --version       # → the version in runtime/package.json
+ad --version       # → the version in runtime/package.json (or: node src/cli.mjs --version)
 ad doctor          # → all green
-cd ../runtime && npm test
+npm test           # in runtime/: all should pass (fail 0)
 ```
-
-All tests should pass (`# fail 0`).
 
 ---
 
@@ -218,7 +223,7 @@ For subprocess tests (CLI commands, hook handlers), see [`runtime/test/hooks.tes
 
 The full map of test layers, the live terminal UI tests and CI is in [testing.md](testing.md). The test tools (`@xterm/headless`, `@lydell/node-pty`) are devDependencies: install with plain `npm install` (or `npm ci`), not `--omit=dev`.
 
-Working in a git worktree? It has no `runtime/node_modules` of its own: run `npm ci` in its `runtime/` before `npm test`. If you used `npm ci --ignore-scripts`, also run `npm rebuild better-sqlite3`; a test that fails loading the native module (`invalid ELF header`, `NODE_MODULE_VERSION`) is a setup problem, not your change.
+Working in a git worktree or a fresh clone? See [the SQLite driver note](#get-the-source).
 
 Harness tests come in two kinds:
 
@@ -255,6 +260,48 @@ CI has no real login and no working Windows sandbox. Before merging an engine bu
 
 ---
 
+## How the tests are organised
+
+- **Unit and integration tests:** `runtime/test/*.test.mjs`, one file per module or feature, run by `npm test` (`node --test`). Fixtures live in `runtime/test/fixtures/`, golden terminal output in `runtime/test/golden/`, shared fakes in `runtime/testkit/`.
+- **Frozen corpora:** `runtime/test/corpora/` is held-out gate data; never edit it to make a gate pass ([testing.md](testing.md#keeping-tests-honest)).
+- **Opt-in live tests:** the real engine, the real Claude Code and the held-out recall gates run only with an environment flag (`AD_REAL_ENGINE=1`, `AD_REAL_CLAUDE=1`, `AD_HELDOUT=1`); the table is in [testing.md](testing.md#run-it).
+- **Scripts with their own tests:** each `runtime/scripts/*.mjs` that computes something exports its pure parts and has a test that runs offline on a fixture (for example `ci-quality.test.mjs`).
+
+While you work, run the files you touched (`node --test test/<name>.test.mjs`); run the whole suite before you open a PR. CI's recent pass rates and flaky tests are in [testing.md](testing.md#ci-quality-numbers).
+
+---
+
+## The lints
+
+| Lint | Run | What it checks |
+|---|---|---|
+| Brand lint | `node runtime/scripts/check-brand.mjs --strict --tracked` | the engine's name only in its allowed zone, protocol calls only in the adapter, and more ([testing.md](testing.md#the-brand-lint)); a legitimate new place is one entry in `runtime/scripts/brand-allowlist.json`, with a reason and the exact phrase (`match`); edit that file as text, since a JSON rewrite reformats it. `--tracked` reads only files git knows, so `git add` a new file first. In CI |
+| Claims lint | `node runtime/scripts/check-claims.mjs [files]` | public copy (README, `docs/compare.md`, `docs/memory/`, `docs/site/`): no superlatives, numbers only with a link and a baseline, hosts only when tested live ([testing.md](testing.md#the-claims-lint)). Not in CI yet: run it when you touch public copy |
+| Doc links | `node runtime/scripts/check-doc-links.mjs` | every relative link points at a tracked file, no `## ` heading twice in a file. In CI |
+| Skill linter | `node runtime/scripts/lint-skills.mjs` | every `SKILL.md` against the Agent Skills spec (rules in `runtime/src/skill-lint.mjs`). In CI |
+
+---
+
+## Adding a host
+
+A host is an agent the memory server installs into; `HOSTS` lists the current ones.
+
+1. Add a row to `HOSTS` in [`runtime/src/memory-install/hosts.mjs`](../runtime/src/memory-install/hosts.mjs): `id`, `name`, a `driver` (`cli`, `json` or `toml`), `detect(ctx)`, `defaultCapture`, `entry(ctx, capture)` and `where()`. Read the host's config facts from its vendor docs and record the date in the header comment.
+2. Edit the host's config only through the text-preserving helpers (`edit-json.mjs`, `edit-toml.mjs`): add only new lines, remove only those, and verify the edit by re-parsing.
+3. Test in a fake home only (HOME, USERPROFILE, APPDATA, XDG_CONFIG_HOME and the host's own variable); the installer matrix, `runtime/scripts/memory-install-matrix.mjs`, must stay at its gate.
+4. Add the host to [`docs/support-matrix.md`](support-matrix.md) as `built`. It becomes `tested live` only after a real copy of the host started the server and its tools answered; marketing copy names only tested-live hosts.
+
+## Adding a rule family
+
+The starter safety policy asks before a few dangerous commands, one family each.
+
+1. Add the id to `FAMILIES` and a one-line `FAMILY_TEXT` in [`runtime/src/rules/policy.mjs`](../runtime/src/rules/policy.mjs), and the matcher branch. The matcher is pure (no fs, no spawn) and must handle both bash and PowerShell.
+2. Cover it in `runtime/test/l7b-policy.test.mjs`, including look-alikes that must not match (a feature branch, `.env.example`).
+3. The gate corpus `runtime/test/corpora/starter-policy/` is written by someone who hasn't read the matcher, then re-hashed (`--write-manifest`). Tune on a separate dev set, never on the corpus.
+4. Say what the family does not catch in the user docs; indirection (`eval`, a target in a variable) is a stated limit.
+
+---
+
 ## Commit conventions
 
 We use **conventional commits**:
@@ -262,12 +309,12 @@ We use **conventional commits**:
 ```
 <type>(<scope>): <subject>
 
-<body — wrap at 72 chars, explain the why>
+<body: wrap at 72 chars, explain the why>
 
 Co-Authored-By: <name> <email>
 ```
 
-Types: `feat`, `fix`, `docs`, `refactor`, `test`, `chore`.
+Types: `feat`, `fix`, `docs`, `refactor`, `test`, `chore`. One concern per commit; stage files by name (no `git add -A`), and never skip hooks with `--no-verify`.
 
 Examples:
 
@@ -275,20 +322,44 @@ Examples:
 - `fix(watch): use polling on Windows`
 - `docs(workflow): document digest-latest command`
 
-Body should explain **why**, not what. The diff shows what.
+Body should explain **why**, not what. The diff shows what. Add an entry under `[Unreleased]` in `CHANGELOG.md` for anything a user or contributor would notice.
 
 ---
 
 ## Branching + PRs
 
-- Branch from `main`
-- Name your branch `feat/<thing>` or `fix/<thing>`
+- Branch from `main`; name it `feat/<thing>`, `fix/<thing>`, `docs/<thing>` or `chore/<thing>`
+- Fill in the pull request template: what changed, why, how you tested it, and the checklist
 - Open PRs early as drafts if you want feedback
-- Squash-merge into `main` (we prefer linear history)
+- Squash-merge into `main` (we prefer linear history); only maintainers merge
 - Every PR to `main` must pass CI: `npm test` + the skill linter + the brand lint (`--strict`, see [testing](./testing.md#the-brand-lint)) + the doc-link check on Ubuntu / macOS / Windows × Node 22, the memory install jobs (Node 22.16 and 24, on `node:sqlite`) and the state export / import jobs (each OS imports the other two). The `engine-real` job (real engine vs a mock model, plus the live terminal UI tests) runs alongside; it is non-blocking (`continue-on-error`) while each platform's sandbox behaviour is being recorded, so read its result. The full list: [testing.md](testing.md#ci).
-- Public copy (README, `docs/compare.md`, `docs/memory/`): run the claims lint, `node runtime/scripts/check-claims.mjs` ([testing.md](testing.md#the-claims-lint)). It isn't in CI yet.
-- Before pushing, check the doc links: `node runtime/scripts/check-doc-links.mjs` (every relative link must point at a file git tracks, and no `## ` section appears twice). CI runs the same check on all three OSes.
-- Before pushing to a PR or releasing, run the CI pipeline locally too: the [`ad-ci-readiness`](../.claude/skills/ad-ci-readiness/SKILL.md) project skill mirrors it on your machine and in a Linux container, and holds the release-readiness checklist.
+- Public copy: run the claims lint (see [The lints](#the-lints)).
+- Before pushing, run the lints above and the tests you touched; the [`ad-ci-readiness`](../.claude/skills/ad-ci-readiness/SKILL.md) project skill mirrors the CI pipeline on your machine and in a Linux container, and holds the release-readiness checklist.
+
+---
+
+## What never goes into the repo
+
+- **Secrets:** API keys, tokens, `.env` files, credentials, real account files. Tests use fake keys only (`sk-test-…`).
+- **Personal data:** your name, email, home paths (`/home/<you>`, `C:\Users\<you>`), machine names, real transcripts or memory rows from your own agents. Fixtures are captured in throwaway homes against a mock model.
+- **Internal notes:** plans and scratch notes stay out (`docs/plans/` is git-ignored), as do logs, local databases (`*.db`) and your `.agent-daemon/` folder.
+- **Build output and dependencies:** `node_modules/`, `out/`, packed tarballs.
+- **Third-party code** without its license header and a line in `THIRD_PARTY_NOTICES.md`.
+
+Check `git diff --cached` before every commit; `.gitignore` covers the common cases, not all of them.
+
+---
+
+## Good first issues
+
+Small, self-contained tasks from the project's later list. Comment on an issue (or open one) before you start, so two people don't take the same one.
+
+- **Rule matcher: shell redirection into protected paths.** A redirection (`>`) into a protected path isn't matched today. Add the case to the policy matcher's tests first, then the matcher.
+- **Mistakes report: very large transcripts.** A transcript over about 512 MB is skipped as unreadable; report it as skipped with its size instead, and test it with a generated file in a temp folder.
+- **Mistakes report: worktrees of one repo.** Other worktrees of the same repo count as other projects; group them by the repo's common git folder.
+- **Instruction-file import: nested files.** Import also picks up nested instruction files in a monorepo and `.claude/rules/`; start with a fixture tree and a test.
+- **Recall: pin a learning.** A `learnings pin <id>` command that keeps a learning in the session-start brief; the brief's size cap still holds.
+- **CI quality numbers in a scheduled job.** Run `runtime/scripts/ci-quality.mjs` weekly in a read-only workflow and post the table to the job summary.
 
 ---
 

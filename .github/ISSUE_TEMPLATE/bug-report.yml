@@ -1,0 +1,50 @@
+name: Bug report
+description: Something in ad or its memory server doesn't work as documented.
+title: "[bug] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for the report. Please remove keys, tokens, names and home paths from anything you paste.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what happened instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. ad init
+        2. ...
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: Output of `ad --version` (or the `agent-daemon-memory` version).
+    validations:
+      required: true
+  - type: dropdown
+    id: os
+    attributes:
+      label: OS
+      options: [Windows, macOS, Linux, Other]
+    validations:
+      required: true
+  - type: input
+    id: host
+    attributes:
+      label: Host and version
+      description: The agent you use it with and its version, if any.
+  - type: textarea
+    id: doctor
+    attributes:
+      label: ad doctor output
+      description: Output of `ad doctor` (or `npx agent-daemon-memory doctor`), with private details removed.
+      render: text
