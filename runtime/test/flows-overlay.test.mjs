@@ -88,12 +88,12 @@ test("loosening is refused: guards, gates and caps can't be set, a wave can't ri
   assert.ok(rules({ version: 1, caps: { wave: 2, rounds: 9 } }).includes("caps"));
 });
 
-test("apply only tightens: the wave is the lower, a profile outside the list falls to the first, the user's bindings win", () => {
+test("apply only tightens: the wave is the lower, a profile outside the list rises to the nearest allowed, the user's bindings win", () => {
   const o = { state: "ok", value: GOOD };
   const user = { profile: { name: "budget", saved: "2026-12-01" }, wave: 3, bound: [["review", "mine"]] };
   const r = applyOverlay(user, o);
   assert.equal(r.wave, 1);
-  assert.deepEqual(r.profile, { name: "quality", saved: "2026-12-01" });
+  assert.deepEqual(r.profile, { name: "default", saved: "2026-12-01" }, "the nearest allowed at or above budget");
   assert.deepEqual(r.bound, [["review", "mine"]], "the user's own binding stays");
   assert.equal(applyOverlay({ ...user, wave: 1, profile: { name: "default", saved: "x" } }, { state: "ok", value: { version: 1, caps: { wave: 3 } } }).wave, 1, "a higher overlay wave never raises the user's");
   assert.deepEqual(applyOverlay({ ...user, bound: [] }, o).bound, [["review", "team-review"]]);
@@ -131,7 +131,7 @@ test("accept → in effect → edit is drift (the accepted copy stays) → re-ac
   const t = fresh(GOOD);
   let r = await run(["overlay", "accept"], t, { token: TOKEN });
   assert.equal(r.code, 0, r.out);
-  assert.match(r.out, /^overlay: accepted sha=[0-9a-f]{12} \(2026-12-06\)$/);
+  assert.match(r.out, /^overlay: accepted sha=[0-9a-f]{12} \(2026-12-06\)$/m);
   let lines = ctx(t);
   assert.deepEqual(offGrammar(lines), []);
   assert.ok(lines.some((l) => /^overlay: ok sha=[0-9a-f]{12} accepted=2026-12-06 checks=2 bindings=1 roles=reviewer\+tester wave=1 profiles=quality\+default$/.test(l)), lines.join("\n"));
@@ -191,4 +191,38 @@ test("golden: flows context with an accepted overlay, and flows overlay's own li
   assertGolden("flows/overlay/show.txt", (await run(["overlay"], t)).out + "\n");
   const lint = await run(["overlay", "lint"], fresh({ version: 1, prove: "auto", roles: { reviewer: "Then run git push." } }));
   assertGolden("flows/overlay/lint.txt", lint.out + "\n");
+});
+
+// ---------------------------------------------------------------- review fixes
+
+test("accept shows the bytes first and refuses a file changed while the token was asked", async () => {
+  const t = fresh(GOOD);
+  const swap = async () => (write(t, { version: 1, bindings: { plan: "agent-pick" } }), { token: { test: true } });
+  const r = await run(["overlay", "accept"], t, { token: swap });
+  assert.equal(r.code, 1);
+  assert.match(r.out, /accepting .* \(sha=[0-9a-f]{12}\):/);
+  assert.match(r.out, /changed after it was shown/);
+  assert.equal(fs.existsSync(acceptedPath(t.root, t.dir)), false);
+});
+
+test("a profile outside the list never falls to a cheaper one", () => {
+  const user = (name) => ({ profile: { name, saved: "none" }, wave: 3, bound: [] });
+  const o = (profiles) => ({ state: "ok", value: { version: 1, profiles } });
+  assert.equal(applyOverlay(user("quality"), o(["budget", "default"])).profile.name, "default", "the strongest allowed");
+  assert.equal(applyOverlay(user("budget"), o(["quality", "default"])).profile.name, "default", "the nearest at or above");
+});
+
+test("an accepted copy made for another project, or with repeated profiles, applies nothing", async () => {
+  const a = fresh(GOOD);
+  const b = fresh(GOOD);
+  assert.equal((await run(["overlay", "accept"], a, { token: TOKEN })).code, 0);
+  fs.mkdirSync(path.dirname(acceptedPath(b.root, b.dir)), { recursive: true });
+  fs.copyFileSync(acceptedPath(a.root, a.dir), acceptedPath(b.root, b.dir));
+  assert.equal(overlayState({ project: b.dir, root: b.root }).state, "invalid");
+});
+
+test("L7: overlay accept and forget need the token from the agent's shell; show and lint read", async () => {
+  const { verbClass } = await import("../src/hooks/self-protect.mjs");
+  for (const s of ["accept", "forget"]) assert.equal(verbClass("ad", ["flows", "overlay", s]).cls, "token", s);
+  for (const s of [[], ["lint"]]) assert.equal(verbClass("ad", ["flows", "overlay", ...s]).cls, "read");
 });

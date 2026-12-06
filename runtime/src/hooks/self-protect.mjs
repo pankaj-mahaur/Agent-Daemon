@@ -641,6 +641,8 @@ export function verbClass(kind, args, { ps = false } = {}) {
       // prove writes only with a mode (prove auto|typed); bare prove and context --section prove read.
       // F3: `flows skills scan` (the subcommand only) writes the opt-in skills index; use|evidence|propose
       // stay open to the presets, whatever the skill is called.
+      // F9: `flows overlay accept|forget` change the accepted overlay; bare, show and lint read.
+      if (lower(words[0] ?? "") === "overlay") return { cls: words.slice(1).some((w) => ["accept", "forget"].includes(lower(w))) ? "token" : "read", verb: v };
       if (lower(words[0] ?? "") === "skills") return { cls: lower(words[1] ?? "") === "scan" ? "token" : "read", verb: v };
       return { cls: words.some((w, i) => FLOWS_WRITES.has(lower(w)) && (lower(w) !== "prove" || ["auto", "typed"].includes(lower(words[i + 1] ?? "")))) ? "token" : "read", verb: v };
     case "skills":

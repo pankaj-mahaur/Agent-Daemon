@@ -575,7 +575,7 @@ adjust flows for that repository. An overlay only adds or tightens:
 - `checks`: extra exit checks, added to your own (same rules as `flows checks set`).
 - `bindings`: a skill name for a slot you left unbound; your own binding wins.
 - `caps.wave`: a ceiling. The run uses the lower of your cap and the overlay's.
-- `profiles`: the profiles allowed here. A saved profile outside the list falls to the first one.
+- `profiles`: the profiles allowed here. A saved profile outside the list moves to the nearest allowed one at or above it (never a cheaper one), else the strongest allowed.
 - `roles`: extra rules text for a role, plain prose, at most 600 characters each and 2,000 in all.
 
 It can't loosen anything. Any other key is refused, and keys such as `prove`,
@@ -596,6 +596,10 @@ npx agent-daemon-memory flows overlay accept    # accept the file as it is now
 npx agent-daemon-memory flows overlay forget    # remove the accepted copy
 ```
 
+`accept` prints the file and its hash before it asks for the token, and
+accepts only those bytes: a file changed in the meantime is refused. From the
+agent's shell, `accept` and `forget` are blocked like the other flows write
+verbs, and the accepted copies sit in the protected ad root.
 Accepting keeps a copy pinned by the file's SHA-256 under
 `<ad root>/flows/overlays/`. A later edit, or a removed file, is drift: the
 accepted copy stays in effect (it only ever tightened) until you accept the

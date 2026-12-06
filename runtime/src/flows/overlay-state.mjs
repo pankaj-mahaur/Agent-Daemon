@@ -37,7 +37,7 @@ export function overlayShapeOk(v) {
   if (v.checks !== undefined && !(Array.isArray(v.checks) && v.checks.length <= 8 && v.checks.every((c) => typeof c === "string" && c.length && c.length <= 200 && !/[\n\r]/.test(c)))) return false;
   if (v.bindings !== undefined && !(isObj(v.bindings) && Object.entries(v.bindings).every(([s, n]) => SLOTS.includes(s) && typeof n === "string" && NAME.test(n)))) return false;
   if (v.caps !== undefined && !(isObj(v.caps) && Object.keys(v.caps).every((k) => k === "wave") && (v.caps.wave === undefined || [1, 2, 3].includes(v.caps.wave)))) return false;
-  if (v.profiles !== undefined && !(Array.isArray(v.profiles) && v.profiles.length && v.profiles.every((p) => OVERLAY_PROFILES.includes(p)))) return false;
+  if (v.profiles !== undefined && !(Array.isArray(v.profiles) && v.profiles.length && v.profiles.length <= 4 && new Set(v.profiles).size === v.profiles.length && v.profiles.every((p) => OVERLAY_PROFILES.includes(p)))) return false;
   if (v.roles !== undefined && !(isObj(v.roles) && Object.keys(v.roles).length <= 10 && Object.entries(v.roles).every(([r, t]) => /^[a-z][a-z-]{0,30}$/.test(r) && typeof t === "string" && t.length <= 600))) return false;
   return true;
 }
@@ -49,7 +49,7 @@ function readAccepted(root, project) {
   } catch (e) {
     return { state: e?.code === "ENOENT" ? "none" : "invalid" };
   }
-  if (!isObj(a) || typeof a.sha !== "string" || typeof a.text !== "string" || sha256(Buffer.from(a.text)) !== a.sha) return { state: "invalid" };
+  if (!isObj(a) || a.project !== real(project) || typeof a.sha !== "string" || typeof a.text !== "string" || sha256(Buffer.from(a.text)) !== a.sha) return { state: "invalid" };
   let value;
   try {
     value = JSON.parse(a.text);
@@ -82,6 +82,8 @@ export function overlayState({ project, root }) {
   return buf ? { state: "unaccepted", fileSha } : { state: "none" };
 }
 
+// How strong a profile's models are; inherit follows the session, ranked as default.
+const RANK = { budget: 0, default: 1, inherit: 1, quality: 2 };
 const inEffect = (o) => (o && (o.state === "ok" || o.state === "drift") ? o.value : null);
 
 /**
@@ -92,7 +94,12 @@ export function applyOverlay({ profile, wave, bound }, o) {
   const v = inEffect(o);
   if (!v) return { profile, wave, bound };
   const w = Number.isInteger(v.caps?.wave) ? Math.min(wave, v.caps.wave) : wave;
-  const p = Array.isArray(v.profiles) && !v.profiles.includes(profile.name) ? { name: v.profiles[0], saved: profile.saved } : profile;
+  // Outside the list: the nearest allowed profile at or above the user's (never a cheaper one), else the strongest allowed.
+  let p = profile;
+  if (Array.isArray(v.profiles) && !v.profiles.includes(profile.name)) {
+    const byRank = [...v.profiles].sort((x, y) => RANK[x] - RANK[y]);
+    p = { name: byRank.find((x) => RANK[x] >= RANK[profile.name]) ?? byRank.at(-1), saved: profile.saved };
+  }
   const have = new Set(bound.map(([s]) => s));
   return { profile: p, wave: w, bound: [...bound, ...Object.entries(v.bindings ?? {}).filter(([s]) => !have.has(s))] };
 }

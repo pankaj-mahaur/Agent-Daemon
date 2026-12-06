@@ -173,6 +173,18 @@ export async function overlayVerb(rest, { out, env, isTTY, home, root, cwd, now,
     return 1;
   }
 
+  // accept: show exactly what the token will accept, then accept only those bytes.
+  let shown = null;
+  if (sub === "accept") {
+    try {
+      shown = fs.readFileSync(file);
+    } catch {
+      out(`no overlay at ${file}. Nothing changed.`);
+      return 1;
+    }
+    out(`accepting ${file} (sha=${sha256(shown).slice(0, 12)}):`);
+    for (const l of String(shown).split("\n")) out(`  | ${show(l)}`);
+  }
   // accept / forget: the user's own terminal.
   const { userGate } = await import("./gate.mjs");
   const refused = await userGate(o, { out, env, isTTY, root, home });
@@ -194,7 +206,17 @@ export async function overlayVerb(rest, { out, env, isTTY, home, root, cwd, now,
     out(`no overlay at ${file}. Nothing changed.`);
     return 1;
   }
-  const text = buf.toString("utf8");
+  if (!buf.equals(shown)) {
+    out("the overlay changed after it was shown: run accept again. Nothing changed.");
+    return 1;
+  }
+  let text;
+  try {
+    text = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(buf);
+  } catch {
+    out("the overlay is not UTF-8. Nothing changed.");
+    return 1;
+  }
   const { findings } = lintOverlay(text);
   if (findings.length) {
     for (const f of findings) out(`  ${f.rule}${f.where ? ` ${f.where}` : ""}: ${f.message}`);

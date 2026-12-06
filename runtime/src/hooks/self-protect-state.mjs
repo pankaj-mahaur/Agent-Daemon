@@ -194,7 +194,7 @@ export const FLOWS_MARKETPLACES = Object.freeze([`${PRODUCT.marketplace}-preview
 const AD_PLUGIN = new RegExp(`(?:agent-daemon|teachonce|${String(PRODUCT.package ?? "agent-daemon").replace(/[^\w-]/g, "")})`, "i");
 
 // Names a glob is tested against, by the folder it sits in.
-const ROOT_SAMPLES = ["episodic.db", "episodic.db-wal", "guards.json", "guards.active", "guards-consumed/x", "hooks/x", "memory/x", "projects.json", "install-ledger.json", "locks/x", "policy.json", "buffer/x", "engine/config.toml", "engine/hooks.json", "recall/x", "node_modules/x", "projects/p/learning-journal.jsonl", "rule-events.jsonl", "project.json", "learning-journal.jsonl", "flows/config.json", "flows/runs/x"];
+const ROOT_SAMPLES = ["episodic.db", "episodic.db-wal", "guards.json", "guards.active", "guards-consumed/x", "hooks/x", "memory/x", "projects.json", "install-ledger.json", "locks/x", "policy.json", "buffer/x", "engine/config.toml", "engine/hooks.json", "recall/x", "node_modules/x", "projects/p/learning-journal.jsonl", "rule-events.jsonl", "project.json", "learning-journal.jsonl", "flows/config.json", "flows/runs/x", "flows/overlays/x"];
 // (A wildcard that starts a part never matches a leading dot, as the shell's globs don't.)
 const globRe = (pat, s) => new RegExp(`^${pat.split("/").map((seg) => (/^[*?[]/.test(seg) ? "(?!\\.)" : "") + seg.replace(/[.+^${}()|\\]/g, "\\$&").replace(/\[:\w+:\]/g, "\\w").replace(/\*/g, "[^/]*").replace(/\?/g, "[^/]").replace(/\[!/g, "[^")).join("/")}(?:/.*)?$`, s.windows || s.os === "macos" ? "i" : "");
 
