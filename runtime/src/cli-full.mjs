@@ -1268,6 +1268,9 @@ async function cmdDoctor({ cwd = process.cwd(), tokens, limit, model } = {}) {
     // F3: a user skill named like a flows preset or block, from the opt-in index only.
     const U = await import("./flows/user-skills.mjs");
     for (const r of U.overlapRows({ index: U.readIndex((await import("./ad-root.mjs")).adRoot()), project: cwd, names: await U.flowsNames() })) checks.push({ name: r.code, ok: r.ok, note: r.note });
+    // FD33 (O15): the enforce state (off / on, compiled and wired / on but not compiled or wired).
+    const e = (await import("./flows/enforce-hook.mjs")).enforceDoctorRow({ home, env: process.env, root: (await import("./ad-root.mjs")).adRoot() });
+    if (e) checks.push({ name: e.code, ok: e.ok, note: e.note });
   } catch {
     // no flows layer in this build
   }

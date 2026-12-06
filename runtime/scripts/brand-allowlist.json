@@ -459,6 +459,11 @@
       "reason": "flows F2 tests: brake fixtures for the presets rendered for the user's own Codex CLI"
     },
     {
+      "path": "runtime/test/flows-o15.test.mjs",
+      "rules": ["A"],
+      "reason": "FD33 wiring tests: assert the user's own Codex CLI never gets the Workflow and Agent matchers"
+    },
+    {
       "path": "runtime/src/flows/cli.mjs",
       "rules": ["A"],
       "match": "\\./codex-host\\.mjs|--host codex",

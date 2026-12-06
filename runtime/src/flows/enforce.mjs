@@ -1,4 +1,4 @@
-// FD33 (plugin-skills-workflows F2; owner sign-off O15 still open): the user's saved flows
+// FD33 (plugin-skills-workflows F2; owner decision O15, 6 Dec 2026: wired behind enforce on, enforce-hook.mjs): the user's saved flows
 // profile and caps, enforced in code. Off by default: only `flows enforce on`, typed in the
 // user's own terminal, turns it on. Two halves:
 //   compileFlows   the saved profile and wave cap as guards.json's `flows` entry, kept in the

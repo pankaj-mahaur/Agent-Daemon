@@ -193,7 +193,9 @@ export async function hostVerbs(verb, rest, o) {
       // F3: and the opt-in skills index (03 §6).
       const { removeIndex } = await import("./user-skills.mjs");
       const c = removeIndex(root) ? ["flows skills index: removed."] : [];
-      return { code: Math.max(a.code, b.code), lines: [...a.lines, ...b.lines, ...c] };
+      // FD33 (O15): and the Workflow|Agent matcher `flows enforce on` wired, put back exactly.
+      const d = await (await import("./enforce-hook.mjs")).unwireEnforce({ home, env, root, now });
+      return { code: Math.max(a.code, b.code, d.code), lines: [...a.lines, ...b.lines, ...c, ...d.lines] };
     };
   else if (verb === "allow" && (rest[0] === "--write" || rest[0] === "--remove")) {
     const mode = opt("--mode") ?? "default";

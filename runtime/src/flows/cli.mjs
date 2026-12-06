@@ -218,6 +218,19 @@ export async function flowsMain(argv = [], o = {}) {
       out(`guards: not compiled yet; run \`${name} review\` in your own terminal to compile them`);
     }
   }
+  // FD33 (O15): the Workflow|Agent matcher is wired only while enforcement is on, through
+  // flows' ledger, and put back byte for byte when it is turned off (./enforce-hook.mjs).
+  if (verb === "enforce") {
+    try {
+      const eh = await import("./enforce-hook.mjs");
+      const r = await (want.enforce === "on" ? eh.wireEnforce : eh.unwireEnforce)({ home, env, root, now });
+      for (const l of r.lines) out(l);
+      if (r.code) return r.code;
+    } catch (e) {
+      out(`hooks: the tool.before matcher wasn't changed (${e.message})`);
+      return 1;
+    }
+  }
   return 0;
 }
 

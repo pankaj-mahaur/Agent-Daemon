@@ -749,13 +749,18 @@ numbers, never free text.
 **Saved profile and caps, enforced (preview, off by default).** `flows
 enforce on`, in your own terminal, compiles your saved profile and wave cap
 into the rules snapshot (`guards.json`, written by the review service). Then,
-where the `tool.before` hook matches `Workflow` and `Agent` calls, a flows
-workflow that asks for another profile or a bigger wave, or a flows agent on
-a model your profile doesn't give its role, asks first. A profile or caps
-change while it is on recompiles it; `flows enforce off` takes it out. The
-check reads only the snapshot (no store), within a 150 ms budget. This
-changes the launch matchers, so it stays off until the owner signs it off;
-installs don't add the `Workflow` and `Agent` matchers yet.
+it adds `Workflow|Agent` to ad's `tool.before` matcher in Claude Code's
+settings, so a flows workflow that asks for another profile or a bigger wave,
+or a flows agent on a model your profile doesn't give its role, asks first. A
+profile or caps change while it is on recompiles it. `flows enforce off`, or
+`flows uninstall`, takes the entry out of the snapshot and puts the matcher
+back byte for byte (the change is an item in flows' own ledger, so nothing
+else in the file moves). Installs with enforcement off keep the matcher
+`Bash|PowerShell|Write|Edit`; Codex never gets the `Workflow` and `Agent`
+matchers. With no `tool.before` entry of ad's yet, run setup, then
+`flows enforce on` again. `ad doctor` shows the state (`flows.enforce`: off;
+on, compiled and wired; or on but not compiled or not wired). The check reads
+only the snapshot (no store), within a 150 ms budget.
 
 ## Skills that learn (F5)
 
