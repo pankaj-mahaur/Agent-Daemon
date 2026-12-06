@@ -314,3 +314,46 @@ test("a swapped-in note replaces other shown notes only by the swap's own rule",
   assert.ok(shown.includes(2) && !shown.includes(4), "the swapped-in note replaces it");
   assert.equal(b.superseded.get(4)?.by, 2);
 });
+
+const { selectBrief, BRIEF } = K;
+test("C6: the low-confidence cap is off by default and, when set, keeps only that many weak work notes", () => {
+  const now = Date.parse("2026-12-01T00:00:00Z");
+  const n = (id, text) => ({ id, text, created: "2026-11-01T00:00:00Z", status: "active" });
+  const notes = [
+    n("strong", "router trie static segment wins over parameter segment in the router trie"),
+    n("weak1", "the router docs mention a trie"),
+    n("weak2", "benchmark the router before merging"),
+    n("other", "css tokens for colors"),
+  ];
+  const ctx = { branch: null, paths: [], commits: ["router trie static parameter segment"] };
+  const ids = (opts) => selectBrief(notes, ctx, { now, opts }).work.map((r) => r.note.id);
+  assert.equal(BRIEF.lowCap, Infinity);
+  const base = ids(BRIEF);
+  assert.deepEqual(ids({ ...BRIEF, lowCap: Infinity }), base);
+  const top = selectBrief(notes, ctx, { now }).work[0].score;
+  const weak = selectBrief(notes, ctx, { now }).work.filter((r) => r.score < 0.5 * top).map((r) => r.note.id);
+  assert.ok(weak.length >= 1, "fixture needs a low-confidence note");
+  assert.deepEqual(ids({ ...BRIEF, lowCap: 0 }), base.filter((id) => !weak.includes(id)));
+  assert.equal(ids({ ...BRIEF, lowCap: 1 }).filter((id) => weak.includes(id)).length, Math.min(1, weak.length));
+  assert.equal(ids({ ...BRIEF, lowCap: 0 })[0], "strong");
+});
+
+test("C6: an every-session note does not use up the low-confidence cap", () => {
+  const now = Date.parse("2026-12-01T00:00:00Z");
+  const n = (id, text, extra = {}) => ({ id, text, created: "2026-11-01T00:00:00Z", status: "active", ...extra });
+  const notes = [
+    n("strong", "router trie static segment wins over parameter segment in the router trie"),
+    n("weakA", "the router readme lists every option", { standing: true }),
+    n("weakB", "the router docs mention a trie"),
+    n("weak2", "benchmark the router before merging"),
+    n("other", "css tokens for colors"),
+  ];
+  const ctx = { branch: null, paths: [], commits: ["router trie static parameter segment"] };
+  const all = selectBrief(notes, ctx, { now });
+  const top = all.work[0].score;
+  const weakWork = all.work.filter((r) => r.score < 0.5 * top).map((r) => r.note.id);
+  assert.ok(weakWork.includes("weakB"), "fixture needs weakB below the line");
+  const capped = selectBrief(notes, ctx, { now, opts: { ...BRIEF, lowCap: 1 } });
+  assert.ok(capped.work.some((r) => r.note.id === "weakB"));
+  assert.ok(capped.standing.some((r) => r.note.id === "weakA"));
+});

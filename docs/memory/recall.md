@@ -37,6 +37,9 @@ For this work (feat/checkout-refunds):
 - **The repo context** (branch, recent paths, commit messages) is read by a background
   job with git, read-only and offline, and kept in ad's folder. The first session in a
   repository, or on a new branch, uses the freshest learnings until it is ready.
+- **No cap on weak matches (yet):** a cap on learnings that match much less closely than
+  the best one was measured and left off: it did not cut enough noise to clear its bar
+  (`bench/brief-cap/RESULTS.md`).
 
 ## With each prompt
 

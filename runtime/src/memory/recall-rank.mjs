@@ -277,7 +277,7 @@ export function supersededNotes(ix, { only = null, by = null, opts = SUPERSEDE }
 const COMMIT_SCOPE = /^\s*[\w./-]+(?:\([^)]*\))?!?:\s+/;
 const withoutScope = (c) => String(c ?? "").replace(COMMIT_SCOPE, "");
 
-export const BRIEF = Object.freeze({ relative: 0.25, offTopic: 0.5, coverage: 0.15, maxWork: 10, maxStanding: 5, fallback: 5, swap: true });
+export const BRIEF = Object.freeze({ relative: 0.25, offTopic: 0.5, coverage: 0.15, maxWork: 10, maxStanding: 5, fallback: 5, swap: true, lowShare: 0.5, lowCap: Infinity });
 
 const MAX_HOPS = 4;
 // A replacement the ranking didn't select must say things changed (a change cue, ≥ 180
@@ -336,6 +336,7 @@ export function selectBrief(notes, context, { now = Date.now(), opts = BRIEF } =
   let work;
   let candidates = [];
   let fallback = false;
+  let lowBar = -Infinity;
   if (!q.size) {
     // No context: the freshest notes. Only these and the every-session ones are checked
     // for supersession below, so this stays O(k·n).
@@ -359,6 +360,7 @@ export function selectBrief(notes, context, { now = Date.now(), opts = BRIEF } =
     work = rows
       .filter((r) => r.score >= (r.onTopic || !anyOnTopic ? opts.relative : opts.offTopic) * top)
       .map(({ note, score, shared }) => ({ note, score, shared }));
+    lowBar = (opts.lowShare ?? 0.5) * top;
   }
   // A note is dropped only where its replacement is shown: the capped selection first,
   // then supersession inside it (no refill, so a replacer can't be cut after it acted).
@@ -366,7 +368,15 @@ export function selectBrief(notes, context, { now = Date.now(), opts = BRIEF } =
   const standingIds = new Set(pickStanding.map((n) => n.id));
   const swapped = new Map();
   const swappedIn = new Set();
-  let pickWork = work.filter((r) => !standingIds.has(r.note.id)).slice(0, fallback ? opts.fallback : opts.maxWork);
+  let pickWork = work.filter((r) => !standingIds.has(r.note.id));
+  // Low-confidence cap (C6): at most lowCap work notes below lowShare of the top score,
+  // counted after the every-session notes are set aside. A swap below replaces a note in
+  // its own slot and is not counted. Off by default (Infinity); see bench/brief-cap.
+  if (!fallback && Number.isFinite(opts.lowCap)) {
+    let low = 0;
+    pickWork = pickWork.filter((r) => r.score >= lowBar || low++ < opts.lowCap);
+  }
+  pickWork = pickWork.slice(0, fallback ? opts.fallback : opts.maxWork);
   if (opts.swap && !fallback) pickWork = swapInReplacers(ix, pickWork, candidates, standingIds, swapped, swappedIn);
   const shown = new Set([...standingIds, ...pickWork.map((r) => r.note.id)]);
   // Selected notes replace one another by the full rule; a swapped-in note, which the
