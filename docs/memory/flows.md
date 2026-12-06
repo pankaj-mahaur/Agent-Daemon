@@ -556,6 +556,55 @@ as `slot=name`; it never prints a check's text. With the full `ad` runtime,
 next to the typed `/flow:fix` and `/flow:project`; `debug-triage` has no flows
 counterpart and stays too (`flows bind debug debug-triage` offers it to `fix`).
 
+## A team's overlay (F9)
+
+A team can commit `.agent-daemon/flows-overlay.json` at the repository root to
+adjust flows for that repository. An overlay only adds or tightens:
+
+```json
+{
+  "version": 1,
+  "checks": ["npm test", "npx tsc --noEmit"],
+  "bindings": { "review": "team-review" },
+  "caps": { "wave": 1 },
+  "profiles": ["quality", "default"],
+  "roles": { "reviewer": "Check every public function has a test." }
+}
+```
+
+- `checks`: extra exit checks, added to your own (same rules as `flows checks set`).
+- `bindings`: a skill name for a slot you left unbound; your own binding wins.
+- `caps.wave`: a ceiling. The run uses the lower of your cap and the overlay's.
+- `profiles`: the profiles allowed here. A saved profile outside the list falls to the first one.
+- `roles`: extra rules text for a role, plain prose, at most 600 characters each and 2,000 in all.
+
+It can't loosen anything. Any other key is refused, and keys such as `prove`,
+`enforce`, `guards`, `rules`, `allow`, `deny`, `permissions`, `hooks` and `env`
+are refused by name. The lint (`flows overlay lint`) also checks the budgets,
+that every slot, role and profile exists, that role text carries no code
+fences, markup or workflow-script shapes, the flows text lint on checks and
+role text (no `git push`, no `--no-verify`, no `ad` verbs), and that no secret
+is in the file.
+
+The file has no effect until you accept it, in your own terminal, with the same
+gate as `flows profile set`:
+
+```print
+npx agent-daemon-memory flows overlay           # its state, and what the accepted copy sets
+npx agent-daemon-memory flows overlay lint      # the lint findings
+npx agent-daemon-memory flows overlay accept    # accept the file as it is now
+npx agent-daemon-memory flows overlay forget    # remove the accepted copy
+```
+
+Accepting keeps a copy pinned by the file's SHA-256 under
+`<ad root>/flows/overlays/`. A later edit, or a removed file, is drift: the
+accepted copy stays in effect (it only ever tightened) until you accept the
+edit or run `forget`. A copy whose hash no longer matches applies nothing.
+`flows context` prints one `overlay:` line (`none`, `unaccepted`, `invalid`,
+or `ok`/`drift` with the accepted hash, its day, and counts), and its `caps`,
+`profile` and `bound` lines already include the overlay's effect.
+`flows status --allow` includes the overlay's checks in the paste block.
+
 ## Your own skills (F3)
 
 Off by default. `flows skills scan`, in your own terminal (the same gate as

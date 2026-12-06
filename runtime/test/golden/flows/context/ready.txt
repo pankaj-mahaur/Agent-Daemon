@@ -24,6 +24,7 @@ checks: count=2 sha=f243eb84d0f9 saved=2026-11-17
 bindings: count=1 sha=d88f7e083196 saved=invalid
 repo-skills: count=1 names=review-fast unsafe=1
 versions: unknown
+overlay: none
 tier default haiku: scout=-/low planner=-/high implementer=-/medium tester=-/low reviewer=-/high validator=-/high evaluator=-/low integrator=-/medium researcher=-/medium
 tier default sonnet: scout=haiku/low planner=-/high implementer=-/medium tester=haiku/low reviewer=-/high validator=-/high evaluator=haiku/low integrator=-/medium researcher=-/medium
 tier default opus: scout=haiku/low planner=-/high implementer=-/medium tester=haiku/low reviewer=-/high validator=-/high evaluator=haiku/low integrator=-/medium researcher=-/medium

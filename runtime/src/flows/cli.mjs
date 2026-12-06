@@ -50,6 +50,7 @@ const USAGE = (name) => `${name} flows: the flows preview's settings (presets ru
   flows status --allow [--mode acceptEdits]   the allow rules to paste (fewer prompts in a run)
   flows helpers                     tools that help the presets (installs nothing)
   flows context [--project <dir>]   the block the presets read
+  flows overlay [lint|accept|forget]  the repo's committed overlay (.agent-daemon/flows-overlay.json): tighten-only, in effect once you accept it
   flows setup|uninstall|allow       the second host's presets and the allow rules (run one alone for its usage)
   flows inplace begin|end|undo      in-place runs: undo restores only the files the plan owned
   flows runs start|step|finish|list the run counters and brakes (the presets call these)
@@ -121,6 +122,11 @@ export async function flowsMain(argv = [], o = {}) {
   }
   if (verb === "checks" || verb === "bind") return writeVerb(verb, rest, { out, env, isTTY, home, root, now, name, o, readConfig, writeConfig, versionsGate, askLine, configPath, packageName: PRODUCT.package });
   if (verb === "skills") return (await import("./skills-cli.mjs")).skillsVerb(rest, { out, env, isTTY, home, root, cwd, now, o, versionsGate, askLine, packageName: PRODUCT.package });
+  // F9: the project overlay; accept and forget pass the same user's-own-terminal gate.
+  if (verb === "overlay") {
+    const top = gitDirs(o.git ?? gitRunner(cwd, { env }))?.top ?? null;
+    return (await import("./overlay.mjs")).overlayVerb(rest, { out, env, isTTY, home, root, cwd, now, o, top });
+  }
   if (verb === "context") return contextVerb(rest, { out, env, home, root, cwd, git: o.git });
   if (verb === "helpers") return helpersVerb(rest, { out, env, home, cwd, which: o.which, mcpNames: o.mcpNames });
   if (verb === "status") return statusVerb(rest, { out, env, home, root, cwd, now, git: o.git });
@@ -451,7 +457,7 @@ function runStates(root) {
   return runs.sort((a, b) => a.id.localeCompare(b.id));
 }
 
-function statusVerb(rest, { out, env, home, root, cwd, now, git: gitOpt }) {
+async function statusVerb(rest, { out, env, home, root, cwd, now, git: gitOpt }) {
   const allow = rest[0] === "--allow";
   const mode = allow && rest.length === 3 && rest[1] === "--mode" && ["default", "acceptEdits"].includes(rest[2]) ? rest[2] : allow && rest.length === 1 ? "default" : null;
   if (rest.length && !mode) return usageErr(out);
@@ -459,7 +465,9 @@ function statusVerb(rest, { out, env, home, root, cwd, now, git: gitOpt }) {
   const dirs = gitDirs(git);
   if (allow) {
     const cfg = readConfig(root);
-    const checks = cfg.state === "ok" && Array.isArray(cfg.value.checks?.items) ? cfg.value.checks.items : [];
+    const own = cfg.state === "ok" && Array.isArray(cfg.value.checks?.items) ? cfg.value.checks.items : [];
+    const ov = await import("./overlay-state.mjs");
+    const checks = [...new Set([...own, ...ov.overlayChecks(ov.overlayState({ project: dirs?.top ?? cwd, root }))])];
     try {
       out(pasteBlock({ T: dirs?.top ?? cwd, mode, root, checks }).text);
     } catch (e) {
@@ -474,6 +482,7 @@ function statusVerb(rest, { out, env, home, root, cwd, now, git: gitOpt }) {
   out("flows status (read-only: it changes nothing)");
   out(`  profile: ${r.profile.name} (${savedText(c.profile?.saved, c.profile !== undefined)})`);
   out(`  caps: wave=${r.wave} (${savedText(c.caps?.saved, c.caps !== undefined)})`);
+  if (r.overlay && r.overlay.state !== "none") out(`  ${(await import("./overlay-state.mjs")).overlayLine(r.overlay)}`);
   for (const k of ["checks", "bindings"]) out(`  ${k}: ${r[k].count ? `${r[k].count} saved (${day(c[k]?.saved) ?? "date unreadable"})` : "none"}`);
   if (cfg.state === "unreadable") out(`  the flows config can't be read: ${configPath(root)}`);
 

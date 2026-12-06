@@ -1,0 +1,26 @@
+flows-context: 1
+host: claude-code
+git: none
+host-version: unknown
+memory: none
+rules-snapshot: none
+allow-rules: none
+deny-covers-node: no
+subagent-model-env: unset
+subagent-model-force: unset
+profile: default saved=none
+caps: wave=1 saved=none
+prove: typed saved=none
+checks: count=0
+bindings: count=0
+bound: review=team-review
+repo-skills: count=0 unsafe=0
+versions: unknown
+overlay: ok sha=4a30f5ddef4b accepted=2026-12-06 checks=2 bindings=1 roles=reviewer+tester wave=1 profiles=quality+default
+cost build: agents<=12 wave=1 rounds<=2
+cost iterate: agents<=26 wave=1 rounds<=5 per-round<=5
+cost critique: agents<=9 wave=1 rounds<=1
+cost parallel: agents<=18 wave=1 rounds<=2 parts<=6
+cost fix: agents<=8 wave=1 rounds<=1
+cost project: agents<=24 wave=1 rounds<=5 per-round<=4
+cost-measured: not yet measured

@@ -40,7 +40,7 @@ function closure(entry) {
 const CLOSURE = closure(ENTRY);
 
 test("the server's closure is exactly these files", () => {
-  assert.deepEqual(CLOSURE, ["ad-root.mjs", "flows/apply.mjs", "flows/bash-screen.mjs", "flows/context.mjs", "flows/git.mjs", "flows/guard.mjs", "flows/measured.mjs", "flows/paste-block.mjs", "flows/server.mjs", "flows/state.mjs", "flows/templates.mjs", "flows/tiers-data.mjs", "flows/tiers.mjs", "flows/transcripts.mjs", "flows/verify.mjs", "safe-spawn.mjs"]);
+  assert.deepEqual(CLOSURE, ["ad-root.mjs", "flows/apply.mjs", "flows/bash-screen.mjs", "flows/context.mjs", "flows/git.mjs", "flows/guard.mjs", "flows/measured.mjs", "flows/overlay-state.mjs", "flows/paste-block.mjs", "flows/server.mjs", "flows/state.mjs", "flows/templates.mjs", "flows/tiers-data.mjs", "flows/tiers.mjs", "flows/transcripts.mjs", "flows/verify.mjs", "safe-spawn.mjs"]);
 });
 
 test("closure: no network, no brand-zone code", () => {

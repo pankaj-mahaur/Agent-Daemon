@@ -16,6 +16,7 @@ checks: count=0
 bindings: count=0
 repo-skills: count=0 unsafe=0
 versions: unknown
+overlay: none
 tier default haiku: scout=-/low planner=-/high implementer=-/medium tester=-/low reviewer=-/high validator=-/high evaluator=-/low integrator=-/medium researcher=-/medium
 tier default sonnet: scout=haiku/low planner=-/high implementer=-/medium tester=haiku/low reviewer=-/high validator=-/high evaluator=haiku/low integrator=-/medium researcher=-/medium
 tier default opus: scout=haiku/low planner=-/high implementer=-/medium tester=haiku/low reviewer=-/high validator=-/high evaluator=haiku/low integrator=-/medium researcher=-/medium

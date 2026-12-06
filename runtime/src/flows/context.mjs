@@ -15,6 +15,7 @@ import { EXTRA_FAMILIES, tierTable } from "./tiers.mjs";
 import TIERS from "./tiers-data.mjs";
 import { costRange, lookup, readMeasured, MEASURED_FILE, PRESET_NAMES, DEPTHS, FAMILIES } from "./measured.mjs";
 import { fileURLToPath } from "node:url";
+import { applyOverlay, overlayLine, overlayState, OVERLAY_LINE } from "./overlay-state.mjs";
 
 export const SAFE_BRANCH = /^[\w./-]{1,80}$/;
 const SAFE_NAME = /^[a-z0-9][a-z0-9-]{0,63}$/;
@@ -288,7 +289,13 @@ export function readinessFacts({ project, top, env = process.env, home = os.home
     if (typeof stamped === "string" && typeof installed === "string") versions = stamped === installed ? "match" : "differ";
   }
 
+  // F9: the project's accepted overlay, only ever tighter (overlay.mjs).
+  const overlay = overlayState({ project: top ?? project, root });
+  const userBound = boundItems.filter(([slot, name]) => BIND_SLOTS.includes(slot) && typeof name === "string" && BIND_NAME.test(name));
+  const eff = applyOverlay({ profile, wave, bound: userBound }, overlay);
+
   return {
+    overlay,
     memory: ledger.state === "ok" ? (claudeEntry ? "installed" : "other-hosts") : ledger.state,
     memoryDate: ledger.state === "ok" ? mtimeDay(path.join(root, "memory", "install-ledger.json")) : null,
     rules: guards.state,
@@ -298,14 +305,14 @@ export function readinessFacts({ project, top, env = process.env, home = os.home
     subagentEnv: envSet,
     host: hostRecord(root),
     subagentForce: forceSet,
-    profile,
-    wave,
+    profile: eff.profile,
+    wave: eff.wave,
     capsSaved,
     prove: c.prove?.value === "auto" ? "auto" : "typed",
     proveSaved: c.prove === undefined ? "none" : PROVE_VALUES.includes(c.prove?.value) ? savedDay(c.prove.saved) ?? "invalid" : "invalid",
     checks: list(c.checks?.items, c.checks?.saved),
     bindings: list(c.bindings?.items, c.bindings?.saved),
-    bound: boundItems.filter(([slot, name]) => BIND_SLOTS.includes(slot) && typeof name === "string" && BIND_NAME.test(name)).sort(([a], [b]) => BIND_SLOTS.indexOf(a) - BIND_SLOTS.indexOf(b)).map(([slot, name]) => ({ slot, name, repo: skills.has(name) })),
+    bound: eff.bound.sort(([a], [b]) => BIND_SLOTS.indexOf(a) - BIND_SLOTS.indexOf(b)).map(([slot, name]) => ({ slot, name, repo: skills.has(name) })),
     skills: [...skills].sort().slice(0, 20),
     skillCount: skills.size,
     unsafeSkills: unsafe,
@@ -355,6 +362,7 @@ export function formatContext({ host, g, r, table = TIERS, section = null, measu
   if (r.bound.length) lines.push(`bound: ${r.bound.map((b) => `${b.slot}=${b.name}${b.repo ? "(repo)" : ""}`).join(",")}`);
   lines.push(`repo-skills: count=${r.skillCount}${r.skills.length ? ` names=${r.skills.join(",")}` : ""} unsafe=${r.unsafeSkills}`);
   lines.push(`versions: ${r.versions}`);
+  if (r.overlay) lines.push(overlayLine(r.overlay));
   const profiles = ["default", "quality", ...(["budget", "inherit"].includes(r.profile.name) ? [r.profile.name] : [])];
   for (const p of profiles) {
     const t = tierTable(table, p);
@@ -426,6 +434,7 @@ export const LINE_PATTERNS = Object.freeze([
   /^bound: [a-z]+=[a-z0-9_.:-]{1,64}(?:\(repo\))?(?:,[a-z]+=[a-z0-9_.:-]{1,64}(?:\(repo\))?){0,7}$/,
   new RegExp(`^repo-skills: count=\\d+(?: names=${TOKEN}(?:,${TOKEN}){0,19})? unsafe=\\d+$`),
   /^versions: (?:match|differ|unknown)$/,
+  OVERLAY_LINE,
   /^tier (?:default|quality|budget|inherit) (?:haiku|sonnet|opus|fable|opusplan|unknown):(?: [a-z-]+=(?:-|haiku|sonnet|opus)\/(?:low|medium|high|xhigh|session))+$/,
   /^cost (?:build|iterate|critique|parallel|fix|project): agents<=\d+ wave=[1-3] rounds<=\d+(?: per-round<=\d+)?(?: parts<=\d+)?$/,
   /^cost-measured: not yet measured$/,

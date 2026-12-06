@@ -1,0 +1,6 @@
+overlay: ok sha=4a30f5ddef4b accepted=2026-12-06 checks=2 bindings=1 roles=reviewer+tester wave=1 profiles=quality+default
+  check: npm test
+  check: npx tsc --noEmit
+  bind review: team-review
+  role reviewer: Check every public function has a test.
+  role tester: Prefer the integration suite.
