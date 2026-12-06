@@ -14,7 +14,7 @@ import { idOfKeys } from "./projects.mjs";
 import { rulesLines, rulesSection } from "./rules-read.mjs";
 import { PRODUCT } from "../product.mjs";
 import { repeatMistakeRate, regressLines, shareSafe } from "./regress.mjs";
-import { weeklyCounts, weeklyRuleCounts, ruleEventsSince, shareLink } from "./weekly.mjs";
+import { weeklyCounts, weeklyRuleCounts, ruleEventsSince, shareLink, weekWindows } from "./weekly.mjs";
 
 const median = (xs) => {
   if (!xs.length) return 0;
@@ -36,7 +36,7 @@ function scope(col, keys) {
 export function memoryReport(handle, { keys, days = 30, now = Date.now(), weeks = 4, ruleEvents = [] }) {
   const since = new Date(now - days * 86_400_000).toISOString();
   const ev = scope("project_slug", keys);
-  const events = handle.all(`SELECT source, match_kind, was_injected FROM correction_events WHERE datetime(ts) >= datetime(?) AND ${ev.sql}`, [since, ...ev.params]);
+  const events = handle.all(`SELECT source, match_kind, was_injected, host FROM correction_events WHERE datetime(ts) >= datetime(?) AND ${ev.sql}`, [since, ...ev.params]);
   const repeats = events.filter((e) => e.match_kind);
   const inj = scope("i.project_slug", keys);
   const perSession = handle.all(
@@ -80,7 +80,78 @@ export function memoryReport(handle, { keys, days = 30, now = Date.now(), weeks 
     rules: rulesOf(handle, { keys, ruleEvents, days, now }),
     // G2.1: the repeat-mistake rate (null when the store can't be read for it).
     repeatMistakes: safeRate(handle, { weeks, now }),
+    // Phase D C3: per agent (host), and each rule's hits week by week (ids only, never its text).
+    byHost: hostSplit(events, ruleEvents, { projectId: idOfKeys(keys), all: keys === null, days, now }),
+    ruleTimeline: ruleTimeline(ruleEvents, { projectId: idOfKeys(keys), all: keys === null, weeks, now }),
   };
+}
+
+// A host name as the report may show it: a short word, or "other" ("unknown" when absent).
+const hostName = (h) => (h === null || h === undefined || h === "" ? "unknown" : /^[a-z0-9][a-z0-9._-]{0,31}$/i.test(String(h)) ? String(h).toLowerCase() : "other");
+const inScope = (e, { projectId, all }) => all || (projectId && e.project === projectId);
+
+/**
+ * Per agent (host): corrections and repeats from the store's rows, asks and stops from the
+ * rule events of the same window. → [{host, corrections, repeats, asked, stopped}] by host name.
+ */
+export function hostSplit(corrections, ruleEvents, { projectId = null, all = false, days = 30, now = Date.now() } = {}) {
+  const by = new Map();
+  const row = (h) => {
+    const k = hostName(h);
+    if (!by.has(k)) by.set(k, { host: k, corrections: 0, repeats: 0, asked: 0, stopped: 0 });
+    return by.get(k);
+  };
+  for (const c of Array.isArray(corrections) ? corrections : []) {
+    const r = row(c?.host);
+    r.corrections++;
+    if (c?.match_kind) r.repeats++;
+  }
+  const since = now - days * 86_400_000;
+  for (const e of Array.isArray(ruleEvents) ? ruleEvents : []) {
+    if (!e || typeof e !== "object" || (e.decision !== "asked" && e.decision !== "stopped")) continue;
+    const t = Date.parse(e.at);
+    if (!Number.isFinite(t) || t < since || t > now || !inScope(e, { projectId, all })) continue;
+    row(e.host)[e.decision]++;
+  }
+  return [...by.values()].sort((a, b) => a.host.localeCompare(b.host));
+}
+
+/**
+ * Each rule's asks and stops per ISO week, from the rule events (rule ids only).
+ * → {weeks: string[], rules: [{id, counts: number[], total}]} ; rules with no hit are left out.
+ */
+export function ruleTimeline(ruleEvents, { projectId = null, all = false, weeks = 4, now = Date.now() } = {}) {
+  const wins = weekWindows(weeks, now).map((w) => ({ key: w.key, from: Date.parse(w.from), to: Date.parse(w.to) }));
+  const by = new Map();
+  for (const e of Array.isArray(ruleEvents) ? ruleEvents : []) {
+    if (!e || typeof e !== "object" || (e.decision !== "asked" && e.decision !== "stopped") || !inScope(e, { projectId, all })) continue;
+    const t = Date.parse(e.at);
+    const i = Number.isFinite(t) ? wins.findIndex((w) => t >= w.from && t < w.to) : -1;
+    if (i < 0) continue;
+    for (const id of new Set((Array.isArray(e.rules) ? e.rules : []).map((r) => Number(r?.id)).filter((n) => Number.isInteger(n) && n > 0))) {
+      if (!by.has(id)) by.set(id, new Array(wins.length).fill(0));
+      by.get(id)[i]++;
+    }
+  }
+  const rules = [...by.entries()].map(([id, counts]) => ({ id, counts, total: counts.reduce((a, b) => a + b, 0) })).sort((a, b) => b.total - a.total || a.id - b.id);
+  return { weeks: wins.map((w) => w.key), rules };
+}
+
+/** The report's lines for the host split and the rule timeline (numbers and rule ids only). */
+export function growthLines(r) {
+  const lines = [];
+  const hosts = (r.byHost ?? []).filter((h) => h.corrections || h.asked || h.stopped);
+  if (hosts.length) {
+    lines.push("  By agent                    corrections  repeated  asked  stopped");
+    for (const h of hosts) lines.push(`    ${h.host.padEnd(24)}${[h.corrections, h.repeats, h.asked, h.stopped].map((v, i) => String(v).padStart([11, 10, 7, 9][i])).join("")}`);
+  }
+  const t = r.ruleTimeline;
+  if (t?.rules?.length) {
+    lines.push(`  Rule hits by week           ${t.weeks.map((w) => w.padStart(9)).join("")}`);
+    for (const x of t.rules.slice(0, 10)) lines.push(`    ${`rule ${x.id}`.padEnd(24)}${x.counts.map((c) => String(c).padStart(9)).join("")}`);
+    if (t.rules.length > 10) lines.push(`    (${t.rules.length - 10} more rule${t.rules.length - 10 === 1 ? "" : "s"} with hits: --json lists them)`);
+  }
+  return lines;
 }
 
 function safeRate(handle, o) {
@@ -207,6 +278,7 @@ export function renderReport(r, { share = false } = {}) {
     if (r.weekly.some((w) => w.asked === null)) lines.push("    (– : the rule events log keeps only its most recent entries)");
   }
   if (r.rules && (r.rules.rules || r.rules.asked || r.rules.stopped || r.rules.selfProtect.stopped || r.rules.selfProtect.asked)) lines.push(...rulesLines(r.rules, { share }));
+  lines.push(...growthLines(r));
   if (r.repeatMistakes) lines.push(...regressLines(r.repeatMistakes, { share }));
   if (share) lines.push("  (numbers only: no project, path, lesson or session; nothing was sent anywhere)");
   return lines.join("\n");

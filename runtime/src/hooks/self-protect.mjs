@@ -602,6 +602,8 @@ export function verbClass(kind, args, { ps = false } = {}) {
       if (only("policy") || only("policy", "show") || only("policy", "check") || only("policy", "conflicts") || only("policy", "conflicts", "--json")) return { cls: "read", verb: v };
       // Rule sync (G1.4): the check is a read; --write and --uninstall are the token's.
       if (only("sync") || only("sync", "--check") || only("sync", "--json") || only("sync", "--check", "--json") || only("sync", "--json", "--check")) return { cls: "read", verb: v };
+      // Phase D C2: `rules test <pattern>` replays a pattern and writes nothing: a read.
+      if (rest[0] === "test" && rest.slice(1).every((x) => !/^-/.test(x) || x === "--json" || x === "--block")) return { cls: "read", verb: v };
       return { cls: only("list") || only("list", "--json") || only("--help") || only("-h") ? "read" : "token", verb: v };
     case "learning":
     case "learnings":

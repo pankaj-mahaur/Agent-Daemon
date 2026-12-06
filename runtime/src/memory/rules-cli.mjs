@@ -1,6 +1,7 @@
 // `rules` (MCP launch plan L7, design D19): the package's `rules` verb and `ad rules`.
 //
 //   rules list [--json]                                   no token
+//   rules test <pattern> [--block] [--json]               no token, read-only (Phase D C2)
 //   rules add <learning-id> [--pattern "…"] [--all-projects] [--block]   the review token
 //   rules rm <id>                                         token + typed code (D16)
 //   rules pause [--all] [--for 30m|1h|2d|--until-resume]  token + typed code (default 1 hour)
@@ -25,6 +26,7 @@ export const rulesUsage = ({ fromAgent = false, command = (v) => `ad ${v}` } = {
     ? `usage: ${command("rules list")} [--json]`
     : [
         `usage: ${command("rules list")} [--json]`,
+        `       ${command("rules test")} "<program> <sub>|… [on <branch>]" | "write <glob>" [--block] [--json]`,
         `       ${command("rules add")} <learning-id> [--pattern "<program> <sub>|… [on <branch>]" | "write <glob>"] [--all-projects] [--block]`,
         `       ${command("rules rm")} <id>`,
         `       ${command("rules pause")} [--all] [--for 30m|1h|2d | --until-resume]`,
@@ -96,12 +98,14 @@ export async function rulesMain(argv = [], o = {}) {
     return 0;
   }
   const parsed = parseArgs(argv.slice(1));
-  if (!["list", "mirror", "audit", ...WRITES].includes(sub) || parsed.error) {
+  if (!["list", "test", "mirror", "audit", ...WRITES].includes(sub) || parsed.error) {
     if (parsed.error) out(`${name}: ${parsed.error}`);
     out(rulesUsage({ fromAgent, command }));
     return 1;
   }
   const { flags, pos } = parsed;
+  // Phase D C2: replay a pattern on the last 30 days before `rules add`. Reads only: no store.
+  if (sub === "test") return testMain({ text: flags.pattern ?? pos.join(" "), block: flags.block === true, json: flags.json === true, out, name, command, cwd: o.cwd ?? process.cwd(), env, home: o.home, now: o.now ?? new Date(), readCalls: o.readCalls });
   // G4.1c: `mirror` and `audit` read with no word (or `status`) and write with on/off/sync.
   const switchSub = sub === "mirror" || sub === "audit";
   if (switchSub && !(pos.length === 0 || (pos.length === 1 && (sub === "mirror" ? ["status", "on", "off", "sync"] : ["on", "off"]).includes(pos[0])))) {
@@ -387,6 +391,57 @@ function listMain({ handle, out, svc, props, json, fromAgent, command, now, name
     out(`  ${r.id}  ${bits.join(" · ")}  — ${r.reason}${extra.length ? ` (${extra.join(", ")})` : ""}`);
     if (r.orphaned) out(`      rule ${r.id}'s learning is ${r.orphaned === "orphaned" ? "gone" : r.orphaned}: keep it${fromAgent ? " (the user can settle this in their own terminal)" : ` or \`${command(`rules rm ${r.id}`)}\``}`);
   }
+  return 0;
+}
+
+/**
+ * `rules test <pattern>`: what the rule would have done on this project's agent calls of the
+ * last 30 days (the review step's replay: readPreviewCalls + replayMatches), with dates, the
+ * agent and each command redacted like the mistakes report. Nothing is written.
+ */
+async function testMain({ text, block, json, out, name, command, cwd, env, home, now, readCalls }) {
+  const props = await import("./rule-proposals.mjs");
+  if (!String(text ?? "").trim()) {
+    out(`${name}: name the pattern: ${command("rules test")} "npm install|ci" or "write migrations/**".`);
+    return 1;
+  }
+  const p = props.parsePatternText(text);
+  if (!p || p.error) {
+    out(`${name}: ${p?.error ?? "that isn't a pattern a rule can hold"}.`);
+    return 1;
+  }
+  const decision = block ? "deny" : "ask";
+  const read = readCalls ?? (async () => (await import("./rule-preview.mjs")).readPreviewCalls({ cwd, env, ...(home ? { home } : {}), now: now.getTime() }));
+  let history;
+  try {
+    history = await read();
+  } catch {
+    history = null;
+  }
+  if (!history?.root) {
+    out(`${name}: no agent history to replay here: this folder isn't a project with Claude Code or Codex transcripts.`);
+    return 1;
+  }
+  const { replayMatches } = await import("../rules/replay.mjs");
+  const { redactSentence } = await import("../mistakes/redact.mjs");
+  const calls = history.calls ?? [];
+  const idx = [...replayMatches(p.pattern, calls, { rootOf: () => history.root })].sort((a, b) => (calls[b].ts ?? 0) - (calls[a].ts ?? 0));
+  const shown = (c) => {
+    const cmd = c?.input?.command ?? c?.input?.cmd;
+    const raw = Array.isArray(cmd) ? cmd.join(" ") : typeof cmd === "string" ? cmd : c?.input?.file_path ?? c?.input?.path ?? c?.input?.notebook_path ?? (c?.input?.patch ? "(a patch)" : "");
+    return redactSentence(String(raw).replace(/[\u{0}-\u{1f}\u{7f}-\u{9f}\u{200b}-\u{200f}\u{2028}-\u{202e}\u{2066}-\u{2069}]+/gu, " "), { ...(home ? { home } : {}), max: 120 });
+  };
+  const hits = idx.map((i) => ({ date: new Date(calls[i].ts).toISOString().slice(0, 10), host: calls[i].host === "codex" ? "codex" : "claude", command: shown(calls[i]) }));
+  const summary = props.ruleSummary(p.kind, p.pattern, decision);
+  const would = decision === "deny" ? "would have blocked" : "would have asked before";
+  if (json) {
+    out(JSON.stringify({ pattern: props.patternText(p.kind, p.pattern), kind: p.kind, decision, days: props.PREVIEW_DAYS, calls: calls.length, hits: hits.length, matches: hits.slice(0, 50) }));
+    return 0;
+  }
+  out(`${name}: a rule that ${summary} ${would} ${hits.length} of ${calls.length} agent call${calls.length === 1 ? "" : "s"} in this project's last ${props.PREVIEW_DAYS} days.`);
+  for (const h of hits.slice(0, 20)) out(`  ${h.date}  ${h.host.padEnd(6)}  ${h.command}`);
+  if (hits.length > 20) out(`  … ${hits.length - 20} more (--json lists up to 50)`);
+  out(`Nothing was saved. To keep it: ${command("rules add")} <learning-id> --pattern "${props.patternText(p.kind, p.pattern)}"${block ? " --block" : ""}`);
   return 0;
 }
 

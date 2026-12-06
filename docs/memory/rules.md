@@ -57,6 +57,7 @@ Run them as `npx agent-daemon-memory rules …` or `ad rules …`.
 | Command | What it does | Where |
 |---|---|---|
 | `rules list [--json]` | Every rule: asks or stops, where it applies, its pattern and reason, a pause, when it last asked or stopped, and a rule whose learning is gone | anywhere |
+| `rules test "<pattern>" [--block] [--json]` | Replays a pattern you wrote on this project's Claude Code and Codex calls of the last 30 days, the same replay review's rule step shows: how many it would have asked before (or blocked, with `--block`), each with its date, agent and the command redacted. Reads only; nothing is saved (Phase D) | anywhere |
 | `rules add <learning> [--pattern "…"] [--all-projects] [--block]` | Makes a rule from an accepted learning. Without `--pattern`, ad reads the pattern from the learning's words | your own terminal |
 | `rules rm <id>` | Removes a rule | your own terminal, with a typed code |
 | `rules pause [--all] [--for 30m\|1h\|2d \| --until-resume]` | Pauses this project's rules, or every rule with `--all`. One hour by default, up to 30 days | your own terminal, with a typed code |
@@ -67,7 +68,7 @@ Run them as `npx agent-daemon-memory rules …` or `ad rules …`.
 | `rules audit [--json]` | The rule audit: on or off, and the last decisions (Phase D) | anywhere |
 | `rules audit on`, `off [--purge]` | Turns the rule audit on or off; `--purge` deletes what it kept (Phase D) | your own terminal |
 
-From the agent's shell, only `rules list` and `rules sync --check` run; the others change nothing and say
+From the agent's shell, only `rules list`, `rules test` and `rules sync --check` run; the others change nothing and say
 that you decide in your own terminal.
 
 A learning that has a rule keeps it until you say otherwise. When you forget,
