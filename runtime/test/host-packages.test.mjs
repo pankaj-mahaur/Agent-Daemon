@@ -19,7 +19,8 @@ const SCHEMAS = path.join(RUNTIME, "test", "fixtures", "schemas", "agent-plugins
 const { build, checkOut, packageVersion, BUILD_MARK, NAME, SERVER_ENTRIES } = await import("../scripts/build-host-packages.mjs");
 const { closure } = await import("../scripts/build-memory-package.mjs");
 const { adStepInClaudeSettings } = await import("../src/hooks/routes.mjs");
-const { open: openStore } = await import("../src/memory/sqlite.mjs");
+const { open: openStore, schemaState } = await import("../src/memory/sqlite.mjs");
+const { waitFor } = await import("../testkit/wait.mjs");
 const { acceptAllPending } = await import("../testkit/memory-trust.mjs");
 
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), "ad-hostpkg-"));
@@ -311,6 +312,10 @@ test("the plugin's hooks: capture into ad's folder (never the repo), then drain;
   fs.writeFileSync(path.join(repo, "CLAUDE.md"), "# PROJECT-RULES-MARKER\n");
   fs.mkdirSync(path.join(repo, ".cursor", "rules"), { recursive: true });
   fs.writeFileSync(path.join(repo, ".cursor", "rules", "x.mdc"), "CURSOR-RULES-MARKER\n");
+  // The first capture found no store and started its upgrade detached (memory/no-migrate.mjs).
+  // Until it is done the session start can't drain the journal, so on a slow runner the
+  // lesson reached the store only in s3, still pending: wait for it, as a user's next session would.
+  await waitFor(async () => (await schemaState(path.join(h, ".agent-daemon", "episodic.db"))).state === "current", { timeoutMs: 30_000, what: "the background store upgrade" });
   const s = runHook("session.start", env, { session_id: "s2", cwd: repo }, repo);
   assert.equal(s.status, 0, s.stderr);
   assert.doesNotMatch(JSON.parse(s.stdout).hookSpecificOutput?.additionalContext ?? "", /pnpm/, "a captured lesson waits for review (MCP launch plan L1)");
