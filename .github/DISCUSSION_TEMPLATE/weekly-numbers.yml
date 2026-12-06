@@ -1,0 +1,59 @@
+labels: ["weekly-numbers"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for sharing. Run this in a terminal (or ask your agent to run it):
+
+        ```sh
+        npx -y agent-daemon-memory@beta report --share-link
+        ```
+
+        From ad's clone: `ad memory report --share-link`. It prints a link that opens this
+        form with the title and your numbers filled in. Nothing is sent until you post. The
+        block holds counts only: no notes, no paths, no project names. Read it before you post.
+  - type: textarea
+    id: body
+    attributes:
+      label: Your numbers
+      description: The block `report --share-link` filled in. If the link didn't fill it, paste it as it is.
+      placeholder: |
+        My numbers for the last 4 weeks (counts only, from my own report):
+
+        - corrections captured 0
+        - in use before review 0
+        - accepted 0
+        - recalled to an agent 0
+        - repeated after I accepted them 0
+        - rules asked 0
+        - rules stopped 0
+        - expiring soon 0
+    validations:
+      required: true
+  - type: checkboxes
+    id: hosts
+    attributes:
+      label: Hosts you used
+      options:
+        - label: Claude Code
+        - label: Codex
+        - label: Cursor
+        - label: VS Code (Copilot)
+        - label: Gemini CLI
+        - label: Other (say which in the notes)
+  - type: dropdown
+    id: os
+    attributes:
+      label: OS
+      options:
+        - macOS
+        - Windows
+        - Linux
+        - WSL
+    validations:
+      required: true
+  - type: textarea
+    id: notes
+    attributes:
+      label: Notes
+      description: Optional. What helped, what didn't. No secrets, tokens or private paths, please.
