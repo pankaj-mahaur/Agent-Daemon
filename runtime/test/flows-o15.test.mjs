@@ -120,3 +120,25 @@ test("doctor: off / on but not compiled / on, compiled and wired", async () => {
   fs.writeFileSync(H.file, H.text);
   assert.match(EH.enforceDoctorRow(ctx(H)).note, /isn't wired/);
 });
+
+test("flows ledger writers share one lock: interleaved enforce on and allow --write keep both items", async () => {
+  const H = home();
+  const project = path.join(H.h, "proj");
+  fs.mkdirSync(project);
+  const { writeAllowRules, withFlowsLedgerLock } = await import("../src/flows/allow-write.mjs");
+  // Hold the lock, start both writers, release: each must read the other's write.
+  let release;
+  const held = withFlowsLedgerLock(H.root, () => new Promise((r) => (release = r)));
+  await new Promise((r) => setTimeout(r, 20));
+  const a = EH.wireEnforce({ home: H.h, env: {}, root: H.root });
+  const b = writeAllowRules({ project, root: H.root });
+  await new Promise((r) => setTimeout(r, 50));
+  assert.equal(fs.existsSync(path.join(H.root, "flows", "ledger.json")), false, "both wait for the lock");
+  release();
+  await held;
+  const [ra, rb] = await Promise.all([a, b]);
+  assert.equal(ra.code, 0);
+  assert.equal(rb.code, 0, rb.lines.join("\n"));
+  const kinds = JSON.parse(fs.readFileSync(path.join(H.root, "flows", "ledger.json"), "utf8")).items.map((i) => i.kind);
+  assert.ok(kinds.includes("hook-matcher") && kinds.includes("allow-rule"), kinds.join(","));
+});

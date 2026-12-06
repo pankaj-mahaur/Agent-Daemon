@@ -25,6 +25,10 @@ export const FLOWS_SKILL_MARKER = ".flows-skill.json";
 export const AGENT_MARKER = `# Written by ${PRODUCT.bin} flows setup; uninstall removes it unless you change it.`;
 
 export const flowsLedgerPath = (root) => path.join(root, "flows", "ledger.json");
+// Under the flows ledger lock (allow-write.mjs), like every other writer of that ledger.
+const locked = (fn) => async (ctx, o) => (await import("./allow-write.mjs")).withFlowsLedgerLock(ctx.root, () => fn(ctx, o));
+export const setupCodex = locked((ctx, o) => setupCodexLocked(ctx, o));
+export const uninstallCodex = locked((ctx, o) => uninstallCodexLocked(ctx, o));
 const skillsRoot = (ctx) => path.join(codexHome(ctx), "skills");
 const agentsRoot = (ctx) => path.join(codexHome(ctx), "agents");
 
@@ -96,7 +100,7 @@ function writeSkill(p, now, version) {
 }
 
 /** → { code, lines } */
-export async function setupCodex(ctx, { now = new Date() } = {}) {
+async function setupCodexLocked(ctx, { now = new Date() } = {}) {
   const lines = [];
   const file = flowsLedgerPath(ctx.root);
   const opened = openLedger2ForWrite(ctx.root, { now, file });
@@ -133,7 +137,7 @@ export async function setupCodex(ctx, { now = new Date() } = {}) {
 }
 
 /** → { code, lines } */
-export async function uninstallCodex(ctx, { now = new Date() } = {}) {
+async function uninstallCodexLocked(ctx, { now = new Date() } = {}) {
   const file = flowsLedgerPath(ctx.root);
   const opened = openLedger2ForWrite(ctx.root, { now, file });
   if (opened.refuse) return { code: 2, lines: [opened.refuse] };

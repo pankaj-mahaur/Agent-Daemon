@@ -15,6 +15,19 @@ import { dropItem, openLedger2ForWrite, removalDecision, upsertItem, writeLedger
 import { pasteBlock } from "./paste-block.mjs";
 
 export const flowsLedgerFile = (root) => path.join(root, "flows", "ledger.json");
+
+/**
+ * Every read-modify-write of flows' ledger runs under the memory ledger lock (the one memory
+ * setup and uninstall take), so two flows writers never lose each other's items. Not reentrant:
+ * callers never nest it.
+ */
+export async function withFlowsLedgerLock(root, fn, { lockWaitMs } = {}) {
+  const { withLedgerLock } = await import("../memory-install/setup.mjs");
+  return withLedgerLock({ root, ...(lockWaitMs ? { lockWaitMs } : {}) }, fn);
+}
+
+export const writeAllowRules = (o) => withFlowsLedgerLock(o.root, () => writeAllowRulesLocked(o));
+export const removeAllowRules = (o) => withFlowsLedgerLock(o.root, () => removeAllowRulesLocked(o));
 export const settingsFile = (project) => path.join(project, ".claude", "settings.local.json");
 
 // The file's bytes before flows' first write and right after its last one, so remove can put the
@@ -52,7 +65,7 @@ const writeSettings = (file, value) => {
 };
 
 /** → { code, lines } */
-export async function writeAllowRules({ project, root, mode = "default", checks = [], now = new Date() }) {
+async function writeAllowRulesLocked({ project, root, mode = "default", checks = [], now = new Date() }) {
   const file = settingsFile(project);
   const s = readSettings(file);
   if (s.state === "bad") return { code: 1, lines: [`${file} isn't a JSON object with a permissions.allow list: fix it first. Nothing changed.`] };
@@ -92,7 +105,7 @@ export async function writeAllowRules({ project, root, mode = "default", checks 
 /** Remove flows' allow rules (all projects, or one). → { code, lines } */
 const allowHad = (s, item) => Array.isArray(s.value.permissions?.allow) && s.value.permissions.allow.includes(item.locator.rule) && !item.preExisted;
 
-export async function removeAllowRules({ root, project = null, now = new Date() }) {
+async function removeAllowRulesLocked({ root, project = null, now = new Date() }) {
   const opened = openLedger2ForWrite(root, { now, file: flowsLedgerFile(root) });
   if (opened.refuse) return { code: 2, lines: [opened.refuse] };
   const ledger = opened.ledger;

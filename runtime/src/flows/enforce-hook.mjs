@@ -11,10 +11,10 @@ import fs from "node:fs";
 import path from "node:path";
 import { routesFor, classifyHandler } from "../hooks/routes.mjs";
 import { loadGuards } from "../hooks/guards.mjs";
-import { applyOps, claudeSettingsFile, parseSettings, withLedgerLock } from "../memory-install/setup.mjs";
+import { applyOps, claudeSettingsFile, parseSettings } from "../memory-install/setup.mjs";
 import { inspect, writeChecked } from "../memory-install/fsx.mjs";
 import { dropItem, openLedger2ForWrite, upsertItem, writeLedger2 } from "../memory-install/ledger2.mjs";
-import { flowsLedgerFile } from "./allow-write.mjs";
+import { flowsLedgerFile, withFlowsLedgerLock } from "./allow-write.mjs";
 
 const toolBefore = (steps) => routesFor(steps, "claude").find((r) => r.event === "tool.before");
 /** The default matcher (enforce off) and the wired one (enforce on). */
@@ -45,7 +45,7 @@ const ctxOf = ({ home, env = process.env, root }) => ({ home, env, root });
 async function swap(o, on) {
   const ctx = ctxOf(o);
   const file = claudeSettingsFile(ctx);
-  return withLedgerLock(ctx, async () => {
+  return withFlowsLedgerLock(ctx.root, async () => {
     const ledgerFile = flowsLedgerFile(ctx.root);
     const opened = openLedger2ForWrite(ctx.root, { now: o.now, file: ledgerFile });
     if (opened.refuse) return { code: 2, lines: [opened.refuse] };
