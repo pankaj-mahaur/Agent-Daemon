@@ -77,6 +77,18 @@
       "reason": "the engine-upgrade workflow: it bumps the pin from upstream's releases"
     },
     {
+      "path": "runtime/scripts/upstream-watch.mjs",
+      "rules": ["A"],
+      "match": "engine \\(Codex CLI\\)|openai/codex/|codex/(hooks|models)",
+      "reason": "the M1 upstream watch: its reviewed source list names the engine's release and docs pages it fetches"
+    },
+    {
+      "path": "runtime/scripts/upstream-watch-state.json",
+      "rules": ["A"],
+      "match": "openai/codex/|codex/(hooks|models)",
+      "reason": "the M1 upstream watch baseline: it records the URLs of the engine's pages it watches"
+    },
+    {
       "path": "runtime/scripts/codex-schema-snapshot.mjs",
       "rules": ["A"],
       "reason": "maintainer tooling the engine-upgrade runbook runs: it drives the binary's `codex app-server generate-json-schema`"
