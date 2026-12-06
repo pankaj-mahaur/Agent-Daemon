@@ -76,6 +76,7 @@ Released separately, by `.github/workflows/release-memory.yml`, which runs only 
 - After an engine upgrade: `AD_REAL_ENGINE=1 node --test runtime/test/engine-network.test.mjs`. A new host it reaches means a new engine setting to turn off in `ENGINE_PRIVACY` (`runtime/src/harness/setup.mjs`), or a line on `docs/privacy.md`.
 - When the release changes what ad stores (accounts, memory schema, engine folders): `AD_ROLLBACK_30=1 node --test runtime/test/rollback-30.test.mjs` proves ad 3.0 still starts, shows its sign-in and finds its key on the new state (needs the `v3.0.0` tag, network and Node 22: the old better-sqlite3 it installs won't build on newer Node); users must be able to go back.
 - **Read CI per job, not the run's colour.** The real-engine job can't fail the run, and the state export/import job pairs every OS with every other. Stacked branches have been merged with red POSIX jobs: read each job of each PR before calling it green.
+- **Upstream watch issue.** If the weekly `upstream-watch.yml` job has an open "Upstream watch: sources changed" issue, read each changed page (MCP spec, host release notes and hook docs, the model lists `tiers.json` maps onto) before releasing; then `node runtime/scripts/upstream-watch.mjs --update`, commit the baseline and close the issue.
 - A release made by hand: `gh release create --target <sha>` needs the full 40-character SHA; a short one is "invalid".
 
 ## Go / No-Go

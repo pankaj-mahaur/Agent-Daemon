@@ -1,0 +1,37 @@
+name: upstream-watch
+
+# M1 weekly watch. Fetches a reviewed list of public upstream pages (MCP spec,
+# both hosts' release notes and hook docs, the model lists tiers.json maps
+# onto), compares them with the committed baseline
+# runtime/scripts/upstream-watch-state.json, and opens or updates ONE issue
+# listing what changed. It never commits: a maintainer reads the issue, runs
+# `node runtime/scripts/upstream-watch.mjs --update`, commits the baseline and
+# closes the issue. A network failure is a warning, never a failed job.
+
+on:
+  schedule:
+    - cron: "41 5 * * 2" # Tuesdays 05:41 UTC
+  workflow_dispatch:
+
+permissions:
+  issues: write
+
+concurrency:
+  group: upstream-watch
+  cancel-in-progress: false
+
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+      - name: Check upstream sources
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: node runtime/scripts/upstream-watch.mjs
