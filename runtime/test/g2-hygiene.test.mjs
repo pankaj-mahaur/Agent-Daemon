@@ -203,3 +203,27 @@ test("review fixes: a stale group changes only what is still active, a ruled not
   assert.equal(JSON.parse(h.get("SELECT detail FROM events WHERE learning_id = ?", [ids.changed]).detail).action, "reanchor");
   assert.ok(a);
 });
+
+test("a note with a rule is never offered for archive, and a group listed before the rule was added does not archive it", async () => {
+  const { h, ids, row } = await seeded();
+  const token = testReviewToken();
+  const before = await hygieneGroups(h, { projectSlug: SLUG });
+  const rule = (learningId) =>
+    h.run(
+      "INSERT INTO rules (learning_id, project_id, scope, kind, decision, pattern, reason, approved_at) VALUES (?, ?, 'project', 'command', 'ask', ?, 'from the note', ?)",
+      [learningId, PID, `rm -rf build-${learningId}`, new Date().toISOString()]
+    );
+  rule(ids.detached);
+  rule(ids.expired);
+  rule(ids.changed);
+  const after = await hygieneGroups(h, { projectSlug: SLUG });
+  const offered = after.flatMap((g) => g.notes.map((x) => x.id));
+  for (const id of [ids.detached, ids.expired, ids.changed]) assert.ok(!offered.includes(id), `ruled note ${id} is not offered`);
+  // The groups listed before the rules existed: accepting them archives nothing ruled.
+  for (const kind of ["anchors-detached", "expired", "anchors-changed"]) {
+    const g = before.find((x) => x.kind === kind);
+    assert.ok(g, `a ${kind} group was listed before`);
+    applyHygieneGroup(h, token, g, "archive");
+  }
+  for (const id of [ids.detached, ids.expired, ids.changed]) assert.equal(row(id).status, "active");
+});
