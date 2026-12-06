@@ -1,4 +1,5 @@
-// `agent-daemon-memory accept --host claude-code|codex` (MCP launch plan L9, FINAL-PLAN A2b):
+// `agent-daemon-memory accept --host claude-code|codex|cursor|vscode|gemini` (MCP launch plan L9,
+// FINAL-PLAN A2b; the beta hosts from §7 W14):
 // walk the activation path on the user's real host and write ONE acceptance record whose
 // fields are the support matrix's (docs/support-matrix.md): host and version, OS, route,
 // install command, tools visible, project bound, capture path, recall check, date.
@@ -20,7 +21,12 @@ import { codexVersionOf, doctor, smoke } from "./doctor.mjs";
 import { makeContext } from "./install.mjs";
 
 export const ACCEPT_SCHEMA = `${PRODUCT.package}/acceptance@1`;
-export const ACCEPT_HOSTS = Object.freeze(["claude-code", "codex"]);
+export const ACCEPT_HOSTS = Object.freeze(["claude-code", "codex", "cursor", "vscode", "gemini"]);
+// Hosts whose installer entry binds from the folder the host starts it in (not --project / CLAUDE_PROJECT_DIR).
+const CWD_BOUND = new Set(["codex", "vscode", "gemini"]);
+// Beta hosts: accept probes their installer entry only; their own packages (Cursor plugin, VS Code
+// Agent Plugins, Gemini extension) live in the host and are checked by hand (docs/memory/acceptance-kits.md).
+const PACKAGE_ROUTE = { cursor: "the Cursor plugin", vscode: "the VS Code Agent Plugin", gemini: "the Gemini CLI extension" };
 export const SURFACES = Object.freeze(["cli", "desktop", "vscode"]);
 // The fields docs/support-matrix.md asks for, in its order (tests and the issue template mirror them).
 export const RECORD_FIELDS = Object.freeze(["host", "os", "route", "installCommand", "toolsVisible", "projectBound", "capturePath", "recallCheck", "date"]);
@@ -123,7 +129,7 @@ export async function probe(entry, { host, env, capture, timeoutMs = 20000, rm }
     const probeEnv = { ...(entry.env ?? {}), AD_ROOT: root, ...(host === "claude-code" ? { CLAUDE_PROJECT_DIR: project } : {}) };
     // Codex binds from the working folder, so its probe starts there; the others bind from
     // --project or CLAUDE_PROJECT_DIR and start in a neutral folder that holds no lock on the probe.
-    const r = await smoke({ ...entry, args, env: probeEnv }, reqs, { cwd: host === "codex" ? project : os.tmpdir(), env, timeoutMs });
+    const r = await smoke({ ...entry, args, env: probeEnv }, reqs, { cwd: CWD_BOUND.has(host) ? project : os.tmpdir(), env, timeoutMs });
     const tools = (r.got?.[2]?.result?.tools ?? []).map((t) => t.name).sort();
     const stats = textOf(r.got?.[3]);
     const search = r.got?.[4];
@@ -164,7 +170,7 @@ export async function buildRecord(opts = {}) {
   const mine = rows.filter((r) => !r.host || r.host === host);
   const doctorFailed = mine.filter((r) => !r.ok && r.section !== "readiness").map((r) => r.code);
 
-  const version = host === "claude-code" ? await Promise.resolve(ctx.claudeVersion?.()).catch(() => null) : codexVersionOf(ctx);
+  const version = host === "claude-code" ? await Promise.resolve(ctx.claudeVersion?.()).catch(() => null) : host === "codex" ? codexVersionOf(ctx) : null;
   const { route, entry, capture, plugin } = routeOf(ctx, host);
   const p = entry ? await probe(entry, { host, env: ctx.env, capture, timeoutMs: opts.probeTimeoutMs, rm: opts.rmProbe }) : null;
   const manual = [];
@@ -179,7 +185,9 @@ export async function buildRecord(opts = {}) {
 
   const toolsOk = Boolean(p && p.tools.includes("memory_search"));
   const toolsVisible = { ok: toolsOk, tools: p?.tools ?? [], how: p ? "the installed entry answered initialize + tools/list" : "no memory entry or plugin to start", ...(p?.error ? { error: p.error } : {}) };
-  manual.push(host === "claude-code" ? "Confirm the tools show in Claude Code's /mcp list." : "Confirm the tools show in Codex's /mcp list.");
+  if (!version) manual.push(`Write ${hostDef?.name ?? host}'s version into host.version (from its About box or --version).`);
+  if (PACKAGE_ROUTE[host]) manual.push(`If you set up memory with ${PACKAGE_ROUTE[host]} rather than the installer, say so in the issue: accept probes the installer's entry only.`);
+  manual.push(`Confirm the tools show in ${hostDef?.name ?? host}'s MCP list.`);
 
   const projectBound = { ok: Boolean(p?.bound), how: "memory_stats from a throw-away project folder, started the way the host starts it", note: p?.boundNote ?? null };
 
@@ -237,7 +245,7 @@ export async function accept(argv, opts = {}) {
   const f = parseAcceptFlags(argv);
   const out = opts.out ?? ((l) => console.log(l));
   if (f.error) {
-    out(`${f.error}\nusage: accept --host claude-code|codex [--surface cli|desktop|vscode] [--recall passed|failed] [--out <file>]`);
+    out(`${f.error}\nusage: accept --host claude-code|codex|cursor|vscode|gemini [--surface cli|desktop|vscode] [--recall passed|failed] [--out <file>]`);
     return 2;
   }
   const { record, failed, ctx } = await buildRecord({ ...opts, ...f, out });
