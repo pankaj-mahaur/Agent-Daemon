@@ -21,6 +21,7 @@ const { LOCK_FILE, parseLock, checkSync, writeSync } = await import("../src/rule
 const opened = [];
 after(() => {
   for (const h of opened) h.close?.();
+  fs.rmSync(ROOT, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 });
 const PID = "prj_0000000000000000000000LCK1";
 let n = 0;

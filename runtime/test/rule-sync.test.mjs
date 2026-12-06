@@ -1,6 +1,6 @@
 // Rule sync from rules.lock (Phase D G1.4): round trip per format (LF and CRLF), outside
 // edits kept, drift flagged, exact uninstall, and the write gate.
-import { test } from "node:test";
+import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
@@ -11,8 +11,12 @@ import { verbClass } from "../src/hooks/self-protect.mjs";
 
 const rule = (id, text, extra = {}) => ({ id, text, scope: "project", provenance: "user-cli", approved: approvalOf(text), ...extra });
 
+const made = [];
+after(() => { for (const dir of made) fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); });
+
 function project(lock) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ad-rulesync-"));
+  made.push(dir);
   if (lock) writeLock(dir, lock);
   return dir;
 }
