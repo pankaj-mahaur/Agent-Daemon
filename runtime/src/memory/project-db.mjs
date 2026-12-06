@@ -13,7 +13,7 @@
 // The backfill (backfillProjectIds) never runs in a hook or an MCP request: it runs
 // from `ad memory migrate`, `ad doctor --fix`, and long-lived processes at start.
 
-import { PROJECT_TABLES } from "./tables.mjs";
+import { addColumn, PROJECT_TABLES } from "./tables.mjs";
 import { canonicalDir, collidedSlugs, readRegistry, resolveProject } from "./projects.mjs";
 import { moveToIdFolder } from "./project-dir.mjs";
 
@@ -23,11 +23,11 @@ export function migrateProjectIds(raw) {
   for (const table of PROJECT_TABLES) {
     if (!has(table)) continue;
     const cols = new Set(raw.prepare(`PRAGMA table_info(${table})`).all().map((c) => c.name));
-    if (!cols.has("project_id")) raw.exec(`ALTER TABLE ${table} ADD COLUMN project_id TEXT`);
+    if (!cols.has("project_id")) addColumn(raw, table, "project_id", "TEXT");
     raw.exec(`CREATE INDEX IF NOT EXISTS idx_${table}_project_id ON ${table}(project_id)`);
   }
   const factCols = new Set(raw.prepare("PRAGMA table_info(user_facts)").all().map((c) => c.name));
-  if (!factCols.has("project_ids")) raw.exec("ALTER TABLE user_facts ADD COLUMN project_ids TEXT");
+  if (!factCols.has("project_ids")) addColumn(raw, "user_facts", "project_ids", "TEXT");
   raw.exec(`
     CREATE TABLE IF NOT EXISTS project_keys (
       slug       TEXT PRIMARY KEY,

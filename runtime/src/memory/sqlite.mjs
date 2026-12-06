@@ -24,6 +24,7 @@ import { existsSync } from "node:fs";
 import { adRoot, legacyAdRoots } from "../ad-root.mjs";
 import { availableDrivers, openDatabase } from "./driver.mjs";
 import { migrateProjectIds, syncProjectKeys } from "./project-db.mjs";
+import { addColumn } from "./tables.mjs";
 
 /**
  * The schema version this code writes: the highest `schema_version` row its
@@ -511,7 +512,7 @@ function migrateLearningsContentHash(raw) {
   const cols = raw.prepare("PRAGMA table_info(learnings)").all();
   const hasContentHash = cols.some(c => c.name === "content_hash");
   if (!hasContentHash) {
-    raw.exec("ALTER TABLE learnings ADD COLUMN content_hash TEXT");
+    addColumn(raw, "learnings", "content_hash", "TEXT");
   }
 
   // 2. Backfill + dedupe in a single transaction.
@@ -587,7 +588,7 @@ function migrateSkillExecutionTelemetry(raw) {
   ];
   for (const [name, type] of missing) {
     if (!cols.has(name)) {
-      raw.exec(`ALTER TABLE skill_executions ADD COLUMN ${name} ${type}`);
+      addColumn(raw, "skill_executions", name, type);
     }
   }
 }
@@ -617,7 +618,7 @@ function migrateLearningsEvolution(raw) {
   ];
   for (const [name, type] of missing) {
     if (!cols.has(name)) {
-      raw.exec(`ALTER TABLE learnings ADD COLUMN ${name} ${type}`);
+      addColumn(raw, "learnings", name, type);
     }
   }
 
@@ -633,10 +634,10 @@ function migrateLearningsEvolution(raw) {
   // slugs). ≥2 distinct projects is the promotion signal.
   const ufCols = new Set(raw.prepare("PRAGMA table_info(user_facts)").all().map(c => c.name));
   if (!ufCols.has("projects")) {
-    raw.exec("ALTER TABLE user_facts ADD COLUMN projects TEXT");
+    addColumn(raw, "user_facts", "projects", "TEXT");
   }
   if (!ufCols.has("content_hash")) {
-    raw.exec("ALTER TABLE user_facts ADD COLUMN content_hash TEXT");
+    addColumn(raw, "user_facts", "content_hash", "TEXT");
   }
 }
 
@@ -662,7 +663,7 @@ export function migrateMemoryContract(raw) {
     const want = [["quarantine_reason", "TEXT"], ["origin", "TEXT"], ["global_accepted_at", "TEXT"]];
     if (table === "learnings") want.push(["promote_request", "TEXT"]);
     for (const [col, type] of want) {
-      if (!cols.has(col)) raw.exec(`ALTER TABLE ${table} ADD COLUMN ${col} ${type}`);
+      if (!cols.has(col)) addColumn(raw, table, col, type);
     }
   }
   raw.exec(`CREATE TABLE IF NOT EXISTS memory_maintenance (
@@ -686,7 +687,7 @@ export function migrateMemoryContract(raw) {
 export function migrateLearningsCapture(raw) {
   const cols = new Set(raw.prepare("PRAGMA table_info(learnings)").all().map((c) => c.name));
   for (const [col, type] of [["norm_key", "TEXT"], ["capture_ref", "TEXT"], ["project_path", "TEXT"]]) {
-    if (!cols.has(col)) raw.exec(`ALTER TABLE learnings ADD COLUMN ${col} ${type}`);
+    if (!cols.has(col)) addColumn(raw, "learnings", col, type);
   }
   raw.exec(`CREATE INDEX IF NOT EXISTS idx_learnings_norm ON learnings(project_slug, norm_key);
     CREATE TABLE IF NOT EXISTS capture_heartbeats (
@@ -788,7 +789,7 @@ export function migrateTrustCore(raw) {
     for (const table of ["learnings", "user_facts"]) {
       const cols = new Set(raw.prepare(`PRAGMA table_info(${table})`).all().map((c) => c.name));
       for (const col of ["provenance", "accepted_by", "accepted_at", "status_at"]) {
-        if (!cols.has(col)) raw.exec(`ALTER TABLE ${table} ADD COLUMN ${col} TEXT`);
+        if (!cols.has(col)) addColumn(raw, table, col, "TEXT");
       }
     }
     raw.exec(`
@@ -877,7 +878,7 @@ function migrateSkillRouteEvents(raw) {
   // invoked_at landed after the table's introduction — patch existing DBs.
   const cols = new Set(raw.prepare("PRAGMA table_info(skill_route_events)").all().map(c => c.name));
   if (!cols.has("invoked_at")) {
-    raw.exec("ALTER TABLE skill_route_events ADD COLUMN invoked_at TEXT");
+    addColumn(raw, "skill_route_events", "invoked_at", "TEXT");
   }
 }
 
