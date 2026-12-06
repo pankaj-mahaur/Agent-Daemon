@@ -152,7 +152,10 @@ test("CLI: --check exit codes and JSON; --write and --uninstall refused from the
   lines.length = 0;
   assert.equal(await syncMain(["--check", "--json"], { projectRoot: dir, out }), 0);
   assert.equal(JSON.parse(lines.join("\n")).files[0].state, "ok");
-  assert.equal(await syncMain([], { projectRoot: project(), out }), 0, "no lock: nothing to sync");
+  lines.length = 0;
+  assert.equal(await syncMain([], { projectRoot: project(), out }), 4, "no lock: not set up, never in sync");
+  assert.match(lines.join("\n"), /not set up/);
+  assert.equal(checkSync(project()).code, 4);
 });
 
 test("self-protection: the check is a read, --write and --uninstall are the token's", () => {

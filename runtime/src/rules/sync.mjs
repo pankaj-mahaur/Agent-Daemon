@@ -170,7 +170,8 @@ const readOr = (file, fsx) => {
   }
 };
 
-/** The exit code for a list of states: 0 in sync, 1 drift, 2 missing, 3 invalid. */
+/** The exit code for a list of states: 0 in sync, 1 drift, 2 missing, 3 invalid (4: no rules.lock, see checkSync). */
+export const NOT_SET_UP = 4;
 export function exitFor(states) {
   if (states.includes("invalid")) return 3;
   if (states.some((s) => s === "stale" || s === "edited" || s === "orphan")) return 1;
@@ -188,7 +189,8 @@ export function checkSync(projectRoot, { fsx = fs } = {}) {
     const state = fileState(readOr(path.join(projectRoot, fmt.file), fsx), want);
     if (want || state !== "absent") files.push({ target, file: fmt.file, state });
   }
-  const code = parsed.errors.length ? 3 : exitFor(files.map((f) => f.state));
+  // No rules.lock and no block anywhere: not set up (4), never "in sync".
+  const code = parsed.errors.length ? 3 : parsed.none && !files.length ? NOT_SET_UP : exitFor(files.map((f) => f.state));
   return { none: Boolean(parsed.none), lock: parsed.lock, errors: parsed.errors, skipped: parsed.skipped, files, code };
 }
 

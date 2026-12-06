@@ -109,7 +109,8 @@ to copy after you read the line.
 
 | Command | What it does | Where |
 |---|---|---|
-| `rules sync [--check] [--json]` | Compares the files with the lock. Exit 0 in sync, 1 drift, 2 missing, 3 invalid (a bad lock or damaged markers). Use it in CI | anywhere |
+| `rules lock propose` | Writes a proposed lock from your accepted project notes from you (`user-prompt`, `user-cli`), each with its `approved` value, and shows the diff. Review it and commit it. An existing lock is replaced only from your own terminal; targets it lists are kept (new lock: `agents`, `claude`) | anywhere (new lock); your own terminal (replace) |
+| `rules sync [--check] [--json]` | Compares the files with the lock. Exit 0 in sync, 1 drift, 2 missing, 3 invalid (a bad lock or damaged markers), 4 not set up (no `rules.lock` and no block). Use it in CI | anywhere |
 | `rules sync --write` | Writes or updates the blocks, and removes blocks for targets the lock no longer lists | your own terminal; no `--yes` |
 | `rules sync --uninstall` | Removes every block | your own terminal |
 

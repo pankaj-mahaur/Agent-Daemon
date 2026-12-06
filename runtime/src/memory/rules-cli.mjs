@@ -31,6 +31,7 @@ export const rulesUsage = ({ fromAgent = false, command = (v) => `ad ${v}` } = {
         `       ${command("rules resume")} [--all]`,
         `       ${command("rules allow-once")} <rule> [<call-id>] [--pick N] [--minutes N]`,
         `       ${command("rules sync")} [--check [--json] | --write | --uninstall]`,
+        `       ${command("rules lock propose")}`,
         `       ${command("rules mirror")} [on --host claude-code|codex | off [--host …] | sync]`,
         `       ${command("rules audit")} [on | off [--purge]] [--json]`,
       ].join("\n");
@@ -87,6 +88,8 @@ export async function rulesMain(argv = [], o = {}) {
   // The project policy (Phase D G4.1b): its own subcommands (memory/policy-cli.mjs).
   if (sub === "policy") return (await import("./policy-cli.mjs")).policyMain(argv.slice(1), { ...o, out, env, isTTY, command });
   // Rule sync from rules.lock (Phase D G1.4): its own flags (memory/rule-sync-cli.mjs).
+  // A proposed rules.lock from the local store (Phase D G1.4): memory/rule-sync-cli.mjs.
+  if (sub === "lock") return (await import("./rule-sync-cli.mjs")).lockMain(argv.slice(1), { ...o, out, env, isTTY, command, ask: o.ask ?? askLine });
   if (sub === "sync") return (await import("./rule-sync-cli.mjs")).syncMain(argv.slice(1), { ...o, out, env, isTTY, command, ask: o.ask ?? askLine });
   if (sub === "--help" || sub === "-h" || sub === "help") {
     out(rulesUsage({ fromAgent, command }));
