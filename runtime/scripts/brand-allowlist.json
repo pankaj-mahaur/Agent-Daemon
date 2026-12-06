@@ -748,6 +748,21 @@
       "reason": "the memory installer's guide: Codex is one of the three hosts it installs into (the user's own Codex CLI, not ad's engine)"
     },
     {
+      "path": "docs/memory/known-limits.md",
+      "rules": ["A"],
+      "reason": "the known-limits page: which of the user's hosts (Claude Code, Codex) are tested live and each host's stated limits (the user's own Codex CLI, not ad's engine)"
+    },
+    {
+      "path": "docs/memory/compare.md",
+      "rules": ["A"],
+      "reason": "the comparison page: which hosts each tool reads or protects (the user's own Codex CLI, not ad's engine)"
+    },
+    {
+      "path": "docs/memory/launch-numbers.md",
+      "rules": ["A"],
+      "reason": "the launch-numbers sources page: the mistakes report's per-host baselines (the user's own Codex CLI, not ad's engine)"
+    },
+    {
       "path": "README.md",
       "rules": ["A"],
       "match": "Claude Code, Codex and Cursor|Claude Code, Codex, Cursor",
