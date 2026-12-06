@@ -47,6 +47,27 @@ function weeklyTab(rows) {
   return table(["Week", "Captured", "Provisional", "Accepted", "Recalled", "Repeated", "Asked", "Stopped"], body, "No weekly numbers yet.");
 }
 
+const pctOf = (v) => (v === null || v === undefined ? "–" : `${Math.round(Number(v) * 100)}%`);
+
+/** Phase D C3: per agent, each rule's hits by week, and the repeat-mistake rate. Numbers and ids only. */
+function growthBody(d) {
+  const parts = [];
+  const hosts = (d.byHost ?? []).map((h) => `<tr><td>${e(h.host)}</td><td class="num">${n(h.corrections)}</td><td class="num">${n(h.repeats)}</td><td class="num">${n(h.asked)}</td><td class="num">${n(h.stopped)}</td></tr>`);
+  parts.push("<h2>By agent</h2>", table(["Agent", "Corrections", "Repeated", "Asked", "Stopped"], hosts, "Nothing recorded per agent yet."));
+  const t = d.ruleTimeline ?? { weeks: [], rules: [] };
+  const hits = (t.rules ?? []).map((x) => `<tr><td class="num">${n(x.id)}</td>${x.counts.map((c) => `<td class="num">${n(c)}</td>`).join("")}<td class="num">${n(x.total)}</td></tr>`);
+  parts.push("<h2>Rule hits by week</h2>", table(["Rule", ...(t.weeks ?? []), "Total"], hits, "No rule asked or stopped in these weeks."));
+  const r = d.repeatMistakes;
+  parts.push("<h2>Repeat-mistake rate</h2>");
+  if (!r) parts.push('<p class="empty">The store could not be read for it.</p>');
+  else if (!r.measurable) parts.push(`<p class="empty">${r.reason === "no-checks" ? "No checks yet: add one with memory regress." : "Not measured: the tool-event log is off."}</p>`);
+  else {
+    parts.push(`<p>${n(r.total.violations)} of ${n(r.total.relevant)} relevant sessions (${pctOf(r.total.rate)}, lower is better; ${n(r.checks)} check${r.checks === 1 ? "" : "s"}; this machine, every project)</p>`);
+    parts.push(table(["Week", "Relevant", "Repeated", "Rate"], r.weeks.map((w) => `<tr><td>${e(w.week)}</td><td class="num">${n(w.relevant)}</td><td class="num">${n(w.violations)}</td><td class="num">${pctOf(w.rate)}</td></tr>`), "No weeks."));
+  }
+  return parts.join("");
+}
+
 /**
  * @param {{learnings: object[], rules: object[], weekly: object[], allProjects: boolean}|null} data  null: no store yet
  * @param {{generatedAt?: string, command?: (verb: string) => string, title?: string}} [o]
@@ -57,6 +78,7 @@ export function renderViewer(data, { generatedAt = "", command = (v) => v, title
         { id: "learnings", label: `Learnings (${data.learnings.length})`, body: learningsTab(data.learnings, command) },
         { id: "rules", label: `Rules (${data.rules.length})`, body: rulesTab(data.rules, command) },
         { id: "weekly", label: "Weekly report", body: weeklyTab(data.weekly) },
+        { id: "growth", label: "Agents and trends", body: growthBody(data) },
       ]
     : [{ id: "learnings", label: "Learnings", body: '<p class="empty">No memory store yet: nothing has been saved on this computer.</p>' }];
   const buttons = tabs.map((t, i) => `<button class="tabbtn${i === 0 ? " active" : ""}" data-tab="${t.id}">${e(t.label)}</button>`).join("");
@@ -85,7 +107,7 @@ header{padding:20px 24px 8px}h1{margin:0;font-size:18px}.meta{color:var(--dim);f
 .tabbtn.active{background:var(--panel);border-color:var(--line);color:var(--fg)}.tab{display:none;padding:12px 24px 40px}.tab.active{display:block}
 table{width:100%;border-collapse:collapse;font-size:13px}th,td{text-align:left;padding:7px 10px;border-bottom:1px solid var(--line);vertical-align:top}
 th{color:var(--dim);font-size:11px;text-transform:uppercase}td.num{text-align:right;color:var(--dim);white-space:nowrap}.mono{font-family:ui-monospace,monospace}.dim{color:var(--dim);font-size:12px}
-.status{font-size:11px;padding:1px 7px;border-radius:10px;border:1px solid var(--line)}.empty{color:var(--dim);padding:24px 0}code{font-family:ui-monospace,monospace;background:var(--panel);padding:1px 5px;border-radius:4px;word-break:break-all}`;
+.status{font-size:11px;padding:1px 7px;border-radius:10px;border:1px solid var(--line)}.empty{color:var(--dim);padding:24px 0}h2{font-size:14px;margin:20px 0 6px}code{font-family:ui-monospace,monospace;background:var(--panel);padding:1px 5px;border-radius:4px;word-break:break-all}`;
 
 const SCRIPT = `<script>
 (function(){var b=document.querySelectorAll('.tabbtn'),t=document.querySelectorAll('.tab'),f=document.getElementById('filter');

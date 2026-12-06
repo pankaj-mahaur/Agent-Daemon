@@ -41,7 +41,7 @@ const lean = (input) => {
 
 /**
  * This project's agent calls of the last `days` days. Synchronous (the worker runs it).
- * → {root, calls: {tool, input, os, cwd, ts}[]} ; root null when the folder isn't a project.
+ * → {root, calls: {tool, input, os, cwd, ts, host}[]} ; root null when the folder isn't a project.
  */
 export async function readPreviewCalls({ cwd, env = process.env, home, now = Date.now(), days = PREVIEW_DAYS } = {}) {
   const h = await import("../mistakes/history.mjs");
@@ -54,7 +54,7 @@ export async function readPreviewCalls({ cwd, env = process.env, home, now = Dat
   const { calls } = h.readPrompts(filtered, { calls: true });
   return {
     root: sources.root,
-    calls: calls.filter((c) => typeof c.ts === "number" && c.ts >= cutoff && c.ts <= now + 60_000).map((c) => ({ tool: c.tool, input: lean(c.input), os: c.os, cwd: c.cwd, ts: c.ts })),
+    calls: calls.filter((c) => typeof c.ts === "number" && c.ts >= cutoff && c.ts <= now + 60_000).map((c) => ({ tool: c.tool, input: lean(c.input), os: c.os, cwd: c.cwd, ts: c.ts, host: c.host === "codex" ? "codex" : "claude" })),
   };
 }
 

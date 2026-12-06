@@ -116,6 +116,10 @@ new learnings captured (from every source), in use before review, accepted, reca
 agent (each learning once a week), said again after you accepted it, and how often a rule
 asked or stopped. A `–` means the rule log no longer reaches back that far.
 
+- Under it (Phase D), `By agent` splits the window by host: corrections, repeated ones,
+  asks and stops per agent. `Rule hits by week` shows each rule's asks
+  and stops per week, by rule id only (`rules list` names them), so `--share` still holds no
+  rule text. `view` shows both, and the repeat-mistake rate, on its `Agents and trends` tab.
 - Once a week, the first attended Claude Code session shows one line such as
   "Last week: 3 stopped, 2 asked, 1 repeated" (nothing when every number is 0).
 - `report --share-link` prints a prefilled GitHub Discussions post with those counts and

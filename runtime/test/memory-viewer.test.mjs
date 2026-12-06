@@ -93,7 +93,7 @@ test("a page never acts: no form, no button but the tabs, every change is a comm
   const t = await seeded();
   const { html } = await render(t.root);
   assert.ok(!/<form|<a\s|<iframe|<object|<embed|<link|<base/i.test(html));
-  assert.equal((html.match(/<button/g) ?? []).length, 3, "the three tabs");
+  assert.equal((html.match(/<button/g) ?? []).length, 4, "the four tabs");
 });
 
 test("redacted like export: the home folder is ~, a note holding a secret is withheld", async () => {
@@ -124,7 +124,7 @@ test("the store is read-only: the file is byte-identical after, and the data mod
 test("weekly numbers: a week before the rule log began shows – for asked and stopped", async () => {
   const t = await seeded();
   const { html } = await render(t.root);
-  const weekly = html.slice(html.indexOf('id="tab-weekly"'));
+  const weekly = html.slice(html.indexOf('id="tab-weekly"'), html.indexOf('id="tab-growth"'));
   assert.match(weekly, /<td class="num">–<\/td><td class="num">–<\/td>/);
   assert.equal(weekly.match(/<tr><td>/g).length, 4, "four weeks");
 });

@@ -52,6 +52,20 @@ const patternText = (raw, o) => {
   return shownValue(p, o);
 };
 
+const rate = (v) => (v === null || v === undefined || !Number.isFinite(Number(v)) ? null : Number(v));
+
+/** The repeat-mistake rate as the page shows it: counts and rates, never a check's text. */
+function repeatRate(r) {
+  if (!r) return null;
+  if (!r.measurable) return { measurable: false, reason: String(r.reason ?? "").replace(/[^a-z-]/g, "").slice(0, 40) };
+  return {
+    measurable: true,
+    checks: num(r.checks),
+    total: { relevant: num(r.total?.relevant), violations: num(r.total?.violations), rate: rate(r.total?.rate) },
+    weeks: (r.weeks ?? []).map((w) => ({ week: String(w.week ?? "").replace(/[^0-9W-]/g, "").slice(0, 10), relevant: num(w.relevant), violations: num(w.violations), rate: rate(w.rate) })),
+  };
+}
+
 /**
  * @param {{get: Function, all: Function}} handle
  * @param {{keys: string[]|null, ruleEvents?: object[], now?: number, weeks?: number, home?: string, user?: string|null, screen?: Function}} o
@@ -87,8 +101,16 @@ export function gatherView(handle, { keys, ruleEvents = [], now = Date.now(), we
       stopped: counts.get(num(r.id))?.stopped ?? 0,
     }));
   let weekly = [];
+  let growth = { byHost: [], ruleTimeline: { weeks: [], rules: [] }, repeatMistakes: null };
   try {
-    weekly = memoryReport(handle, { keys, weeks, now, ruleEvents }).weekly.map((w) => ({
+    const rep = memoryReport(handle, { keys, weeks, now, ruleEvents });
+    // Phase D C3: numbers, host words and rule ids only (hostSplit keeps a host to a short word).
+    growth = {
+      byHost: (rep.byHost ?? []).map((h) => ({ host: shownValue(h.host, opts), corrections: num(h.corrections), repeats: num(h.repeats), asked: num(h.asked), stopped: num(h.stopped) })),
+      ruleTimeline: { weeks: (rep.ruleTimeline?.weeks ?? []).map((w) => shownValue(w, opts)), rules: (rep.ruleTimeline?.rules ?? []).map((x) => ({ id: num(x.id), counts: x.counts.map(num), total: num(x.total) })) },
+      repeatMistakes: repeatRate(rep.repeatMistakes),
+    };
+    weekly = rep.weekly.map((w) => ({
       week: shownValue(w.week ?? "", opts),
       from: String(w.from ?? "").slice(0, 10),
       to: String(w.to ?? "").slice(0, 10),
@@ -103,5 +125,5 @@ export function gatherView(handle, { keys, ruleEvents = [], now = Date.now(), we
   } catch {
     weekly = [];
   }
-  return { learnings, rules, weekly, allProjects: keys === null };
+  return { learnings, rules, weekly, ...growth, allProjects: keys === null };
 }

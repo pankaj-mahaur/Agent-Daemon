@@ -1,0 +1,8 @@
+  By agent                    corrections  repeated  asked  stopped
+    claude                            2         1      2        0
+    codex                             1         0      0        1
+    other                             0         0      1        0
+    unknown                           1         0      0        0
+  Rule hits by week            2026-W46 2026-W47 2026-W48
+    rule 3                          1        0        2
+    rule 7                          1        0        1
