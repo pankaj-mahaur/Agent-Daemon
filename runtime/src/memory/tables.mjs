@@ -86,3 +86,23 @@ export const PROJECT_TABLES = Object.freeze(TABLES.filter((x) => x.projectColumn
 export const isShadowTable = (name) => /^(learnings|messages)_fts(_|$)/.test(name) || /^sqlite_/.test(name);
 
 export const tableByName = (name) => TABLES.find((x) => x.name === name) ?? null;
+
+/**
+ * ALTER TABLE ... ADD COLUMN that tolerates a racing opener. The migrations read
+ * PRAGMA table_info and then add what is missing; two processes opening a new or
+ * older store at once (a hook's detached store creation and the next hook) can both
+ * see the column missing, and the second ALTER fails with "duplicate column name".
+ * The column is there either way, so that one error is the success it raced.
+ *
+ * @param {any} raw
+ * @param {string} table
+ * @param {string} col
+ * @param {string} type
+ */
+export function addColumn(raw, table, col, type) {
+  try {
+    raw.exec(`ALTER TABLE ${table} ADD COLUMN ${col} ${type}`);
+  } catch (e) {
+    if (!/duplicate column name/i.test(String(e?.message))) throw e;
+  }
+}
