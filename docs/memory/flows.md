@@ -534,6 +534,7 @@ npx agent-daemon-memory flows status --allow # the allow rules to paste (fewer p
 npx agent-daemon-memory flows helpers        # up to 3 tools that help the presets; installs nothing
 npx agent-daemon-memory flows context        # the facts block the presets read
 npx agent-daemon-memory flows enforce on     # preview, off by default: ask when a flows run differs from the saved profile and caps
+npx agent-daemon-memory flows second-opinion on   # off by default: critique may ask the other vendor's CLI for a read-only review
 npx agent-daemon-memory flows runs list      # the newest runs, their counters, brakes, lessons and proposals
 npx agent-daemon-memory flows skills scan    # opt in: index your own skills (names and descriptions only)
 ```
@@ -555,6 +556,31 @@ as `slot=name`; it never prints a check's text. With the full `ad` runtime,
 `bug-flow` and `big-feature-flow` trigger on their own, so they stay installed
 next to the typed `/flow:fix` and `/flow:project`; `debug-triage` has no flows
 counterpart and stays too (`flows bind debug debug-triage` offers it to `fix`).
+
+## A second opinion from the other vendor (F7)
+
+Off by default. `flows second-opinion on` (your own terminal, the same gate as
+`profile set`; refused from the agent's shell) lets `critique` ask the other
+vendor's CLI, if it is installed and signed in on your machine, for one more
+review of the run's diff:
+
+| The run is in | It calls | Read-only by |
+|---|---|---|
+| Claude Code | `codex exec --sandbox read-only --skip-git-repo-check --color never -` | Codex's read-only sandbox |
+| Codex | `claude -p --output-format text --allowedTools Read,Grep,Glob --disallowedTools Bash,Edit,Write,MultiEdit,NotebookEdit,WebFetch,WebSearch` | no write or shell tools |
+
+The other CLI gets only the diff and the lens text, on stdin, with secrets
+masked first (the same patterns as memory's redaction), and runs in an empty
+temporary folder, not your repository. The budgets: a diff up to 200 KB, a lens
+up to 8 KB, 180 seconds, 64 KB of output. Its findings come back labelled with
+its name (`[Codex] …` or `[Claude Code] …`); critique's validators check them
+with the others and the report keeps the label. They are never applied. When
+the setting is off, or the CLI is missing, not signed in, fails, times out or
+the diff is over budget, critique says why and goes on without it. In Claude
+Code the plugin hands the call to the memory package (`flows second-opinion
+run`), so the plugin itself carries no other vendor's code; without the
+package, the second opinion is skipped. Cursor, Gemini CLI and Copilot runs
+skip it. Your account with the other vendor pays for its review.
 
 ## A team's overlay (F9)
 

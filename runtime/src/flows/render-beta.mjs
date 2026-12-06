@@ -52,6 +52,7 @@ export function renderBeta(src, { host, profile = "default", server = SERVER_PLA
   const base = {
     pkg: PRODUCT.bin,
     f: PREFIX,
+    "second-opinion": `${server} second-opinion run --from ${host}`,
     profile,
     "fallback-table": codexTierTable(table, "default"),
     "fallback-table-full": codexTierTable(table, "default"),

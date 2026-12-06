@@ -113,7 +113,7 @@ const tidy = (s) => s.replace(/\n{3,}/g, "\n\n").replace(/\s+$/, "") + "\n";
  */
 export function renderClaude(src) {
   const table = src.tiers;
-  const base = { pkg: PRODUCT.bin, f: PREFIX, "fallback-table": fallbackTable(table), "fallback-table-full": fallbackTable(table, true) };
+  const base = { pkg: PRODUCT.bin, f: PREFIX, "second-opinion": 'node "${CLAUDE_PLUGIN_ROOT}/server/flows.mjs" second-opinion run --from claude', "fallback-table": fallbackTable(table), "fallback-table-full": fallbackTable(table, true) };
   const out = {};
   const put = (p, text) => {
     if (p in out) throw new Error(`two sources render to ${p}`);

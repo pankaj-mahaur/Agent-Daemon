@@ -1230,6 +1230,16 @@
       "rules": ["A"],
       "match": "flows/codex-sources-data\\.mjs",
       "reason": "flows F1e: the no-shell scan's allowlist names the generated data module by its path"
+    },
+    {
+      "path": "runtime/src/flows/second-opinion.mjs",
+      "rules": ["A", "C"],
+      "reason": "flows F7 (O10): the cross-vendor second opinion calls the other vendor's CLI by name (codex exec --sandbox read-only from a Claude Code run) and names it in its labels; it is outside the plugin's server closure"
+    },
+    {
+      "path": "runtime/test/flows-f7.test.mjs",
+      "rules": ["A"],
+      "reason": "flows F7 (O10): the test stubs the other vendor's CLI by name and checks its read-only flags and labels"
     }
   ]
 }

@@ -43,6 +43,7 @@ const USAGE = (name) => `${name} flows: the flows preview's settings (presets ru
   flows caps [set wave <1-3>]
   flows prove [auto|typed]          may /flow:prove start on its own (typed: only when you type it)
   flows enforce [on|off]            preview, off by default: ask when a flows run differs from the saved profile and caps
+  flows second-opinion [on|off]     off by default: critique may ask the other vendor's CLI for a read-only review
   flows checks [set "<cmd>" …]      the exit checks you saved (set with none clears them)
   flows bind [<slot> <skill>|<slot> --clear]   a skill you pick for a slot, by name
   flows skills [scan|suggest|off]   opt-in index of your own skills (names and descriptions only)
@@ -135,7 +136,12 @@ export async function flowsMain(argv = [], o = {}) {
   if (verb === "inplace") return (await import("./inplace.mjs")).inplaceMain(rest, { out, root, now });
   // F2: the run ledger and brakes from a shell (the second host's presets), runs-cli.mjs.
   if (verb === "runs") return (await import("./runs-cli.mjs")).runsMain(rest, { out, root, cwd, now });
-  if (verb !== "profile" && verb !== "caps" && verb !== "prove" && verb !== "enforce") {
+  // F7: the critique preset's cross-vendor second opinion (./second-opinion.mjs); on|off pass the gate below.
+  if (verb === "second-opinion" && rest[0] === "run") {
+    const so = await import("./second-opinion.mjs");
+    return so.runSecondOpinion(rest.slice(1), { out, env, config: so.readFlowsConfig(root), ...(o.ask2 ? { ask: o.ask2 } : {}), ...(o.limits2 ? { limits: o.limits2 } : {}) });
+  }
+  if (verb !== "profile" && verb !== "caps" && verb !== "prove" && verb !== "enforce" && verb !== "second-opinion") {
     out(USAGE(name));
     return 1;
   }
@@ -144,6 +150,11 @@ export async function flowsMain(argv = [], o = {}) {
   const c = cfg.state === "ok" ? cfg.value : {};
   if (verb === "enforce" && rest.length === 0) {
     out(`enforce: ${c.enforce?.value === "on" ? "on" : "off"} (${savedText(c.enforce?.saved, c.enforce !== undefined)})`);
+    if (cfg.state === "unreadable") out(`(the flows config can't be read: ${configPath(root)})`);
+    return 0;
+  }
+  if (verb === "second-opinion" && rest.length === 0) {
+    out(`second-opinion: ${c.secondOpinion?.value === "on" ? "on" : "off"} (${savedText(c.secondOpinion?.saved, c.secondOpinion !== undefined)})`);
     if (cfg.state === "unreadable") out(`(the flows config can't be read: ${configPath(root)})`);
     return 0;
   }
@@ -158,7 +169,7 @@ export async function flowsMain(argv = [], o = {}) {
     if (cfg.state === "unreadable") out(`(the flows config can't be read: ${configPath(root)})`);
     return 0;
   }
-  if (verb !== "prove" && verb !== "enforce" && rest[0] !== "set") {
+  if (verb !== "prove" && verb !== "enforce" && verb !== "second-opinion" && rest[0] !== "set") {
     out(USAGE(name));
     return 1;
   }
@@ -167,10 +178,10 @@ export async function flowsMain(argv = [], o = {}) {
       ? rest.length === 1 && PROVE.includes(rest[0])
         ? { prove: rest[0] }
         : { error: "flows prove takes auto or typed" }
-      : verb === "enforce"
+      : verb === "enforce" || verb === "second-opinion"
         ? rest.length === 1 && ENFORCE.includes(rest[0])
           ? { enforce: rest[0] }
-          : { error: "flows enforce takes on or off" }
+          : { error: `flows ${verb} takes on or off` }
         : parseSet(rest, verb);
   if (want.error) {
     out(want.error);
@@ -199,6 +210,11 @@ export async function flowsMain(argv = [], o = {}) {
     return 1;
   }
   const saved = now.toISOString();
+  if (verb === "second-opinion") {
+    writeConfig(root, { ...c, secondOpinion: { value: want.enforce, saved } });
+    out(`second-opinion: ${want.enforce} (saved ${saved.slice(0, 10)})`);
+    return 0;
+  }
   const next = {
     ...c,
     ...(verb === "profile" ? { profile: { value: want.value, saved } } : verb === "prove" ? { prove: { value: want.prove, saved } } : verb === "enforce" ? { enforce: { value: want.enforce, saved } } : { caps: { wave: want.wave, saved } }),

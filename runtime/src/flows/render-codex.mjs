@@ -71,6 +71,7 @@ export function renderCodex(src, { profile = "default", server = SERVER_PLACEHOL
   const base = {
     pkg: PRODUCT.bin,
     f: PREFIX,
+    "second-opinion": `${server} second-opinion run --from codex`,
     profile,
     "fallback-table": codexTierTable(table, "default"),
     // The Codex role table already lists every role (the researcher included), so the lite and the full fallback are one table.

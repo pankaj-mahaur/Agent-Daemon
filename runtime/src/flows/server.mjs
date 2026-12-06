@@ -61,6 +61,10 @@ export async function main(argv = process.argv.slice(2), { write = (s) => proces
     const { pointerCheckMain } = await import("./state.mjs");
     return pointerCheckMain(argv.slice(1), { write, env });
   }
+  // F7: the critique preset's second opinion. The plugin carries no other vendor's code: it hands
+  // the verb to the memory package's launcher (the npm CLI's `flows second-opinion run`), which
+  // reads the user's setting. No launcher: say so; critique goes on (exit 0 either way).
+  if (verb === "second-opinion" && argv[1] === "run") return secondOpinionVia(argv.slice(1), { write, env });
   if (verb === "status") {
     const { statusAllowMain } = await import("./paste-block.mjs");
     return statusAllowMain(argv.slice(1), { write, cwd });
@@ -80,6 +84,29 @@ export async function main(argv = process.argv.slice(2), { write = (s) => proces
     write("flows-context: error internal\n");
   }
   return 0;
+}
+
+async function secondOpinionVia(args, { write, env }) {
+  const { adRoot } = await import("../ad-root.mjs");
+  const launcher = path.join(adRoot({ env }), "memory", "launch", "run.mjs");
+  if (!fs.existsSync(launcher)) {
+    write("second opinion: skipped, the memory package's launcher isn't installed. critique continues without it.\n");
+    return 0;
+  }
+  const { spawnResolved } = await import("../safe-spawn.mjs");
+  return new Promise((resolve) => {
+    let child;
+    try {
+      child = spawnResolved({ cmd: process.execPath, prefix: [] }, [launcher, "flows", "second-opinion", ...args], { env, stdio: ["ignore", "pipe", "ignore"] });
+    } catch {
+      write("second opinion: skipped, the launcher didn't start. critique continues without it.\n");
+      resolve(0);
+      return;
+    }
+    child.stdout.on("data", (b) => write(b.toString("utf8")));
+    child.on("error", () => {});
+    child.on("close", () => resolve(0));
+  });
 }
 
 const self = fileURLToPath(import.meta.url);
