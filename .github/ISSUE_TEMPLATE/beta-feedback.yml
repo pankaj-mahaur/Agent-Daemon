@@ -1,0 +1,65 @@
+name: Beta feedback
+description: Tell us how the beta went, good or bad.
+title: "[beta] "
+labels: ["beta-feedback"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for trying the beta. Short answers are fine. No secrets, tokens or private
+        paths, please.
+  - type: textarea
+    id: tried
+    attributes:
+      label: What you tried
+      placeholder: "Installed with npx, ran mistakes, accepted two learnings…"
+    validations:
+      required: true
+  - type: textarea
+    id: happened
+    attributes:
+      label: What happened
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+    validations:
+      required: true
+  - type: dropdown
+    id: host
+    attributes:
+      label: Host
+      options:
+        - Claude Code CLI
+        - Claude Code desktop app
+        - Claude Code in VS Code
+        - Codex
+        - Cursor
+        - VS Code (Copilot)
+        - Gemini CLI
+        - Other (say which above)
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: ad version
+      description: The `agent-daemon-memory` version you installed (or `ad --version`).
+      placeholder: "3.3.0-beta.1"
+    validations:
+      required: true
+  - type: input
+    id: os
+    attributes:
+      label: OS
+      placeholder: "macOS 15, Windows 11, Ubuntu 24.04…"
+    validations:
+      required: true
+  - type: textarea
+    id: doctor
+    attributes:
+      label: doctor output
+      description: Optional. Output of `npx agent-daemon-memory@beta doctor` (or `ad doctor`), with private details removed.
+      render: text

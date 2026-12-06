@@ -739,6 +739,16 @@
       "reason": "the beta acceptance issue names the host the record is for, including the user's own Codex CLI and its /hooks trust step"
     },
     {
+      "path": ".github/ISSUE_TEMPLATE/beta-feedback.yml",
+      "rules": ["A"],
+      "reason": "the beta feedback issue lists the user's own host, Codex CLI among them"
+    },
+    {
+      "path": ".github/DISCUSSION_TEMPLATE/weekly-numbers.yml",
+      "rules": ["A"],
+      "reason": "the weekly-numbers form lists the hosts the user used, Codex CLI among them"
+    },
+    {
       "path": "runtime/test/memory-package.test.mjs",
       "rules": ["A"],
       "reason": "package tests check the closure excludes the engine adapter and set a fake CODEX_HOME"
