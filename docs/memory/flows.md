@@ -582,6 +582,13 @@ run`), so the plugin itself carries no other vendor's code; without the
 package, the second opinion is skipped. Cursor, Gemini CLI and Copilot runs
 skip it. Your account with the other vendor pays for its review.
 
+Known limit: what is sent is the masked diff and the lens text, nothing else,
+but Codex's read-only sandbox still lets its model read files on disk if it
+decides to; your own Codex sandbox and config govern that. The Claude Code
+direction gets no tools at all. In Claude Code, `flows status --allow` includes
+one rule for the second-opinion command, limited to diff and lens files in a
+run's meta folder.
+
 ## A team's overlay (F9)
 
 A team can commit `.agent-daemon/flows-overlay.json` at the repository root to

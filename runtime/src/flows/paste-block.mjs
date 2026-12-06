@@ -63,6 +63,8 @@ export function pasteBlock({ T, mode = "default", checks = [], root = null }) {
     if (typeof c !== "string" || !c || c.length > 200 || /[\n\r\0)]/.test(c)) continue;
     rules.push(`Bash(cd "${W}" && ${c})`);
   }
+  // F7: critique's second opinion, only with the diff and lens files from a run's meta folder (it does nothing while the user's setting is off).
+  rules.push(`Bash(node "*/server/flows.mjs" second-opinion run --from claude --diff "${W}/${META_DIR}/*" --lens "${W}/${META_DIR}/*")`);
   rules.push("Bash(flows-pointer-check:*)", ...PRESETS.map((p) => `Workflow(${PREFIX}:${p}-run)`));
   if (mode === "default") rules.push(`Edit(${pathRule(t)}/.claude/worktrees/**)`, `Write(${pathRule(t)}/.claude/worktrees/**)`);
   const text = [
