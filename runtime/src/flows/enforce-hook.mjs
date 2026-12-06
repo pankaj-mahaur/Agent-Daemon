@@ -74,6 +74,11 @@ async function swap(o, on) {
         dropItem(ledger, item.id);
       }
     }
+    for (const g of record) upsertItem(ledger, { host: HOST, kind: KIND, file, locator: { hostEvent: "PreToolUse", event: "tool.before", script: g.script }, value: { from: BASE_MATCHER, to: WIRED_MATCHER }, now: o.now });
+    const saveLedger = async () => {
+      if (ledger.items.length) await writeLedger2(ctx.root, ledger, { file: ledgerFile });
+      else if (fs.existsSync(ledgerFile)) fs.rmSync(ledgerFile, { force: true });
+    };
     if (ops.length) {
       const plan = { body: p.body, ops };
       let next;
@@ -82,12 +87,13 @@ async function swap(o, on) {
       } catch (e) {
         return { code: 1, lines: [`hooks: ${e.message}; nothing changed in ${file}`] };
       }
+      // On: the ledger first, so a failed settings write leaves an item that reads as gone,
+      // never a wired matcher nothing records. Off: the settings first, the items after.
+      if (on) await saveLedger();
       // Written only over the bytes it was planned from.
       await writeChecked(t.realFile, next, t.bytes);
     }
-    for (const g of record) upsertItem(ledger, { host: HOST, kind: KIND, file, locator: { hostEvent: "PreToolUse", event: "tool.before", script: g.script }, value: { from: BASE_MATCHER, to: WIRED_MATCHER }, now: o.now });
-    if (ledger.items.length) await writeLedger2(ctx.root, ledger, { file: ledgerFile });
-    else if (fs.existsSync(ledgerFile)) fs.rmSync(ledgerFile, { force: true });
+    if (!on) await saveLedger();
     if (ops.length) lines.push(on ? "hooks: Workflow and Agent calls now reach the flows profile check (tool.before)" : "hooks: the tool.before matcher is back to what it was");
     return { code: 0, lines };
   });
