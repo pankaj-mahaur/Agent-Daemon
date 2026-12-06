@@ -1,0 +1,40 @@
+{"id": "shopfront:cart-redis", "project": "shopfront", "text": "The cart service stores carts in Redis with a 7 day TTL; refresh the TTL on every cart write, not on read.", "created": "2026-01-10T10:00:00Z"}
+{"id": "shopfront:checkout-idem", "project": "shopfront", "text": "Checkout requests carry an Idempotency-Key header; the API returns the first order for a repeated key instead of creating a second order.", "created": "2026-02-10T10:00:00Z"}
+{"id": "shopfront:price-cents", "project": "shopfront", "text": "Prices are integers in cents everywhere in the API; never send floats to the payment client.", "created": "2026-03-10T10:00:00Z"}
+{"id": "shopfront:img-cdn", "project": "shopfront", "text": "Product images go through the CDN resizer; pass width as a query param, never resize in the browser.", "created": "2026-04-10T10:00:00Z"}
+{"id": "shopfront:search-index", "project": "shopfront", "text": "The product search index is rebuilt nightly; a new product field needs a mapping change in search/mapping.json first.", "created": "2026-05-10T10:00:00Z"}
+{"id": "shopfront:test-db", "project": "shopfront", "text": "API tests run against a throwaway Postgres container; run npm run db:test before npm test.", "created": "2026-06-10T10:00:00Z"}
+{"id": "shopfront:coupon-stack", "project": "shopfront", "text": "Coupons do not stack: the checkout applies only the single best coupon for the cart.", "created": "2026-07-10T10:00:00Z"}
+{"id": "shopfront:tax-region", "project": "shopfront", "text": "Tax is computed by region at checkout from the shipping address, not the billing address.", "created": "2026-08-10T10:00:00Z"}
+{"id": "shopfront:css-tokens", "project": "shopfront", "text": "Use the design tokens in styles/tokens.css for colors; no raw hex values in components.", "created": "2026-09-10T10:00:00Z"}
+{"id": "shopfront:order-email", "project": "shopfront", "text": "Order confirmation emails are queued in the worker; the checkout API never sends email inline.", "created": "2026-01-10T10:00:00Z"}
+{"id": "metricsd:scrape-interval", "project": "metricsd", "text": "The scraper runs every 15 seconds; changing the interval needs the retention rules updated too.", "created": "2026-01-10T10:00:00Z"}
+{"id": "metricsd:label-cardinality", "project": "metricsd", "text": "Never put user ids or request ids in metric labels; high cardinality blew up memory once.", "created": "2026-02-10T10:00:00Z"}
+{"id": "metricsd:go-race", "project": "metricsd", "text": "Run go test -race ./... before merging; the collector has shared maps.", "created": "2026-03-10T10:00:00Z"}
+{"id": "metricsd:wal-fsync", "project": "metricsd", "text": "The write-ahead log fsyncs every 2 seconds; lowering it hurts ingest throughput badly.", "created": "2026-04-10T10:00:00Z"}
+{"id": "metricsd:alert-yaml", "project": "metricsd", "text": "Alert rules live in alerts/*.yaml and are linted by make lint-alerts in CI.", "created": "2026-05-10T10:00:00Z"}
+{"id": "metricsd:dashboard-json", "project": "metricsd", "text": "Dashboards are JSON in dashboards/; export from the UI then strip the id field before committing.", "created": "2026-06-10T10:00:00Z"}
+{"id": "metricsd:retention-days", "project": "metricsd", "text": "Raw samples are kept 15 days and downsampled to 5 minute rollups after that.", "created": "2026-07-10T10:00:00Z"}
+{"id": "metricsd:release-tag", "project": "metricsd", "text": "Releases are cut by pushing a vX.Y.Z tag; goreleaser builds the binaries.", "created": "2026-08-10T10:00:00Z"}
+{"id": "metricsd:tls-reload", "project": "metricsd", "text": "Certificates are reloaded on SIGHUP; no restart needed after rotating TLS certs.", "created": "2026-09-10T10:00:00Z"}
+{"id": "metricsd:query-timeout", "project": "metricsd", "text": "Queries time out after 30 seconds; long range queries should use the rollup tables.", "created": "2026-01-10T10:00:00Z"}
+{"id": "notebookr:kernel-restart", "project": "notebookr", "text": "Restarting the kernel clears the cell cache; cached results live in .cache/cells keyed by cell hash.", "created": "2026-01-10T10:00:00Z"}
+{"id": "notebookr:pandas-pin", "project": "notebookr", "text": "pandas is pinned to 2.1 because the export code relies on the old groupby behaviour.", "created": "2026-02-10T10:00:00Z"}
+{"id": "notebookr:export-pdf", "project": "notebookr", "text": "PDF export uses a headless browser; it needs the fonts package installed in the container.", "created": "2026-03-10T10:00:00Z"}
+{"id": "notebookr:secrets-env", "project": "notebookr", "text": "Notebook secrets come from environment variables, never from a cell; the linter blocks hardcoded keys.", "created": "2026-04-10T10:00:00Z"}
+{"id": "notebookr:autosave", "project": "notebookr", "text": "Autosave writes every 30 seconds to a temp file and renames it, so a crash never truncates a notebook.", "created": "2026-05-10T10:00:00Z"}
+{"id": "notebookr:plot-theme", "project": "notebookr", "text": "Plots use the house theme from plotting/theme.py; call apply_theme() once per notebook.", "created": "2026-06-10T10:00:00Z"}
+{"id": "notebookr:big-csv", "project": "notebookr", "text": "Large CSV files load through the chunked reader in io/chunks.py to keep memory flat.", "created": "2026-07-10T10:00:00Z"}
+{"id": "notebookr:collab-lock", "project": "notebookr", "text": "Only one editor holds a cell lock at a time; locks expire after 2 minutes idle.", "created": "2026-08-10T10:00:00Z"}
+{"id": "notebookr:py-version", "project": "notebookr", "text": "The runtime is Python 3.11; type hints use the new union syntax.", "created": "2026-09-10T10:00:00Z"}
+{"id": "notebookr:test-notebooks", "project": "notebookr", "text": "Example notebooks in examples/ are executed in CI with nbval; keep them under a minute.", "created": "2026-01-10T10:00:00Z"}
+{"id": "routekit:router-trie", "project": "routekit", "text": "Routes are matched with a radix trie; a static segment always wins over a parameter segment.", "created": "2026-01-10T10:00:00Z"}
+{"id": "routekit:middleware-order", "project": "routekit", "text": "Middleware runs in registration order; auth must be registered before the rate limiter.", "created": "2026-02-10T10:00:00Z"}
+{"id": "routekit:rate-limit", "project": "routekit", "text": "The rate limiter is a token bucket per client IP, 100 requests a minute by default.", "created": "2026-03-10T10:00:00Z"}
+{"id": "routekit:cors-preflight", "project": "routekit", "text": "CORS preflight OPTIONS requests skip auth middleware; do not add auth checks to them.", "created": "2026-04-10T10:00:00Z"}
+{"id": "routekit:bench-cmd", "project": "routekit", "text": "Run cargo bench --bench routing before and after any change to the trie.", "created": "2026-05-10T10:00:00Z"}
+{"id": "routekit:error-json", "project": "routekit", "text": "Errors are returned as JSON with code and message fields; never return a bare string body.", "created": "2026-06-10T10:00:00Z"}
+{"id": "routekit:docs-site", "project": "routekit", "text": "The docs site is built with mdBook from docs/; run mdbook serve to preview.", "created": "2026-07-10T10:00:00Z"}
+{"id": "routekit:msrv", "project": "routekit", "text": "The minimum supported Rust version is 1.74; do not use newer std APIs.", "created": "2026-08-10T10:00:00Z"}
+{"id": "routekit:graceful-shutdown", "project": "routekit", "text": "Graceful shutdown waits up to 10 seconds for in-flight requests after SIGTERM.", "created": "2026-09-10T10:00:00Z"}
+{"id": "routekit:path-params", "project": "routekit", "text": "Path parameters are percent-decoded once; decoding twice broke routes with encoded slashes.", "created": "2026-01-10T10:00:00Z"}

@@ -1,0 +1,24 @@
+{"id": "shopfront-p01", "project": "shopfront", "prompt": "customers got two orders when they double clicked the pay button", "relevant": ["shopfront:checkout-idem"], "acceptable": ["shopfront:order-email"], "tag": "plain"}
+{"id": "shopfront-p02", "project": "shopfront", "prompt": "the cart expired while the user was still adding items", "relevant": ["shopfront:cart-redis"], "acceptable": [], "tag": "plain"}
+{"id": "shopfront-p03", "project": "shopfront", "prompt": "add a color field to products so people can search by color", "relevant": ["shopfront:search-index"], "acceptable": [], "tag": "plain"}
+{"id": "shopfront-p04", "project": "shopfront", "prompt": "tax looks wrong when shipping to a different region than the billing address", "relevant": ["shopfront:tax-region"], "acceptable": [], "tag": "identifier"}
+{"id": "shopfront-p05", "project": "shopfront", "prompt": "two coupons were applied to one checkout", "relevant": ["shopfront:coupon-stack"], "acceptable": ["shopfront:checkout-idem"], "tag": "plain"}
+{"id": "shopfront-p06", "project": "shopfront", "prompt": "rename the about page heading", "relevant": [], "acceptable": [], "tag": "none"}
+{"id": "metricsd-p01", "project": "metricsd", "prompt": "memory exploded after we added a label with the request id", "relevant": ["metricsd:label-cardinality"], "acceptable": [], "tag": "plain"}
+{"id": "metricsd-p02", "project": "metricsd", "prompt": "how do I rotate the TLS certs without downtime", "relevant": ["metricsd:tls-reload"], "acceptable": [], "tag": "plain"}
+{"id": "metricsd-p03", "project": "metricsd", "prompt": "long range queries keep timing out", "relevant": ["metricsd:query-timeout"], "acceptable": ["metricsd:retention-days"], "tag": "plain"}
+{"id": "metricsd-p04", "project": "metricsd", "prompt": "add a new alert for disk usage", "relevant": ["metricsd:alert-yaml"], "acceptable": [], "tag": "identifier"}
+{"id": "metricsd-p05", "project": "metricsd", "prompt": "ingest got slower after someone changed the wal fsync", "relevant": ["metricsd:wal-fsync"], "acceptable": [], "tag": "identifier"}
+{"id": "metricsd-p06", "project": "metricsd", "prompt": "fix the typo in the contributor guide", "relevant": [], "acceptable": [], "tag": "none"}
+{"id": "notebookr-p01", "project": "notebookr", "prompt": "export to pdf fails with missing fonts in the container", "relevant": ["notebookr:export-pdf"], "acceptable": [], "tag": "plain"}
+{"id": "notebookr-p02", "project": "notebookr", "prompt": "the notebook got truncated after a crash", "relevant": ["notebookr:autosave"], "acceptable": [], "tag": "plain"}
+{"id": "notebookr-p03", "project": "notebookr", "prompt": "loading the big csv runs out of memory", "relevant": ["notebookr:big-csv"], "acceptable": [], "tag": "plain"}
+{"id": "notebookr-p04", "project": "notebookr", "prompt": "can I upgrade pandas to the latest version", "relevant": ["notebookr:pandas-pin"], "acceptable": [], "tag": "identifier"}
+{"id": "notebookr-p05", "project": "notebookr", "prompt": "someone pasted an API key into a cell", "relevant": ["notebookr:secrets-env"], "acceptable": [], "tag": "plain"}
+{"id": "notebookr-p06", "project": "notebookr", "prompt": "change the welcome banner text", "relevant": [], "acceptable": [], "tag": "none"}
+{"id": "routekit-p01", "project": "routekit", "prompt": "a parameter route is matching before the static one", "relevant": ["routekit:router-trie"], "acceptable": ["routekit:path-params"], "tag": "plain"}
+{"id": "routekit-p02", "project": "routekit", "prompt": "rate limiter runs before auth so anonymous clients burn the quota", "relevant": ["routekit:middleware-order"], "acceptable": ["routekit:rate-limit"], "tag": "plain"}
+{"id": "routekit-p03", "project": "routekit", "prompt": "routes with encoded slashes return 404", "relevant": ["routekit:path-params"], "acceptable": [], "tag": "identifier"}
+{"id": "routekit-p04", "project": "routekit", "prompt": "preflight OPTIONS requests are failing with 401", "relevant": ["routekit:cors-preflight"], "acceptable": ["routekit:middleware-order"], "tag": "identifier"}
+{"id": "routekit-p05", "project": "routekit", "prompt": "requests get cut off when the server restarts on deploy", "relevant": ["routekit:graceful-shutdown"], "acceptable": [], "tag": "plain"}
+{"id": "routekit-p06", "project": "routekit", "prompt": "update the logo in the readme", "relevant": [], "acceptable": [], "tag": "none"}

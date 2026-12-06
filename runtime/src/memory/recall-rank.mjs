@@ -277,7 +277,7 @@ export function supersededNotes(ix, { only = null, by = null, opts = SUPERSEDE }
 const COMMIT_SCOPE = /^\s*[\w./-]+(?:\([^)]*\))?!?:\s+/;
 const withoutScope = (c) => String(c ?? "").replace(COMMIT_SCOPE, "");
 
-export const BRIEF = Object.freeze({ relative: 0.25, offTopic: 0.5, coverage: 0.15, maxWork: 10, maxStanding: 5, fallback: 5, swap: true });
+export const BRIEF = Object.freeze({ relative: 0.25, offTopic: 0.5, coverage: 0.15, maxWork: 10, maxStanding: 5, fallback: 5, swap: true, lowShare: 0.5, lowCap: Infinity });
 
 const MAX_HOPS = 4;
 // A replacement the ranking didn't select must say things changed (a change cue, ≥ 180
@@ -359,6 +359,12 @@ export function selectBrief(notes, context, { now = Date.now(), opts = BRIEF } =
     work = rows
       .filter((r) => r.score >= (r.onTopic || !anyOnTopic ? opts.relative : opts.offTopic) * top)
       .map(({ note, score, shared }) => ({ note, score, shared }));
+    // Low-confidence cap (C6): at most lowCap notes below lowShare of the top score.
+    // Off by default (Infinity); see bench/brief-cap for the measurement.
+    if (Number.isFinite(opts.lowCap)) {
+      let low = 0;
+      work = work.filter((r) => r.score >= (opts.lowShare ?? 0.5) * top || low++ < opts.lowCap);
+    }
   }
   // A note is dropped only where its replacement is shown: the capped selection first,
   // then supersession inside it (no refill, so a replacer can't be cut after it acted).
