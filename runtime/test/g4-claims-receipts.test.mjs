@@ -107,6 +107,10 @@ test("commit/push claims need git commit / git push / gh pr; git status is no ev
   assert.deepEqual(TE.commandFamilies("git -C ../repo commit -m 'fix: x'"), ["git commit"]);
   assert.deepEqual(TE.commandFamilies("git add -A && git commit -m x && git push origin HEAD"), ["git", "git commit", "git push"]);
   assert.deepEqual(TE.commandFamilies("gh pr create --fill"), ["gh pr"]);
+  assert.deepEqual(TE.commandFamilies("gh pr view 12"), ["gh"]);
+  assert.deepEqual(TE.commandFamilies('echo "done; git push origin"'), ["echo"]);
+  assert.deepEqual(TE.commandFamilies("git commit -m 'fix\ngit push x'"), ["git commit"]);
+  assert.deepEqual(TE.commandFamilies("cat <<EOF > f\ngit push\nEOF\ngit commit -m x"), ["cat", "git commit"]);
   assert.deepEqual(TE.commandFamilies("gh issue list"), ["gh"]);
   assert.deepEqual(TE.commandFamilies("npm test; git log --oneline"), ["npm"]);
 });

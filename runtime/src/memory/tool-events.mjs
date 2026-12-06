@@ -109,7 +109,10 @@ function subFamily(segment) {
   if (i <= 0) return null;
   while (i < tokens.length && tokens[i].startsWith("-")) i += VALUE_OPTS.has(tokens[i]) ? 2 : 1;
   const sub = tokens[i];
-  return sub && subs.has(sub) ? `${fam} ${sub}` : null;
+  if (!sub || !subs.has(sub)) return null;
+  // "gh pr view" is no push: only a PR being opened or merged counts.
+  if (fam === "gh" && !["create", "merge"].includes(tokens[i + 1])) return null;
+  return `${fam} ${sub}`;
 }
 
 /**
@@ -120,7 +123,11 @@ function subFamily(segment) {
 export function commandFamilies(command) {
   const base = commandFamily(command);
   if (!base) return [];
-  const steps = String(command).split(/&&|\|\||[;|\n]/);
+  // Quoted text and heredoc bodies are data, never steps ("echo 'x; git push'").
+  const bare = String(command)
+    .replace(/<<-?\s*(['"]?)(\w+)\1[\s\S]*?\n\s*\2\s*(?:\n|$)/g, "\n")
+    .replace(/'[^']*'|"(?:[^"\\]|\\.)*"/g, "''");
+  const steps = bare.split(/&&|\|\||[;|\n]/);
   const out = [subFamily(steps[0]) ?? base];
   for (const s of steps.slice(1)) {
     const f = subFamily(s);
