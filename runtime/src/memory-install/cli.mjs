@@ -2,7 +2,7 @@
 // agent-daemon-memory — ad's memory for other agents (P5.3).
 //   install [--host <id> …] [--yes] [--dry-run] [--capture auto|hooks|tools] [--adopt] [--no-plugin] [--no-setup]
 //   setup [--host claude-code|codex] [--no-plugin] [--dry-run]   the hooks and the agent-shell marker
-//   doctor [--json]   accept --host claude-code|codex [--surface …] [--recall …] [--out <file>]   repair [--host <id>] [--adopt]   status [--json]
+//   doctor [--json]   accept --host claude-code|codex|cursor|vscode|gemini [--surface …] [--recall …] [--out <file>]   repair [--host <id>] [--adopt]   status [--json]
 //   uninstall [--host <id> …] [--purge-data [--force]]
 //   serve [--project <dir>] [--host <id>] [--capture …]   (what hosts start)
 // `serve` loads only the server: the install modules (and their parsers) load
@@ -16,7 +16,7 @@ const USAGE = `${PRODUCT.package}: ad's memory server for Claude Code, Codex, Cu
   install [--host <id> …] [--yes] [--dry-run] [--capture auto|hooks|tools] [--no-plugin] [--no-setup]
   setup [--host claude-code|codex] [--no-plugin] [--dry-run]   the hooks (in your own terminal)
   doctor [--json]  ·  repair [--host <id>]  ·  status [--json]
-  accept --host claude-code|codex [--surface cli|desktop|vscode] [--recall passed|failed] [--out <file>]   write a beta acceptance record
+  accept --host claude-code|codex|cursor|vscode|gemini [--surface cli|desktop|vscode] [--recall passed|failed] [--out <file>]   write a beta acceptance record
   uninstall [--host <id> …] [--purge-data [--force]]
   review [--list | --plain | --accept-all [--with-agent] | --proposals] [--accept <file>] [--global]   decide what waits (in your own terminal)
   remember <text>  ·  forget <number>  ·  restore <number>   (accepted at once only in your own terminal)

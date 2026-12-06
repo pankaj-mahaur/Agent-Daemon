@@ -29,7 +29,21 @@ Skills evolve too: [GEPA](runtime/src/digest/gepa/README.md) (Genetic-Pareto Pro
 
 ## Quick start
 
-**One-liner install** — clones, installs deps, and registers the `ad` command globally:
+**Memory first: see what you keep correcting.** No account, nothing sent:
+
+```sh
+npx agent-daemon-memory install         # finds your agents, shows what it changes, asks first
+npx agent-daemon-memory mistakes        # the corrections you keep typing (read-only, offline)
+npx agent-daemon-memory mistakes --save # puts them up for review; nothing is used yet
+npx agent-daemon-memory review          # accept in your own terminal
+```
+
+A correction you accept that names a command or a file can become your first
+[rule](docs/memory/rules.md): the agent is then asked about, or stopped from, repeating it.
+
+Details: [mistakes report](docs/mistakes.md), [review](docs/memory/review.md), [known limits](docs/memory/known-limits.md), [how it compares](docs/memory/compare.md), [where launch numbers come from](docs/memory/launch-numbers.md).
+
+**The full `ad` runtime: one-liner install** — clones, installs deps, and registers the `ad` command globally:
 
 ```powershell
 # Windows (PowerShell)

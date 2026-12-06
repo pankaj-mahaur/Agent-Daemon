@@ -12,6 +12,7 @@ body:
         ```sh
         npx -y agent-daemon-memory@beta accept --host claude-code --surface cli   # or desktop, vscode
         npx -y agent-daemon-memory@beta accept --host codex
+        npx -y agent-daemon-memory@beta accept --host cursor   # or vscode, gemini
         ```
 
         From ad's clone: `ad memory accept --host <host>`. The record names no home folder and
@@ -34,6 +35,9 @@ body:
         - Claude Code desktop app
         - Claude Code in VS Code
         - Codex
+        - Cursor
+        - VS Code (Copilot)
+        - Gemini CLI
         - Other (say which below)
     validations:
       required: true

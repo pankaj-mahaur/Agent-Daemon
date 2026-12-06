@@ -8,11 +8,17 @@ computer, in one SQLite file, with no account.
 ## Quick start
 
 ```sh
-npx agent-daemon-memory install
+npx agent-daemon-memory install         # finds your agents, shows what it changes, asks first
+npx agent-daemon-memory mistakes        # the corrections you keep typing (read-only, offline)
+npx agent-daemon-memory mistakes --save # puts them up for review; nothing is used yet
+npx agent-daemon-memory review          # accept in your own terminal
 ```
 
-It finds your agents, shows what it will change, and asks first. Restart them
-afterwards. Details and every option: [install](install.md).
+A correction you accept that names a command or a file can become your first
+[rule](rules.md): the agent is then asked about, or stopped from, repeating it.
+
+Restart your agents after install. Details: [install](install.md),
+[the mistakes report](../mistakes.md), [review](review.md).
 
 ## How it works
 
@@ -55,6 +61,7 @@ afterwards. Details and every option: [install](install.md).
 | Page | What |
 |---|---|
 | [install](install.md) | The installer, the hosts it supports, doctor, uninstall |
+| [acceptance kits](acceptance-kits.md) | Checklists and a script for recording that memory works live: Claude Code, Windows, Cursor, VS Code, Gemini CLI |
 | [hosts and plugins](hosts.md) | Each host's plugin route, and when to use the installer instead |
 | [capture, review and forget](review.md) | What a correction becomes, the review checklist, forget and restore, review mode |
 | [your learnings](learnings.md) | `learnings list`, `show`, `edit`, `forget`, `export`, `import` |
@@ -66,4 +73,7 @@ afterwards. Details and every option: [install](install.md).
 | [starter safety policy](security.md#starter-safety-policy-off-by-default) | `safety on` / `status` / `off`: ask before four kinds of catastrophic commands (off by default) |
 | [metrics](metrics.md) | `ad memory report`: is memory working here? `view` writes the same numbers, your learnings and your rules as one read-only HTML page |
 | [FAQ](faq.md) | Common questions |
+| [known limits](known-limits.md) | What memory, rules and the mistakes report don't do yet |
+| [how ad compares](compare.md) | `/insights`, Claude auto memory, claude-mem, Engram, cass-memory, dcg, claude-code-safety-net |
+| [launch numbers](launch-numbers.md) | Where every number in launch copy comes from |
 | [support matrix](../support-matrix.md) | Which hosts are tested live |

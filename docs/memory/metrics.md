@@ -28,8 +28,8 @@ path, lesson or session id, for pasting into an issue. Nothing is sent anywhere.
 - **A repeat** is a correction that matches a lesson memory **already had
   accepted**, in this project (or accepted as cross-project), from an **earlier
   session**. It matches when the text is the same note (case, spacing and end
-  punctuation aside) or very similar (the search's best hit shares at least 60%
-  of its content words). A correction repeated within the same session is not a
+  punctuation aside) or very similar (the search's top result shares at least
+  three in five of its content words). A correction repeated within the same session is not a
   repeat; neither is one that matches only another project's lesson, or a note
   still waiting for your review. One session counts a correction once, and a
   lesson's repeat once: the hooks and that session's digest often say the same

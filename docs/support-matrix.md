@@ -42,6 +42,7 @@ review token):
 ```sh
 npx -y agent-daemon-memory@beta accept --host claude-code --surface cli   # or desktop, vscode
 npx -y agent-daemon-memory@beta accept --host codex
+npx -y agent-daemon-memory@beta accept --host cursor   # or vscode, gemini: installer route
 ```
 
 From ad's clone, `ad memory accept --host <host>` does the same. It writes one
@@ -59,3 +60,5 @@ recalls an accepted learning, then rerun with `--recall passed` (or `failed`).
 
 Attach the file to a [beta acceptance issue](https://github.com/pankaj-mahaur/Agent-Daemon/issues/new?template=beta-acceptance.yml).
 A row moves to tested live only from a passing record on the host itself.
+The [acceptance kits](memory/acceptance-kits.md) are the step-by-step checklists
+(Claude Code per surface, Windows consoles, Cursor, VS Code and Gemini CLI).

@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "files": {
+    "notes.jsonl": {
+      "sha256": "517376dce667f0a47e00c259a0d2d2a9ea0508e97544a54828a2e85711cca1dc",
+      "items": 96
+    },
+    "prompts.jsonl": {
+      "sha256": "edb746e61310a9b0505f886ed54fec3158e9c66b40206c869a2491df47d7c66c",
+      "items": 80
+    }
+  }
+}
