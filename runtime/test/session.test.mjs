@@ -617,24 +617,33 @@ test("two processes racing for a stale lock: exactly one wins", async () => {
   const mod = new URL("../src/harness/session.mjs", import.meta.url).href;
   const child = `const { lockThread } = await import(${JSON.stringify(mod)});
     const at = Number(process.argv[1]); while (Date.now() < at) {}
-    try { lockThread("t", { dir: ${JSON.stringify(dir)} }); console.log("OWNER"); await new Promise((r) => setTimeout(r, 300)); }
-    catch (e) { console.log(e.code); }`;
+    let late = Date.now() - at;
+    try { lockThread("t", { dir: ${JSON.stringify(dir)} }); console.log("OWNER " + late); }
+    catch (e) { console.log(e.code + " " + late); }
+    // Hold until the parent has both answers: a winner that exited first would leave a
+    // dead-pid lock that a child slowed past the start line (a loaded machine) rightly takes over.
+    process.stdin.resume(); process.stdin.on("end", () => process.exit(0));`;
   try {
     for (let i = 0; i < 5; i++) {
       writeFileSync(join(dir, "t.lock"), JSON.stringify({ pid: 999999, threadId: "t" }));
       const at = String(Date.now() + 600);
+      const procs = [0, 1].map(() => spawn(process.execPath, ["--input-type=module", "-e", child, at], { stdio: ["pipe", "pipe", "inherit"] }));
       const outs = await Promise.all(
-        [0, 1].map(
-          () =>
+        procs.map(
+          (p) =>
             new Promise((resolve) => {
-              const p = spawn(process.execPath, ["--input-type=module", "-e", child, at], { stdio: ["ignore", "pipe", "inherit"] });
               let out = "";
-              p.stdout.on("data", (d) => (out += d));
+              p.stdout.on("data", (d) => {
+                out += d;
+                if (out.includes("\n")) resolve(out.trim());
+              });
               p.on("exit", () => resolve(out.trim()));
             }),
         ),
       );
-      assert.equal(outs.filter((o) => o === "OWNER").length, 1, `trial ${i}: ${outs}`);
+      for (const p of procs) p.stdin.end();
+      await Promise.all(procs.map((p) => (p.exitCode === null ? new Promise((r) => p.on("exit", r)) : null)));
+      assert.equal(outs.filter((o) => o.startsWith("OWNER")).length, 1, `trial ${i}: ${outs}`);
       rmSync(join(dir, "t.lock"), { force: true });
     }
   } finally {
