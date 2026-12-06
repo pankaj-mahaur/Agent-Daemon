@@ -131,6 +131,26 @@ test("capture: one anchor per named symbol, a file-level anchor when none is nam
   assert.deepEqual(f.pass(), { head: r.head, captured: 0, checked: 0, counts: {}, full: false });
 });
 
+test("scenario: a note names a file before it is committed → anchored once the file lands (bounded retry)", async () => {
+  const f = await fixture({ "src/a.mjs": fn("alpha", 1) });
+  const early = f.note("src/later.mjs: `gamma` must stay pure.");
+  const old = f.note("src/later.mjs is the old home.");
+  f.h.run("UPDATE learnings SET created_at = ? WHERE id = ?", [new Date(Date.now() - 40 * 86_400_000).toISOString(), old]);
+  assert.equal(f.pass().captured, 0);
+  // Same HEAD: no retry.
+  assert.equal(f.pass().captured, 0);
+  f.commit({ "src/later.mjs": fn("gamma", 3) });
+  const r = f.pass();
+  assert.equal(r.captured, 1);
+  assert.deepEqual(f.anchors(early).map((a) => [a.path, a.symbol, a.status]), [["src/later.mjs", "gamma", "valid"]]);
+  // Outside the retry window: never retried.
+  assert.equal(f.anchors(old).length, 0);
+  // Anchored now: the next HEAD only re-checks it.
+  f.commit({ "src/other.mjs": "export const y = 2;\n" });
+  assert.equal(f.pass().captured, 0);
+  assert.equal(f.anchors(early).length, 1);
+});
+
 /** One scenario: base files, the note, the change; → the anchor after the pass. */
 async function scenario(base, text, change, { gitOps } = {}) {
   const f = await fixture(base);

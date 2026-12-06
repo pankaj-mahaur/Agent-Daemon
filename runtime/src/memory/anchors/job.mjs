@@ -11,6 +11,12 @@ import { revalidate } from "./revalidate.mjs";
 import { hasAnchorTables } from "./tables.mjs";
 
 const SCAN_BATCH = 2000;
+// A note that named a file before the file was committed is retried when HEAD moves:
+// the newest RETRY_POOL unanchored notes of the last RETRY_DAYS, at most RETRY_MAX of
+// them naming a path (the scan position alone would never come back to them).
+const RETRY_POOL = 500;
+const RETRY_MAX = 200;
+const RETRY_DAYS = 30;
 const CHECKED = ["valid", "relocated", "changed"];
 
 /**
@@ -101,13 +107,25 @@ export function runAnchors(handle, { root, keys, run, now = new Date() }) {
   // 1. Capture: learnings not scanned yet, and notes a review sent back to be re-anchored.
   const fresh = handle.all(`SELECT l.id, l.text FROM learnings l WHERE l.id > ? AND ${pc.sql} ORDER BY l.id LIMIT ${SCAN_BATCH}`, [state.scanned_to, ...pc.params]);
   const again = handle.all(`SELECT DISTINCT l.id, l.text FROM learning_anchors a JOIN learnings l ON l.id = a.learning_id WHERE a.status = 'pending' AND ${pc.sql}`, pc.params);
+  const since = new Date(now.getTime() - RETRY_DAYS * 86_400_000).toISOString();
+  const waiting =
+    state.head && state.head !== head
+      ? handle
+          .all(
+            `SELECT l.id, l.text FROM learnings l WHERE l.id <= ? AND julianday(l.created_at) >= julianday(?) AND ${pc.sql}
+                AND NOT EXISTS (SELECT 1 FROM learning_anchors a WHERE a.learning_id = l.id) ORDER BY l.id DESC LIMIT ${RETRY_POOL}`,
+            [state.scanned_to, since, ...pc.params]
+          )
+          .filter((r) => codeRefs(r.text).paths.length)
+          .slice(0, RETRY_MAX)
+      : [];
   const scannedTo = fresh.length ? fresh.at(-1).id : state.scanned_to;
   handle.transaction(() => {
     // A note sent back by review loses its old anchors only when the new capture wrote
     // some; otherwise they go back to detached (flagged, never silently dropped).
     const old = new Map(again.map((r) => [r.id, handle.all("SELECT id FROM learning_anchors WHERE learning_id = ?", [r.id]).map((x) => x.id)]));
     const perNote = new Map();
-    out.captured = captureAnchors(handle, run, head, [...fresh, ...again], { now, perNote });
+    out.captured = captureAnchors(handle, run, head, [...fresh, ...again, ...waiting], { now, perNote });
     for (const [id, ids] of old) {
       const drop = (perNote.get(id) ?? 0) > 0;
       for (const aid of ids) handle.run(drop ? "DELETE FROM learning_anchors WHERE id = ?" : "UPDATE learning_anchors SET status = 'detached' WHERE id = ?", [aid]);
