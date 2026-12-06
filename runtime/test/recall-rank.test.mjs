@@ -337,3 +337,23 @@ test("C6: the low-confidence cap is off by default and, when set, keeps only tha
   assert.equal(ids({ ...BRIEF, lowCap: 1 }).filter((id) => weak.includes(id)).length, Math.min(1, weak.length));
   assert.equal(ids({ ...BRIEF, lowCap: 0 })[0], "strong");
 });
+
+test("C6: an every-session note does not use up the low-confidence cap", () => {
+  const now = Date.parse("2026-12-01T00:00:00Z");
+  const n = (id, text, extra = {}) => ({ id, text, created: "2026-11-01T00:00:00Z", status: "active", ...extra });
+  const notes = [
+    n("strong", "router trie static segment wins over parameter segment in the router trie"),
+    n("weakA", "the router readme lists every option", { standing: true }),
+    n("weakB", "the router docs mention a trie"),
+    n("weak2", "benchmark the router before merging"),
+    n("other", "css tokens for colors"),
+  ];
+  const ctx = { branch: null, paths: [], commits: ["router trie static parameter segment"] };
+  const all = selectBrief(notes, ctx, { now });
+  const top = all.work[0].score;
+  const weakWork = all.work.filter((r) => r.score < 0.5 * top).map((r) => r.note.id);
+  assert.ok(weakWork.includes("weakB"), "fixture needs weakB below the line");
+  const capped = selectBrief(notes, ctx, { now, opts: { ...BRIEF, lowCap: 1 } });
+  assert.ok(capped.work.some((r) => r.note.id === "weakB"));
+  assert.ok(capped.standing.some((r) => r.note.id === "weakA"));
+});

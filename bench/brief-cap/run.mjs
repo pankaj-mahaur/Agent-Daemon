@@ -44,5 +44,5 @@ for (const cap of caps) {
   }
   const over20 = [...proj.values()].filter((s) => s.lines && s.bad / s.lines > 0.2).length;
   const maxShare = Math.max(...[...proj.values()].map((s) => (s.lines ? s.bad / s.lines : 0)));
-  console.log(`${which} lowCap ${String(cap).padEnd(8)} lines ${lines}  noise ${(noise / lines).toFixed(3)} (${noise}/${lines})  relevant recall ${(relHit / relTotal).toFixed(3)} (${relHit}/${relTotal})  projects >20% ${over20}/${proj.size}  max ${maxShare.toFixed(3)}`);
+  console.log(`${which} lowCap ${String(cap).padEnd(8)} lines ${lines}  noise ${(lines ? noise / lines : 0).toFixed(3)} (${noise}/${lines})  relevant recall ${(relHit / relTotal).toFixed(3)} (${relHit}/${relTotal})  projects >20% ${over20}/${proj.size}  max ${maxShare.toFixed(3)}`);
 }
