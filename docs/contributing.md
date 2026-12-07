@@ -288,7 +288,7 @@ A host is an agent the memory server installs into; `HOSTS` lists the current on
 
 1. Add a row to `HOSTS` in [`runtime/src/memory-install/hosts.mjs`](../runtime/src/memory-install/hosts.mjs): `id`, `name`, a `driver` (`cli`, `json` or `toml`), `detect(ctx)`, `defaultCapture`, `entry(ctx, capture)` and `where()`. Read the host's config facts from its vendor docs and record the date in the header comment.
 2. Edit the host's config only through the text-preserving helpers (`edit-json.mjs`, `edit-toml.mjs`): add only new lines, remove only those, and verify the edit by re-parsing.
-3. Test in a fake home only (HOME, USERPROFILE, APPDATA, XDG_CONFIG_HOME and the host's own variable); the installer matrix, `runtime/scripts/memory-install-matrix.mjs`, must stay at its gate.
+3. Test in a fake home only (HOME, USERPROFILE, APPDATA, XDG_CONFIG_HOME and the host's own variable); the installer matrix now lives in the agent-daemon-memory repo.
 4. Add the host to [`docs/support-matrix.md`](support-matrix.md) as `built`. It becomes `tested live` only after a real copy of the host started the server and its tools answered; marketing copy names only tested-live hosts.
 
 ## Adding a rule family

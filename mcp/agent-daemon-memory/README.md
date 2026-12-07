@@ -145,9 +145,9 @@ npx agent-daemon-memory install     # or, with ad installed: ad memory install
 ```
 
 It adds the server to each host it finds, after showing the plan; see
-[docs/memory/install.md](../../docs/memory/install.md) (doctor, repair,
+[docs/memory/install.md](https://github.com/pankaj-mahaur/agent-daemon-memory/blob/main/docs/install.md) (doctor, repair,
 uninstall, and what it never changes). As a host plugin (Claude Code's
-marketplace, Agent Plugins): [docs/memory/hosts.md](../../docs/memory/hosts.md).
+marketplace, Agent Plugins): [docs/memory/hosts.md](https://github.com/pankaj-mahaur/agent-daemon-memory/blob/main/docs/hosts.md).
 
 ### By hand (Claude Code)
 

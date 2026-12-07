@@ -60,5 +60,5 @@ recalls an accepted learning, then rerun with `--recall passed` (or `failed`).
 
 Attach the file to a [beta acceptance issue](https://github.com/pankaj-mahaur/Agent-Daemon/issues/new?template=beta-acceptance.yml).
 A row moves to tested live only from a passing record on the host itself.
-The [acceptance kits](memory/acceptance-kits.md) are the step-by-step checklists
+The [acceptance kits](https://github.com/pankaj-mahaur/agent-daemon-memory/blob/main/docs/acceptance-kits.md) are the step-by-step checklists
 (Claude Code per surface, Windows consoles, Cursor, VS Code and Gemini CLI).

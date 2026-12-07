@@ -1002,7 +1002,7 @@ Stray text on top of ad's screen while it runs (a library writing straight to th
 
 **Cause:** the host started the server with a variable in its arguments it didn't replace with a path, as Cursor does with `${PLUGIN_ROOT}`. ad stops instead of reading a wrong path. A `--project ${workspaceFolder}` left as it is (a window with no folder open) is not this error: ad skips that project with a note.
 
-**Fix:** install memory for that host with the installer, which writes absolute paths: `npx agent-daemon-memory install` (or `ad memory install`). See [docs/memory/install.md](memory/install.md).
+**Fix:** install memory for that host with the installer, which writes absolute paths: `npx agent-daemon-memory install` (or `ad memory install`). See [docs/memory/install.md](https://github.com/pankaj-mahaur/agent-daemon-memory/blob/main/docs/install.md).
 
 ## 91. "ad can't read its account list", or doctor says "Account repair: … Run: ad auth repair"
 
@@ -1110,7 +1110,7 @@ The hook log (`~/.agent-daemon/hooks/hook.log`, shown by `ad doctor`) records ea
 
 **Symptom:** you saw `Saved for review: #12 …`, but later sessions don't follow it.
 
-**Cause:** every note waits for your review before it is used: no host can prove today that you typed a prompt, so nothing is accepted on its word ([capture, review and forget](memory/review.md)).
+**Cause:** every note waits for your review before it is used: no host can prove today that you typed a prompt, so nothing is accepted on its word ([capture, review and forget](https://github.com/pankaj-mahaur/agent-daemon-memory/blob/main/docs/review.md)).
 
 **Fix:** run `npx agent-daemon-memory review` (or `ad review`) in your own terminal and accept it (`a`, `enter`, `y` takes the new notes from your prompts on the page). Saying it again only counts it ("Said 3 times now").
 
@@ -1256,7 +1256,7 @@ Then run `doctor` and look at the `rules.` rows and `Rules file` (#95).
 
 **Cause:** whatever your rules, ad stops or asks about calls that would change ad itself: its commands that change what is remembered or enforced run from the agent's shell (or through a wrapper, another terminal or a nested agent), writes to ad's state under `~/.agent-daemon`, edits that would remove ad's hook from a host's settings, the variables ad's hooks rely on, the Windows folder, startup files and programs built at run time. Pause and allow-once never apply to it.
 
-**Fix:** if you want the change, make it yourself in your own terminal: run the ad command there, or edit the file there. Don't ask the agent to work around it. It is a filter for the ways an agent would usually do this, not a sandbox ([rules](memory/rules.md#self-protection)).
+**Fix:** if you want the change, make it yourself in your own terminal: run the ad command there, or edit the file there. Don't ask the agent to work around it. It is a filter for the ways an agent would usually do this, not a sandbox ([rules](https://github.com/pankaj-mahaur/agent-daemon-memory/blob/main/docs/rules.md#self-protection)).
 
 ## 123. Asked for a code
 

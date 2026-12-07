@@ -50,13 +50,13 @@ ad's engine moves to 0.163.0. Nothing changes in how you use ad. In `ad tui`, ke
 
 ## Memory in other agents, over MCP
 
-- **Install:** `npx agent-daemon-memory install` (or `ad memory install`) adds ad's memory server to the other coding agents it finds, such as Claude Code, Cursor, VS Code with Copilot and Gemini CLI ([hosts](memory/hosts.md)). It shows what it will change and asks first; `uninstall` restores the config exactly.
+- **Install:** `npx agent-daemon-memory install` (or `ad memory install`) adds ad's memory server to the other coding agents it finds, such as Claude Code, Cursor, VS Code with Copilot and Gemini CLI ([hosts](https://github.com/pankaj-mahaur/agent-daemon-memory/blob/main/docs/hosts.md)). It shows what it will change and asks first; `uninstall` restores the config exactly.
 - **Hosts without hooks:** the agent can record a correction you just gave it; the note waits for you in `ad review` before any session sees it.
 - **Is it working?** `ad memory report` shows corrections captured, repeats, and what memory showed per session.
 - **Projects keep their memory when moved:** every project now has its own id, so a renamed or moved folder keeps its notes.
 - **Skill changes:** accepting one in `ad review` applies it as a new version everywhere ad's memory is installed; `ad skill undo` reverses it.
 
-Details: [memory/README.md](memory/README.md).
+Details: [memory/README.md](https://github.com/pankaj-mahaur/agent-daemon-memory/blob/main/docs/README.md).
 
 ## Move ad to another computer
 
@@ -76,7 +76,7 @@ The `ad-state-migrate` skill walks an agent through the steps, including repeat 
 - **No shell, no bare program names.** Every child process ad starts runs by full path with plain arguments, so a task or file name with `&`, `|` or `%VAR%` can't run commands.
 - **Tools can't use the gateway's token.** Commands the agent runs can't spend your API accounts.
 
-Details: [memory/security.md](memory/security.md), [privacy.md](privacy.md) and [SECURITY.md](../SECURITY.md).
+Details: [memory/security.md](https://github.com/pankaj-mahaur/agent-daemon-memory/blob/main/docs/security.md), [privacy.md](privacy.md) and [SECURITY.md](../SECURITY.md).
 
 ## Upgrading from 3.0
 
