@@ -1,5 +1,5 @@
 {
-  "codexVersion": "0.163.0",
+  "codexVersion": "0.174.0",
   "source": "codex-rs/app-server-protocol/src/protocol/common.rs",
   "stable": [
     "error",
@@ -12,6 +12,7 @@
     "thread/reverted",
     "skills/changed",
     "thread/name/updated",
+    "thread/section/changed",
     "thread/attachment/updated",
     "thread/goal/updated",
     "thread/goal/cleared",
@@ -77,6 +78,7 @@
     "thread/settings/updated",
     "autoApprovalReview/strictReviewRequired",
     "process/outputDelta",
+    "thread/search/partial",
     "process/exited",
     "mcpServer/event/stream/notification",
     "turn/moderationMetadata",
