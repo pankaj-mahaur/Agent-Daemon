@@ -15,7 +15,7 @@ Skills evolve too: [GEPA](runtime/src/digest/gepa/README.md) (Genetic-Pareto Pro
 
 > **v3.2.0 — memory you review, and rules that ask before a call.** Every correction ad captures now waits for your review (`ad review`), and accepted learnings come back at session start and with each prompt. A correction that names a command or a file can become a rule that asks before, or stops, that call; ad's check protects itself, and in Claude Code it fails closed while rules exist. `ad safety on` adds an opt-in starter policy, `ad memory setup` wires the hooks, and `ad memory report`, `view` and `learnings` show what is remembered. Run `ad init` once after updating. See [what's new in 3.2](docs/whats-new-3.2.md) and the [release notes](CHANGELOG.md#320--2026-11-16).
 
-> **v3.1.0 — several accounts, fallback, and memory in other agents.** Sign in to many providers side by side and pick one per conversation (`--account`, `/model`); `ad fallback` lets a task continue elsewhere when a limit runs out. ad's memory now works in other agents too: Claude Code, Cursor, VS Code (Copilot), Gemini CLI and [more](docs/memory/install.md) (`ad memory install`). `ad state export` / `import` moves ad to another computer, and `/tui` tries the early fullscreen terminal UI (scroll, select, copy, F3 to find). See [What's new in 3.1](docs/whats-new-3.1.md) and the [release notes](https://github.com/pankaj-mahaur/Agent-Daemon/releases/tag/v3.1.0).
+> **v3.1.0 — several accounts, fallback, and memory in other agents.** Sign in to many providers side by side and pick one per conversation (`--account`, `/model`); `ad fallback` lets a task continue elsewhere when a limit runs out. ad's memory now works in other agents too: Claude Code, Cursor, VS Code (Copilot), Gemini CLI and [more](https://github.com/pankaj-mahaur/agent-daemon-memory/blob/main/docs/install.md) (`ad memory install`). `ad state export` / `import` moves ad to another computer, and `/tui` tries the early fullscreen terminal UI (scroll, select, copy, F3 to find). See [What's new in 3.1](docs/whats-new-3.1.md) and the [release notes](https://github.com/pankaj-mahaur/Agent-Daemon/releases/tag/v3.1.0).
 
 > **v3.0.0 — ad is its own product.** Same agent and sign-in; your conversations, skills and settings carry over. See the [upgrade guide](docs/upgrade-3.0.md) and [release notes](CHANGELOG.md#300--2026-10-17).
 
@@ -29,6 +29,8 @@ Skills evolve too: [GEPA](runtime/src/digest/gepa/README.md) (Genetic-Pareto Pro
 
 ## Quick start
 
+> The memory package `agent-daemon-memory` now lives in its own repo, [pankaj-mahaur/agent-daemon-memory](https://github.com/pankaj-mahaur/agent-daemon-memory) ([docs/memory.md](docs/memory.md)).
+
 **Memory first: see what you keep correcting.** No account, nothing sent:
 
 ```sh
@@ -39,9 +41,9 @@ npx agent-daemon-memory review          # accept in your own terminal
 ```
 
 A correction you accept that names a command or a file can become your first
-[rule](docs/memory/rules.md): the agent is then asked about, or stopped from, repeating it.
+[rule](https://github.com/pankaj-mahaur/agent-daemon-memory/blob/main/docs/rules.md): the agent is then asked about, or stopped from, repeating it.
 
-Details: [mistakes report](docs/mistakes.md), [review](docs/memory/review.md), [known limits](docs/memory/known-limits.md), [how it compares](docs/memory/compare.md), [where launch numbers come from](docs/memory/launch-numbers.md).
+Details: [mistakes report](docs/mistakes.md), [review](https://github.com/pankaj-mahaur/agent-daemon-memory/blob/main/docs/review.md), [known limits](https://github.com/pankaj-mahaur/agent-daemon-memory/blob/main/docs/known-limits.md), [how it compares](https://github.com/pankaj-mahaur/agent-daemon-memory/blob/main/docs/compare.md), [where launch numbers come from](https://github.com/pankaj-mahaur/agent-daemon-memory/blob/main/docs/launch-numbers.md).
 
 **The full `ad` runtime: one-liner install** — clones, installs deps, and registers the `ad` command globally:
 
@@ -145,7 +147,7 @@ Profile manifest: [runtime/profiles/profiles.json](runtime/profiles/profiles.jso
 |---|---|---|
 | `session.start` | SessionStart | Drains captured corrections, injects this project's memory |
 | `prompt.submit` | UserPromptSubmit | Captures corrections you typed (held for review), recalls related notes, suggests a skill |
-| `tool.before` | PreToolUse (Bash, PowerShell, Write, Edit; Read with the starter policy's `.env` rule) | Stops or asks about calls that would change ad itself (always), then checks the call against your [rules](docs/memory/rules.md); otherwise it prints nothing. Reads only `~/.agent-daemon/guards.json`, never the memory store. It fails open: a crash or timeout lets the call run, and doctor counts it |
+| `tool.before` | PreToolUse (Bash, PowerShell, Write, Edit; Read with the starter policy's `.env` rule) | Stops or asks about calls that would change ad itself (always), then checks the call against your [rules](https://github.com/pankaj-mahaur/agent-daemon-memory/blob/main/docs/rules.md); otherwise it prints nothing. Reads only `~/.agent-daemon/guards.json`, never the memory store. It fails open: a crash or timeout lets the call run, and doctor counts it |
 | `tool.after` | PostToolUse | Remembers prompts the model scheduled (CronCreate, ScheduleWakeup) so they aren't taken as typed; build and PR-URL notes; `console.log` warnings |
 | `subagent.stop` | SubagentStop | Remembers a subagent's report, for the same reason |
 | `session.end` | SessionEnd | Starts the session digest in the background and exits |
@@ -429,7 +431,7 @@ Conversationally: tell Claude *"install this skill <url>"* — the bundled `skil
 
 ## Corrections you type: capture, review, forget
 
-Correct your agent once ("no, we use pnpm here") and ad saves it for this project, with a one-line receipt. Each capture is screened for text aimed at the agent or its memory, and nothing is used until you accept it: run `ad review` in your own terminal, where `a`, `enter`, `y` accepts the new notes from your prompts on the page. `ad remember <text>`, `ad forget <n>` and `ad restore <n>` work in the terminal, and `/agent-daemon-memory:forget 12` in Claude Code; a prompt or the agent can never remove what you said or anything you accepted. Details: [capture, review and forget](docs/memory/review.md). `ad learnings list|show|edit|forget|export|import` shows where each learning came from and lets you change, forget or move them: [your learnings](docs/memory/learnings.md).
+Correct your agent once ("no, we use pnpm here") and ad saves it for this project, with a one-line receipt. Each capture is screened for text aimed at the agent or its memory, and nothing is used until you accept it: run `ad review` in your own terminal, where `a`, `enter`, `y` accepts the new notes from your prompts on the page. `ad remember <text>`, `ad forget <n>` and `ad restore <n>` work in the terminal, and `/agent-daemon-memory:forget 12` in Claude Code; a prompt or the agent can never remove what you said or anything you accepted. Details: [capture, review and forget](https://github.com/pankaj-mahaur/agent-daemon-memory/blob/main/docs/review.md). `ad learnings list|show|edit|forget|export|import` shows where each learning came from and lets you change, forget or move them: [your learnings](https://github.com/pankaj-mahaur/agent-daemon-memory/blob/main/docs/learnings.md).
 
 ## When the agent repeats a mistake: rules
 
@@ -437,7 +439,7 @@ Command and file repeats are asked about or stopped where the host can; other co
 
 At `ad review`, an accepted correction that names a command or a file ("use pnpm, not npm", "don't touch src/gen/") can become a rule. The check before each tool call then asks you before the agent repeats it, or stops the call: Claude Code asks (and stops in bypass or don't-ask mode); a host that can't ask stops it with the reason. `ad rules list` shows them; `rules allow-once` lets one stopped call through and `rules pause` pauses them, in your own terminal with a typed code. Whatever your rules, ad also stops the agent from changing ad itself. A check that crashes or times out lets the call run (it fails open), so that call goes unchecked; the hook log and `ad doctor` show it.
 
-File rules see edits made with the agent's file tools, not shell redirects; MCP tools and nested agents with their own settings aren't checked. Details: [rules](docs/memory/rules.md); how often they match a look-alike call, with the test to reproduce it: [rules evidence](docs/memory/rules-evidence.md).
+File rules see edits made with the agent's file tools, not shell redirects; MCP tools and nested agents with their own settings aren't checked. Details: [rules](https://github.com/pankaj-mahaur/agent-daemon-memory/blob/main/docs/rules.md); how often they match a look-alike call, with the test to reproduce it: [rules evidence](https://github.com/pankaj-mahaur/agent-daemon-memory/blob/main/docs/rules-evidence.md).
 
 ## Memory evolution (Hermes-style)
 
@@ -459,7 +461,7 @@ Mid-session recall is pull-based too — an **MCP memory server** (read-only exc
 - Plus `memory_stats`, `user_facts_list`, and `memory_feedback`. Index tools cap at 5 results / 4 KB; `memory_get` at 8 KB.
 - **Record (hosts without hooks):** `memory_record_correction` and `memory_record_learning` save what the user just taught the agent **for your review**: pending until you accept it in `ad review`, never reinforced by repetition, never global by itself.
 
-Add it to Claude Code, Codex, Cursor, VS Code and Gemini CLI with one command (it shows the plan first, keeps a backup, and removes exactly what it added; see [docs/memory/install.md](docs/memory/install.md)):
+Add it to Claude Code, Codex, Cursor, VS Code and Gemini CLI with one command (it shows the plan first, keeps a backup, and removes exactly what it added; see [docs/memory/install.md](https://github.com/pankaj-mahaur/agent-daemon-memory/blob/main/docs/install.md)):
 
 ```bash
 npx agent-daemon-memory install    # or, with ad installed: ad memory install
@@ -747,7 +749,7 @@ Three first-class harnesses. Adapters live under [adapters/](adapters/).
 | **Codex** | Your own install, alongside ad's harness ([above](#agent-harness)): reference config for your own install too; rollout transcripts are digested. | `ad` (signs in on first run) — or `cp adapters/codex/config.example.toml ~/.codex/config.toml` |
 | **Cursor** | Hooks JSON wiring the same `ad hook` handlers + skill→`.mdc` converter. | `cp adapters/cursor/hooks.json .cursor/ && node adapters/cursor/adapt.mjs --core --out .cursor/rules` |
 
-ad's memory server also runs in Cursor, VS Code (Copilot), Gemini CLI and the other hosts listed in the install guide: `ad memory install` (or `npx agent-daemon-memory install`) adds it; see [docs/memory/install.md](docs/memory/install.md).
+ad's memory server also runs in Cursor, VS Code (Copilot), Gemini CLI and the other hosts listed in the install guide: `ad memory install` (or `npx agent-daemon-memory install`) adds it; see [docs/memory/install.md](https://github.com/pankaj-mahaur/agent-daemon-memory/blob/main/docs/install.md).
 
 Other harnesses (Kiro / Trae / CodeBuddy / OpenCode) are vendored-only for now — see [docs/future-harnesses.md](docs/future-harnesses.md).
 
@@ -1033,9 +1035,9 @@ Copy-paste configuration templates:
 - [Skill Anatomy](docs/skill-anatomy.md) — How SKILL.md works, frontmatter fields, trigger system
 - [Harness design](docs/harness-design.md) — The engine boundary, isolation from your own install, the safety model, staying current with the engine
 - [Terminal UI architecture](docs/tui-architecture.md) — How `ad tui` is built, the `/undo` safety model, decisions
-- [Memory for every agent](docs/memory/README.md) — ad's memory in Claude Code, Codex, Cursor, VS Code and Gemini CLI: install, hosts and plugins, tools, security, FAQ; [support matrix](docs/support-matrix.md)
-- [Memory as host plugins](docs/memory/hosts.md) — The Claude Code plugin, the Cursor plugin, the Gemini extension and the Agent Plugins package, built from one source; when to use the installer instead
-- [Memory metrics](docs/memory/metrics.md) — `ad memory report`: repeated corrections, what was shown, feedback, rewording proposals
+- [Memory for every agent](https://github.com/pankaj-mahaur/agent-daemon-memory/blob/main/docs/README.md) — ad's memory in Claude Code, Codex, Cursor, VS Code and Gemini CLI: install, hosts and plugins, tools, security, FAQ; [support matrix](docs/support-matrix.md)
+- [Memory as host plugins](https://github.com/pankaj-mahaur/agent-daemon-memory/blob/main/docs/hosts.md) — The Claude Code plugin, the Cursor plugin, the Gemini extension and the Agent Plugins package, built from one source; when to use the installer instead
+- [Memory metrics](https://github.com/pankaj-mahaur/agent-daemon-memory/blob/main/docs/metrics.md) — `ad memory report`: repeated corrections, what was shown, feedback, rewording proposals
 - [Moving ad to another computer](docs/harness.md#moving-ad-to-another-computer) — `ad state export` / `import`: what travels, what never does, conflicts, rollback
 - [Upgrading to 3.0](docs/upgrade-3.0.md) — What changed from 2.x, renamed commands and folders, rolling back
 - [Correction benchmark](bench/correction-bench/README.md) — Does an agent repeat a corrected mistake, with and without ad's memory? Protocol, drivers, analysis

@@ -19,9 +19,9 @@ project. Nothing is used until you accept it.
 - **Screened:** each capture is checked for text aimed at the agent or its
   memory, and for secrets, before it waits for you.
 - **Your learnings:** `learnings list`, `show`, `edit`, `forget`, `export` and
-  `import`, with where each came from. See [your learnings](memory/learnings.md).
+  `import`, with where each came from. See [your learnings](https://github.com/pankaj-mahaur/agent-daemon-memory/blob/main/docs/learnings.md).
 - **Forget and restore:** `forget <n>` and `restore <n>`; who may forget what is
-  in [capture, review and forget](memory/review.md#forget-and-restore).
+  in [capture, review and forget](https://github.com/pankaj-mahaur/agent-daemon-memory/blob/main/docs/review.md#forget-and-restore).
 
 ## Recall
 
@@ -29,7 +29,7 @@ project. Nothing is used until you accept it.
   the work you're on.
 - **With each prompt:** learnings that fit the prompt, in Claude Code and Codex.
 - **Why this one?** `/agent-daemon-memory:recall` shows what a session received
-  and why; `config recall on|off` sets it per project. See [recall](memory/recall.md).
+  and why; `config recall on|off` sets it per project. See [recall](https://github.com/pankaj-mahaur/agent-daemon-memory/blob/main/docs/recall.md).
 
 ## Rules that ask or stop
 
@@ -45,18 +45,18 @@ project. Nothing is used until you accept it.
 - **Fail-closed (removed after 3.2.0):** while any rule existed, a check that
   crashed or timed out blocked the call. The next version fails open instead,
   and its setup, `repair` or `ad init` puts the entry back
-  ([rules](memory/rules.md#if-the-check-fails)).
+  ([rules](https://github.com/pankaj-mahaur/agent-daemon-memory/blob/main/docs/rules.md#if-the-check-fails)).
 - **A typed code:** commands that lower enforcement (`rules rm`, `rules pause`,
   `safety off`, …) ask you to type a 4-letter code in your own terminal.
 
-Details: [rules](memory/rules.md).
+Details: [rules](https://github.com/pankaj-mahaur/agent-daemon-memory/blob/main/docs/rules.md).
 
 ## A starter safety policy (off by default)
 
 `ad safety on` (or `npx agent-daemon-memory safety on`) asks before four kinds of
 catastrophic commands: a recursive delete of your home, a root or the project; a
 force push to the default branch; `--no-verify`; and reading `.env` files.
-`safety status` shows each family. See [security](memory/security.md#starter-safety-policy-off-by-default).
+`safety status` shows each family. See [security](https://github.com/pankaj-mahaur/agent-daemon-memory/blob/main/docs/security.md#starter-safety-policy-off-by-default).
 
 ## Setup and doctor
 
@@ -74,7 +74,7 @@ force push to the default branch; `--no-verify`; and reading `.env` files.
   said again after accepting it, and how often a rule asked or stopped.
   `--share` and `--share-link` leave out projects, paths and lesson text.
 - **`view`:** writes one read-only HTML page of your learnings, rules and weekly
-  numbers. See [metrics](memory/metrics.md).
+  numbers. See [metrics](https://github.com/pankaj-mahaur/agent-daemon-memory/blob/main/docs/metrics.md).
 - **`ad mistakes`:** the corrections you keep typing, from your Claude Code and
   Codex history (read-only, offline), and which of them could become rules.
   `--save` puts them up for review. See [mistakes](mistakes.md).

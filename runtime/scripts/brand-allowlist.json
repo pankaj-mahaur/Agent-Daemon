@@ -522,12 +522,6 @@
       "reason": "L3 D26's test installs into a temp home with the user's own Codex as the host setup has work for (its folder, CODEX_HOME, setup's ✓ Codex lines)"
     },
     {
-      "path": "runtime/test/fixtures/tools-list.golden.json",
-      "rules": ["A"],
-      "match": "\"codex/(auto|hooks|off|tools)\"",
-      "reason": "tools/list hashes per host id (L3 D24); codex is the id of the user's own Codex host"
-    },
-    {
       "path": "runtime/src/hooks/remember.mjs",
       "rules": ["A"],
       "reason": "a typed remember (L3 D21) on each host it reaches: the plugin's command on Claude Code and the skill setup writes for the user's own Codex"
@@ -692,12 +686,6 @@
       "reason": "the mistakes report's reader and coverage line, and the hook dispatcher's hosts: the user's own Codex, not ad's engine"
     },
     {
-      "path": "docs/testing.md",
-      "rules": ["A"],
-      "match": "2,000 Claude Code and 2,000 Codex sessions",
-      "reason": "the `ad mistakes` perf gate generates synthetic sessions of the user's hosts"
-    },
-    {
       "path": "runtime/test/mistakes-*.test.mjs",
       "rules": ["A"],
       "reason": "mistakes-report tests build a fake Codex home and read the L0 Codex rollout fixtures"
@@ -706,16 +694,6 @@
       "path": "runtime/testkit/agent-history.mjs",
       "rules": ["A"],
       "reason": "writes fake Codex rollouts (the user's host) into a temp home for the mistakes-report tests"
-    },
-    {
-      "path": "runtime/scripts/mistakes-perf.mjs",
-      "rules": ["A"],
-      "reason": "generates synthetic Codex rollouts (the user's host) for the mistakes-report perf gate"
-    },
-    {
-      "path": "runtime/scripts/memory-install-matrix.mjs",
-      "rules": ["A"],
-      "reason": "the installer's config matrix sets up a fake Codex home per case"
     },
     {
       "path": "runtime/scripts/build-memory-package.mjs",
@@ -765,26 +743,6 @@
       "reason": "the CI step for the memory package's Codex host acceptance (gate b)"
     },
     {
-      "path": "docs/memory/install.md",
-      "rules": ["A"],
-      "reason": "the memory installer's guide: Codex is one of the three hosts it installs into (the user's own Codex CLI, not ad's engine)"
-    },
-    {
-      "path": "docs/memory/known-limits.md",
-      "rules": ["A"],
-      "reason": "the known-limits page: which of the user's hosts (Claude Code, Codex) are tested live and each host's stated limits (the user's own Codex CLI, not ad's engine)"
-    },
-    {
-      "path": "docs/memory/compare.md",
-      "rules": ["A"],
-      "reason": "the comparison page: which hosts each tool reads or protects (the user's own Codex CLI, not ad's engine)"
-    },
-    {
-      "path": "docs/memory/launch-numbers.md",
-      "rules": ["A"],
-      "reason": "the launch-numbers sources page: the mistakes report's per-host baselines (the user's own Codex CLI, not ad's engine)"
-    },
-    {
       "path": "README.md",
       "rules": ["A"],
       "match": "Claude Code, Codex and Cursor|Claude Code, Codex, Cursor",
@@ -831,18 +789,6 @@
       "rules": ["A"],
       "match": "Install \\(Claude Code, Codex, Cursor(, VS Code, Gemini CLI)?\\)",
       "reason": "the heading naming the hosts the installer covers"
-    },
-    {
-      "path": "docs/memory/hosts.md",
-      "rules": ["A"],
-      "match": "\\| Codex \\| not yet: its public directory",
-      "reason": "the plugin guide's table row for the Codex host, whose plugin comes later (the user's own Codex CLI, not ad's engine)"
-    },
-    {
-      "path": "docs/memory/faq.md",
-      "rules": ["A"],
-      "match": "Claude Code, Codex, Cursor, VS Code and Gemini CLI",
-      "reason": "the hosts the memory installer supports (the user's own Codex CLI, not ad's engine)"
     },
     {
       "path": "docs/support-matrix.md",
@@ -902,12 +848,6 @@
       "path": "runtime/test/skills-cross-host.test.mjs",
       "rules": ["A"],
       "reason": "P5.7: the cross-host test checks each host's folder in a temp home"
-    },
-    {
-      "path": "docs/memory/hosts.md",
-      "rules": ["A"],
-      "match": "\\| Codex \\| `\\$CODEX_HOME/skills/<name>` \\(default `~/\\.codex/skills`\\) \\|",
-      "reason": "P5.7: the row saying where an accepted skill goes in the user's own Codex CLI (its folder and CODEX_HOME)"
     },
     {
       "path": "runtime/test/skill-library.test.mjs",
@@ -978,18 +918,6 @@
       "reason": "spawns the hook as the second host (--host codex, CODEX_HOME unset) and checks its forget, reminder and capture-count lines"
     },
     {
-      "path": "docs/memory/review.md",
-      "rules": ["A"],
-      "match": "\\(Codex\\)| in Codex",
-      "reason": "the capture and review guide names the typed command forms on the user's own Codex CLI ($agent-daemon-memory-remember, -forget), not ad's engine"
-    },
-    {
-      "path": "docs/memory/rules-evidence.md",
-      "rules": ["A"],
-      "match": "Codex's `shell`| in Codex",
-      "reason": "the rules evidence page names the second host whose tool calls (shell, apply_patch) and hook trust the guards test set covers, not ad's engine"
-    },
-    {
       "path": "runtime/src/memory/recall-coexist.mjs",
       "rules": ["A"],
       "reason": "doctor's coexistence check (L6) reads whether claude-mem is enabled in the user's own Codex config ($CODEX_HOME/config.toml) and names that host; not ad's engine"
@@ -1020,11 +948,6 @@
       "reason": "end-to-end recall tests (L6) per user host, Codex included; not ad's engine"
     },
     {
-      "path": "docs/memory/recall.md",
-      "rules": ["A"],
-      "reason": "the recall page names the user's hosts recall serves (Claude Code and Codex) and the Codex skill form; not ad's engine"
-    },
-    {
       "path": "docs/troubleshooting.md",
       "rules": ["A"],
       "match": "The host isn't Claude Code or Codex\\*\\*, or ad's hooks aren't trusted there \\(Codex: `/hooks`",
@@ -1049,11 +972,6 @@
       "path": "runtime/test/l7-uninstall-switch.test.mjs",
       "rules": ["A"],
       "reason": "L7 P3-3: the rules check in the user's own Codex install on Windows arrives with the first rule (a fake CODEX_HOME: hooks.json, config.toml), not ad's engine"
-    },
-    {
-      "path": "docs/memory/rules.md",
-      "rules": ["A"],
-      "reason": "L7 P5: the rules guide says how rules decide in the user's own Codex host (it can't ask, so rules stop there), not ad's engine"
     },
     {
       "path": "runtime/test/l7-p5.test.mjs",
@@ -1145,12 +1063,6 @@
       "path": "runtime/test/l7-p4-*.test.mjs",
       "rules": ["A"],
       "reason": "L7 P4: branch rules and the preview on the user's Codex host (deny, transcripts) (the user's own Codex host, not ad's engine)"
-    },
-    {
-      "path": "docs/memory/security.md",
-      "rules": ["A"],
-      "match": "and in Codex, which can't ask",
-      "reason": "L7b: how the starter safety policy decides in the user's hosts (the user's own Codex host, not ad's engine)"
     },
     {
       "path": "skills/daemon/harness-troubleshoot/SKILL.md",
