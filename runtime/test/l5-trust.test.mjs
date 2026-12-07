@@ -250,7 +250,7 @@ test("purge keeps counts but drops the link to the gone note", async () => {
 });
 
 test("provenance on new rows: the drained journal is buffered, the digest digest, the MCP tool path agent", async () => {
-  const src = (f) => readFileSync(fileURLToPath(new URL(`../src/${f}`, import.meta.url)), "utf8");
+  const src = (f) => readFileSync(fileURLToPath(import.meta.resolve(`agent-daemon-memory/src/${f}`)), "utf8");
   assert.match(src("hooks/journal-drain.mjs"), /provenance: "buffered"/);
   assert.match(src("memory/capture.mjs"), /provenance: "agent"/);
   const h = await store();
@@ -260,7 +260,8 @@ test("provenance on new rows: the drained journal is buffered, the digest digest
 });
 
 // ── Scans: only the hook path reaches the provisional writer ─────────────────────────
-const SRC = fileURLToPath(new URL("../src/", import.meta.url));
+// The memory modules live in agent-daemon-memory: scan its source.
+const SRC = path.join(path.dirname(fileURLToPath(import.meta.resolve("agent-daemon-memory/package.json"))), "src");
 function* walk(dir) {
   for (const e of readdirSync(dir, { withFileTypes: true })) {
     const p = path.join(dir, e.name);
@@ -284,14 +285,6 @@ test("only capture-prompt.mjs and forget.mjs import the provisional writer; no o
     // Readers (WHERE status = 'provisional') are listed; any other file naming it is a writer.
     if (rel !== "memory/provisional-write.mjs" && !READS.has(rel)) assert.doesNotMatch(text, WRITE, `${rel} names a provisional status`);
   }
-});
-
-test("the MCP server's closure never reaches the provisional writer or the prompt capture", async () => {
-  const { closure } = await import("../scripts/build-memory-package.mjs");
-  const { files } = closure(["src/mcp/memory-server.mjs"]);
-  assert.ok(files.includes("src/mcp/memory-server.mjs"));
-  assert.ok(!files.includes("src/memory/provisional-write.mjs"), "the MCP server can reach writeProvisional");
-  assert.ok(!files.includes("src/memory/capture-prompt.mjs"), "the MCP server can reach capturePrompt");
 });
 
 test("the store reopened: events and settings still write (no project triggers on events)", async () => {

@@ -22,7 +22,6 @@ const { newProjectId } = await import("agent-daemon-memory/src/memory/projects.m
 const { viewMain, viewPath } = await import("agent-daemon-memory/src/memory/viewer-cli.mjs");
 const { gatherView, shownValue, ruleEventCounts } = await import("agent-daemon-memory/src/memory/viewer-data.mjs");
 const { renderViewer, escapeHtml } = await import("agent-daemon-memory/src/memory/viewer-html.mjs");
-const { closure } = await import("../scripts/build-memory-package.mjs");
 const { appendRuleEvent } = await import("agent-daemon-memory/src/hooks/rule-events.mjs");
 const { PRODUCT } = await import("agent-daemon-memory/src/product.mjs");
 
@@ -164,9 +163,3 @@ test("the renderer is safe on hostile data of its own: labels from a fixed list,
   assert.equal(ruleEventCounts([{ decision: "asked", rules: [{ id: 3 }, { id: "x" }] }, { decision: "stopped", rules: [{ id: 3 }] }, null]).get(3).stopped, 1);
 });
 
-test("closure: the viewer modules ship in the package and reach no runtime-only module", () => {
-  const c = closure();
-  assert.deepEqual(c.problems, []);
-  for (const f of ["src/memory/viewer-cli.mjs", "src/memory/viewer-data.mjs", "src/memory/viewer-html.mjs"]) assert.ok(c.files.includes(f), f);
-  assert.deepEqual(closure(["src/memory/viewer-cli.mjs"]).problems, []);
-});

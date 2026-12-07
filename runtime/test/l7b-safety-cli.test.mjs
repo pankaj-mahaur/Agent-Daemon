@@ -166,10 +166,12 @@ test("nothing an MCP tool or a hook runs can reach the policy's writers (import 
     const src = fs.readFileSync(file, "utf8");
     for (const m of src.matchAll(/(?:import\s*(?:[\w*{}\s,]+from\s*)?|import\()\s*["'](\.{1,2}\/[^"']+)["']/g)) walk(path.resolve(path.dirname(file), m[1]));
   };
-  walk(path.join(RUNTIME, "bin", "hook.mjs"));
-  walk(path.join(RUNTIME, "src", "mcp", "memory-server.mjs"));
+  // The hook dispatcher and the MCP server live in agent-daemon-memory.
+  const PKG = path.dirname(fileURLToPath(import.meta.resolve("agent-daemon-memory/package.json")));
+  walk(path.join(PKG, "bin", "hook.mjs"));
+  walk(path.join(PKG, "src", "mcp", "memory-server.mjs"));
   assert.ok(seen.size > 10, "the graphs were walked");
-  const reached = [...seen].map((f) => path.relative(RUNTIME, f).replace(/\\/g, "/"));
+  const reached = [...seen].map((f) => path.relative(PKG, f).replace(/\\/g, "/"));
   for (const writer of ["src/memory/starter-policy.mjs", "src/memory/safety-cli.mjs"]) assert.ok(!reached.includes(writer), `${writer} is reachable from a hook or the MCP server`);
 });
 

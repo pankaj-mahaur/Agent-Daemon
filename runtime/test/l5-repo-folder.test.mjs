@@ -200,7 +200,7 @@ test("an ad init from before the mark is recognised (marker matches the registry
   // Fresh processes ask (the answer is cached per process).
   const { spawnSync } = await import("node:child_process");
   const probe = (dir) => {
-    const code = `import("${pathToFileURLHref("../src/memory/projects.mjs")}").then((m) => console.log(m.ownFolderIsUsers(${JSON.stringify(dir)})))`;
+    const code = `import("${import.meta.resolve("agent-daemon-memory/src/memory/projects.mjs")}").then((m) => console.log(m.ownFolderIsUsers(${JSON.stringify(dir)})))`;
     const out = spawnSync(process.execPath, ["--input-type=module", "-e", code], { env: process.env, encoding: "utf8" });
     return out.stdout.trim() || out.stderr;
   };
@@ -230,9 +230,6 @@ test("full ad's session start writes no sweep flag into a repo's .agent-daemon/"
   assert.ok(!fs.existsSync(path.join(repo, ".agent-daemon", "last-digest-sweep.flag")));
 });
 
-function pathToFileURLHref(rel) {
-  return new URL(rel, import.meta.url).href;
-}
 
 test("a hook never adopts, even into the user's own folder; ad init does it in the terminal", { skip }, async () => {
   const repo = real(H.gitProject(path.join(ROOT, "work", `p${++n}`)));
@@ -265,7 +262,7 @@ test("ad init run again records a folder set up before the mark, even with nothi
   fs.writeFileSync(regFile, JSON.stringify(reg, null, 2));
   fs.rmSync(path.join(repo, ".git", "info", "exclude"), { force: true }); // no legacy evidence either
   const fresh = (dir) => {
-    const code = `import("${pathToFileURLHref("../src/memory/projects.mjs")}").then((m) => console.log(m.ownFolderIsUsers(${JSON.stringify(dir)})))`;
+    const code = `import("${import.meta.resolve("agent-daemon-memory/src/memory/projects.mjs")}").then((m) => console.log(m.ownFolderIsUsers(${JSON.stringify(dir)})))`;
     return spawnSync(process.execPath, ["--input-type=module", "-e", code], { env, encoding: "utf8" }).stdout.trim();
   };
   assert.equal(fresh(repo), "false");

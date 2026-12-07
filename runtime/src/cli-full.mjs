@@ -368,8 +368,7 @@ async function cmdInit({ cwd = process.cwd(), dryRun = false, verbose = false, y
   // The profile's hooks as dispatcher routes (hooks/routes.mjs): one exec-form
   // entry per host event and dispatcher event; ad's older `ad hook …` entries
   // are replaced, and a step already installed (a guard) is kept.
-  const { planClaudeHooks, EXEC_FORM_MIN_VERSION } = await import("agent-daemon-memory/src/hooks/routes.mjs");
-  const { HOOK_PATH } = await import("./hook-path.mjs");
+  const { planClaudeHooks, HOOK_PATH, EXEC_FORM_MIN_VERSION } = await import("agent-daemon-memory/src/hooks/routes.mjs");
   const hookDoctor = await import("agent-daemon-memory/src/hooks/hook-doctor.mjs");
   const { cmpVersion } = await import("agent-daemon-memory/src/hooks/host-capabilities.mjs");
   // Exec form unless Claude Code is known to predate the version it was verified on.
@@ -378,7 +377,7 @@ async function cmdInit({ cwd = process.cwd(), dryRun = false, verbose = false, y
   // A memory plugin from before the dispatcher only stands aside for ad's older command
   // words: the prompt and session-start routes then carry them (routes.mjs OLD_PLUGIN_TAGS).
   const memPlugin = hookDoctor.memoryPluginState({ home, cwd });
-  const hookPlan = planClaudeHooks(existingSettings.hooks, { hookPath: HOOK_PATH, steps: resolved.hooks.map((h) => h.id), form: hookForm, oldPluginTags: memPlugin?.outdated === true });
+  const hookPlan = planClaudeHooks(existingSettings.hooks, { steps: resolved.hooks.map((h) => h.id), form: hookForm, oldPluginTags: memPlugin?.outdated === true });
   // L7 (D10, S2): from the agent's shell (the marker setup puts in Claude Code's env, no
   // terminal, or an agent among this process's ancestors) ad init scaffolds only: no hook
   // entry is written or changed — the hooks are the user's to change, in their own terminal.

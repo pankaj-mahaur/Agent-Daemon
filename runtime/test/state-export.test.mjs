@@ -203,7 +203,7 @@ test("a writer adding lessons during the export: the snapshot opens, its integri
   const fx = await fixture({ keyish: false });
   const { spawn } = await import("node:child_process");
   const { pathToFileURL } = await import("node:url");
-  const driver = pathToFileURL(path.resolve("src/memory/driver.mjs")).href;
+  const driver = import.meta.resolve("agent-daemon-memory/src/memory/driver.mjs");
   const script = `const { openDatabase } = await import(${JSON.stringify(driver)});
 const db = await openDatabase(${JSON.stringify(path.join(fx.ad, "episodic.db"))});
 for (let i = 0; i < 300; i++) { db.prepare("INSERT INTO learnings (project_slug, project_id, category, text, status, content_hash) VALUES (?, ?, 'pattern', ?, 'active', ?)").run(${JSON.stringify(fx.A.slug)}, ${JSON.stringify(fx.A.id)}, "writer " + i, "w" + i); await new Promise((r) => setTimeout(r, 2)); }

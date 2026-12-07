@@ -137,7 +137,7 @@ test("git remotes are kept without credentials", () => {
 test("concurrent registry writes: 8 processes add a project each → 8 projects, no write lost", async () => {
   const root = path.join(HOME, "concurrent");
   const env = { ...process.env, AD_ROOT: root };
-  const mod = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "src", "memory", "projects.mjs");
+  const mod = fileURLToPath(import.meta.resolve("agent-daemon-memory/src/memory/projects.mjs"));
   const dirs = Array.from({ length: 8 }, (_, i) => folder(`conc/p${i}`));
   await Promise.all(
     dirs.map(
@@ -168,7 +168,7 @@ test("one state root: HOME and USERPROFILE differ (Git Bash), and state still la
   assert.equal(projects.registryPath(), path.join(process.env.AD_ROOT, "projects.json"));
   assert.ok(handle.path.startsWith(process.env.AD_ROOT));
   // The MCP audit log no longer follows AGENT_DAEMON_HOME (the runtime folder).
-  const src = readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "src", "hooks", "mcp-audit.mjs"), "utf8");
+  const src = readFileSync(fileURLToPath(import.meta.resolve("agent-daemon-memory/src/hooks/mcp-audit.mjs")), "utf8");
   assert.doesNotMatch(src, /AGENT_DAEMON_HOME \|\|/);
 });
 

@@ -25,7 +25,7 @@ function agentShell() {
   fs.mkdirSync(path.join(h, ".claude"), { recursive: true });
   const env = { HOME: h, USERPROFILE: h, CLAUDE_CONFIG_DIR: path.join(h, ".claude"), CODEX_HOME: path.join(h, ".codex"), AD_ROOT: path.join(h, ".agent-daemon"), AD_TOOL_SHELL: "1", PATH: process.env.PATH, SystemRoot: process.env.SystemRoot };
   const run = (file, args) => {
-    const r = spawnSync(process.execPath, [path.join(RUNTIME, file), ...args], { env, cwd: h, encoding: "utf8", input: "", timeout: 120_000 });
+    const r = spawnSync(process.execPath, [path.resolve(RUNTIME, file), ...args], { env, cwd: h, encoding: "utf8", input: "", timeout: 120_000 });
     return `${r.stdout ?? ""}\n${r.stderr ?? ""}`;
   };
   return { h, run };
@@ -35,7 +35,7 @@ test("the package CLI from the agent's shell: help, usage errors, doctor, status
   const a = agentShell();
   const outs = {};
   for (const args of [["--help"], ["bogus-verb"], ["doctor"], ["doctor", "--json"], ["status"], ["report"], ["report", "--help"], ["report", "--bogus"], ["safety"], ["config", "review"], ["config", "bogus"]]) {
-    outs[args.join(" ")] = a.run("src/memory-install/cli.mjs", args);
+    outs[args.join(" ")] = a.run(fileURLToPath(import.meta.resolve("agent-daemon-memory/src/memory-install/cli.mjs")), args);
   }
   for (const [k, v] of Object.entries(outs)) assert.doesNotMatch(v, LOWERING, `${k}:\n${v.slice(0, 2000)}`);
   assert.match(outs["--help"], /rules list/, "the help names the read-only verbs");

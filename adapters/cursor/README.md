@@ -76,4 +76,4 @@ node adapters/cursor/adapt.mjs skills/debug-triage | head -5
 
 ## Status
 
-Reference-grade and tested ([runtime/test/cursor-adapt.test.mjs](../../runtime/test/cursor-adapt.test.mjs)). Cursor's hook schema may evolve — pin compatibility to v1 today; bump when v2 lands.
+Reference-grade and tested ([runtime/test/cursor-adapt.test.mjs](https://github.com/pankaj-mahaur/agent-daemon-memory/blob/main/test/cursor-adapt.test.mjs)). Cursor's hook schema may evolve — pin compatibility to v1 today; bump when v2 lands.

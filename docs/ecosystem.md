@@ -31,7 +31,7 @@ metadata:
 
 ### 2. SQLite + FTS5 schema (mirrored)
 
-Our [runtime/src/memory/sqlite.mjs](../runtime/src/memory/sqlite.mjs) schema mirrors the Hermes pattern:
+Our [runtime/src/memory/sqlite.mjs](https://github.com/pankaj-mahaur/agent-daemon-memory/blob/main/src/memory/sqlite.mjs) schema mirrors the Hermes pattern:
 
 - `sessions` — one row per agent session
 - `messages` — turn-by-turn events

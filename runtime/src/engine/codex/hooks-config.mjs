@@ -24,8 +24,7 @@
 
 import fs from "node:fs";
 import { resolveProfile } from "../../profiles.mjs";
-import { routesFor } from "agent-daemon-memory/src/hooks/routes.mjs";
-import { HOOK_PATH } from "../../hook-path.mjs";
+import { HOOK_PATH, routesFor } from "agent-daemon-memory/src/hooks/routes.mjs";
 import { adRoot } from "agent-daemon-memory/src/ad-root.mjs";
 import { launcherFile, readGuard } from "agent-daemon-memory/src/memory/launch/dists.mjs";
 

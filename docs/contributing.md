@@ -154,8 +154,8 @@ test("hello command exits 0", async () => {
 
 Every installed hook runs the dispatcher, `runtime/bin/hook.mjs <event>`; a handler is a step behind one of its events.
 
-1. **Decide the host event and the dispatcher event**: an existing route in [`hooks/routes.mjs`](../runtime/src/hooks/routes.mjs) `ROUTES` (add a step to its `steps`, or a `stepMatchers` entry when the step runs for certain tools), or a new row (one per host event and dispatcher event; `hosts` when only one host has it)
-2. **Create the handler** at `runtime/src/hooks/<name>.mjs` taking the payload as an argument (`handler(given)`: the dispatcher has already read stdin). Use [`io.mjs`](../runtime/src/hooks/io.mjs) for the output shapes.
+1. **Decide the host event and the dispatcher event**: an existing route in [`hooks/routes.mjs`](https://github.com/pankaj-mahaur/agent-daemon-memory/blob/main/src/hooks/routes.mjs) `ROUTES` (add a step to its `steps`, or a `stepMatchers` entry when the step runs for certain tools), or a new row (one per host event and dispatcher event; `hosts` when only one host has it)
+2. **Create the handler** at `runtime/src/hooks/<name>.mjs` taking the payload as an argument (`handler(given)`: the dispatcher has already read stdin). Use [`io.mjs`](https://github.com/pankaj-mahaur/agent-daemon-memory/blob/main/src/hooks/io.mjs) for the output shapes.
 3. **Run it from the event** in `runtime/bin/hook.mjs` by dynamic import, so other events don't load it, and give it a `cmdHook` name in `cli-full.mjs` for running by hand
 4. **Add the step to a profile** in `runtime/profiles/profiles.json` (its id is the step name); `ad init` and the engine's `hooks.json` then get the route
 5. **Test it**: a spawned dispatcher test (`runtime/test/hook-routes.test.mjs`), and keep `startup.test.mjs` (what each event loads) and `hook-latency.test.mjs` (the budgets) green
@@ -286,7 +286,7 @@ While you work, run the files you touched (`node --test test/<name>.test.mjs`); 
 
 A host is an agent the memory server installs into; `HOSTS` lists the current ones.
 
-1. Add a row to `HOSTS` in [`runtime/src/memory-install/hosts.mjs`](../runtime/src/memory-install/hosts.mjs): `id`, `name`, a `driver` (`cli`, `json` or `toml`), `detect(ctx)`, `defaultCapture`, `entry(ctx, capture)` and `where()`. Read the host's config facts from its vendor docs and record the date in the header comment.
+1. Add a row to `HOSTS` in [`runtime/src/memory-install/hosts.mjs`](https://github.com/pankaj-mahaur/agent-daemon-memory/blob/main/src/memory-install/hosts.mjs): `id`, `name`, a `driver` (`cli`, `json` or `toml`), `detect(ctx)`, `defaultCapture`, `entry(ctx, capture)` and `where()`. Read the host's config facts from its vendor docs and record the date in the header comment.
 2. Edit the host's config only through the text-preserving helpers (`edit-json.mjs`, `edit-toml.mjs`): add only new lines, remove only those, and verify the edit by re-parsing.
 3. Test in a fake home only (HOME, USERPROFILE, APPDATA, XDG_CONFIG_HOME and the host's own variable); the installer matrix now lives in the agent-daemon-memory repo.
 4. Add the host to [`docs/support-matrix.md`](support-matrix.md) as `built`. It becomes `tested live` only after a real copy of the host started the server and its tools answered; marketing copy names only tested-live hosts.
@@ -295,7 +295,7 @@ A host is an agent the memory server installs into; `HOSTS` lists the current on
 
 The starter safety policy asks before a few dangerous commands, one family each.
 
-1. Add the id to `FAMILIES` and a one-line `FAMILY_TEXT` in [`runtime/src/rules/policy.mjs`](../runtime/src/rules/policy.mjs), and the matcher branch. The matcher is pure (no fs, no spawn) and must handle both bash and PowerShell.
+1. Add the id to `FAMILIES` and a one-line `FAMILY_TEXT` in [`runtime/src/rules/policy.mjs`](https://github.com/pankaj-mahaur/agent-daemon-memory/blob/main/src/rules/policy.mjs), and the matcher branch. The matcher is pure (no fs, no spawn) and must handle both bash and PowerShell.
 2. Cover it in `runtime/test/l7b-policy.test.mjs`, including look-alikes that must not match (a feature branch, `.env.example`).
 3. The gate corpus `runtime/test/corpora/starter-policy/` is written by someone who hasn't read the matcher, then re-hashed (`--write-manifest`). Tune on a separate dev set, never on the corpus.
 4. Say what the family does not catch in the user docs; indirection (`eval`, a target in a variable) is a stated limit.

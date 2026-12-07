@@ -16,16 +16,16 @@ check, the date) and link it in the Evidence column.
 | Host | Route | Status | Evidence |
 |---|---|---|---|
 | Codex | installer | tested live | CI: `runtime/test/memory-host-codex.test.mjs` starts the real Codex binary on the installed entry and calls its tools, with a mock model (release gate b), three OSes, on every PR |
-| Claude Code | installer | built | `runtime/test/memory-install.test.mjs` against a fake `claude`; owner acceptance pending |
-| Claude Code | plugin | built | `runtime/test/host-packages.test.mjs`; owner acceptance pending |
-| Cursor | installer | built | `runtime/test/memory-install.test.mjs`, install matrix; owner acceptance pending |
-| Cursor | plugin | built | `runtime/test/host-packages.test.mjs`; owner acceptance pending |
-| VS Code (Copilot) | installer | built | `runtime/test/memory-install.test.mjs`, install matrix; owner acceptance pending |
-| VS Code (Copilot) | Agent Plugins | built | `runtime/test/host-packages.test.mjs` (unbound by design: see docs/memory/hosts.md) |
-| Kiro | Agent Plugins | built | `runtime/test/host-packages.test.mjs` (unbound by design) |
-| OpenHands | Agent Plugins | built | `runtime/test/host-packages.test.mjs` (unbound by design) |
-| Gemini CLI | installer | built | `runtime/test/memory-install.test.mjs`, install matrix; owner acceptance pending |
-| Gemini CLI | extension | built | `runtime/test/host-packages.test.mjs`; owner acceptance pending |
+| Claude Code | installer | built | agent-daemon-memory `test/memory-install.test.mjs` against a fake `claude`; owner acceptance pending |
+| Claude Code | plugin | built | agent-daemon-memory `test/host-packages.test.mjs`; owner acceptance pending |
+| Cursor | installer | built | agent-daemon-memory `test/memory-install.test.mjs`, install matrix; owner acceptance pending |
+| Cursor | plugin | built | agent-daemon-memory `test/host-packages.test.mjs`; owner acceptance pending |
+| VS Code (Copilot) | installer | built | agent-daemon-memory `test/memory-install.test.mjs`, install matrix; owner acceptance pending |
+| VS Code (Copilot) | Agent Plugins | built | agent-daemon-memory `test/host-packages.test.mjs` (unbound by design: see docs/memory/hosts.md) |
+| Kiro | Agent Plugins | built | agent-daemon-memory `test/host-packages.test.mjs` (unbound by design) |
+| OpenHands | Agent Plugins | built | agent-daemon-memory `test/host-packages.test.mjs` (unbound by design) |
+| Gemini CLI | installer | built | agent-daemon-memory `test/memory-install.test.mjs`, install matrix; owner acceptance pending |
+| Gemini CLI | extension | built | agent-daemon-memory `test/host-packages.test.mjs`; owner acceptance pending |
 
 ## Operating systems and Node
 
