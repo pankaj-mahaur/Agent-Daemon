@@ -26,12 +26,12 @@ const SRC = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "sr
 const SERVER = path.join(SRC, "mcp", "memory-server.mjs");
 const CLI = path.join(SRC, "cli.mjs");
 
-const ep = await import("../src/memory/episodic.mjs");
-const { applyLearnings } = await import("../src/digest/apply.mjs");
-const { classify } = await import("../src/digest/classify.mjs");
-const { toLearning } = await import("../src/hooks/journal-drain.mjs");
-const { appendLearnings, readJournal } = await import("../src/hooks/journal.mjs");
-const { runSafetyScan, safetyScanDone } = await import("../src/memory/safety.mjs");
+const ep = await import("agent-daemon-memory/src/memory/episodic.mjs");
+const { applyLearnings } = await import("agent-daemon-memory/src/digest/apply.mjs");
+const { classify } = await import("agent-daemon-memory/src/digest/classify.mjs");
+const { toLearning } = await import("agent-daemon-memory/src/hooks/journal-drain.mjs");
+const { appendLearnings, readJournal } = await import("agent-daemon-memory/src/hooks/journal.mjs");
+const { runSafetyScan, safetyScanDone } = await import("agent-daemon-memory/src/memory/safety.mjs");
 const { acceptFacts, acceptLearnings } = await import("../testkit/memory-trust.mjs");
 
 const mkProject = (name) => {

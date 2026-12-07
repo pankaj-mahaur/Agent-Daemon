@@ -13,10 +13,10 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { open } from "../src/memory/sqlite.mjs";
-import { SETTLED_DIGEST_STATUSES } from "../src/memory/episodic.mjs";
-import { spawnDigestSweep } from "../src/session-start.mjs";
-import { markOwnFolder } from "../src/memory/projects.mjs";
+import { open } from "agent-daemon-memory/src/memory/sqlite.mjs";
+import { SETTLED_DIGEST_STATUSES } from "agent-daemon-memory/src/memory/episodic.mjs";
+import { spawnDigestSweep } from "agent-daemon-memory/src/session-start.mjs";
+import { markOwnFolder } from "agent-daemon-memory/src/memory/projects.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const CLI = path.resolve(HERE, "..", "src", "cli.mjs");

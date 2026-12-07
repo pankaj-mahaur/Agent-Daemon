@@ -20,9 +20,9 @@ after(() => fs.rmSync(TMP, { recursive: true, force: true, maxRetries: 30, retry
 const RUNTIME = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const { BLOCK, ALLOW } = await import("./fixtures/rules/self-protection-dev.mjs");
 const { substitute } = await import("../testkit/rule-examples.mjs");
-const SP = await import("../src/hooks/self-protect.mjs");
-const TB = await import("../src/hooks/tool-before.mjs");
-const { writeGuards, activePath } = await import("../src/hooks/guards.mjs");
+const SP = await import("agent-daemon-memory/src/hooks/self-protect.mjs");
+const TB = await import("agent-daemon-memory/src/hooks/tool-before.mjs");
+const { writeGuards, activePath } = await import("agent-daemon-memory/src/hooks/guards.mjs");
 const { closure } = await import("../scripts/build-memory-package.mjs");
 
 // Items whose check comes with a later part (each says which).
@@ -278,7 +278,7 @@ test("review round 1: every bypass it found is closed, and its false positives p
 });
 
 test("the fast path loads the check for every word it acts on", async () => {
-  const W = await import("../src/hooks/self-protect-words.mjs");
+  const W = await import("agent-daemon-memory/src/hooks/self-protect-words.mjs");
   for (const w of [...W.ENTRY_NAMES, ...W.VERB_WORDS, ...W.REPARENTING, ...W.TERMINALS, ...W.DESKTOP, ...W.INTERNAL_FILES, ...W.AGENTS, ...W.OTHER_TRIGGERS, ...W.ENV_NAMES]) {
     assert.equal(TB.selfProtectTriggered({ tool_input: { command: `x ${w} y` } }), true, w);
   }

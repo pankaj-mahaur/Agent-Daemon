@@ -21,11 +21,11 @@ process.env.AD_ROOT = path.join(HOME, ".agent-daemon");
 for (const k of ["AD_MEMORY_DB", "AD_MEMORY_PROJECT", "CLAUDE_PROJECT_DIR", "AD_TOOL_SHELL", "AD_HOOK_HOST"]) delete process.env[k];
 
 const CLI = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "src", "cli.mjs");
-const ep = await import("../src/memory/episodic.mjs");
-const { learningContentHash, scopedContentHash } = await import("../src/memory/sqlite.mjs");
-const { captureExplicit, createLimiter } = await import("../src/memory/capture.mjs");
-const { runInteractiveReview, promoteFact, GUARD_TEXTS, globalPending } = await import("../src/review.mjs");
-const { markOwnFolder, resolveProject } = await import("../src/memory/projects.mjs");
+const ep = await import("agent-daemon-memory/src/memory/episodic.mjs");
+const { learningContentHash, scopedContentHash } = await import("agent-daemon-memory/src/memory/sqlite.mjs");
+const { captureExplicit, createLimiter } = await import("agent-daemon-memory/src/memory/capture.mjs");
+const { runInteractiveReview, promoteFact, GUARD_TEXTS, globalPending } = await import("agent-daemon-memory/src/review.mjs");
+const { markOwnFolder, resolveProject } = await import("agent-daemon-memory/src/memory/projects.mjs");
 
 let handle;
 before(async () => {
@@ -238,7 +238,7 @@ test("a proposal for another project's note is refused; a forged second meta lin
   assert.equal(res.code, 1);
   assert.match(res.out, /isn't a note of this project/);
   assert.equal(status(r.id).status, "pending");
-  const { readProposalMeta } = await import("../src/digest/proposals.mjs");
+  const { readProposalMeta } = await import("agent-daemon-memory/src/digest/proposals.mjs");
   assert.equal(readProposalMeta(`# title\n<!-- agent-daemon:proposal {"kind":"memory-add","learning":1} -->\n`), null);
   assert.deepEqual(readProposalMeta(`<!-- agent-daemon:proposal {"kind":"memory-promote","learning":7} -->\n# x`), { kind: "memory-promote", learning: 7 });
 });

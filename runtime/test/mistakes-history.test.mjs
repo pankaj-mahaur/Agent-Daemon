@@ -8,7 +8,7 @@ import os from "node:os";
 import path from "node:path";
 import zlib from "node:zlib";
 import { fileURLToPath } from "node:url";
-import { claudePrompts, codexPrompts, codexToolCalls, osOfPath, listSources, readPrompts, typedText, claudeProjectSlug, inProject, claudeRetentionDays } from "../src/mistakes/history.mjs";
+import { claudePrompts, codexPrompts, codexToolCalls, osOfPath, listSources, readPrompts, typedText, claudeProjectSlug, inProject, claudeRetentionDays } from "agent-daemon-memory/src/mistakes/history.mjs";
 import { buildScenario } from "../testkit/agent-history.mjs";
 
 const hosts = fileURLToPath(new URL("./fixtures/hosts/", import.meta.url));

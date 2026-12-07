@@ -18,9 +18,9 @@ process.env.HOME = ROOT;
 process.env.USERPROFILE = ROOT;
 for (const k of ["AD_ROOT", "AD_MEMORY_DB", "AD_MEMORY_PROJECT", "CLAUDE_PROJECT_DIR", "AD_TOOL_SHELL"]) delete process.env[k];
 
-const { open, normKey } = await import("../src/memory/sqlite.mjs");
-const svc = await import("../src/memory/review-service.mjs");
-const S = await import("../src/memory/scrub.mjs");
+const { open, normKey } = await import("agent-daemon-memory/src/memory/sqlite.mjs");
+const svc = await import("agent-daemon-memory/src/memory/review-service.mjs");
+const S = await import("agent-daemon-memory/src/memory/scrub.mjs");
 const { testReviewToken } = await import("../testkit/memory-trust.mjs");
 
 const opened = [];

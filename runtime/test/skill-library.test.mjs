@@ -15,10 +15,10 @@ process.env.USERPROFILE = HOME;
 process.env.AD_ROOT = path.join(HOME, ".agent-daemon");
 for (const k of ["AD_MEMORY_DB", "AD_MEMORY_PROJECT", "CLAUDE_PROJECT_DIR", "AD_TOOL_SHELL", "CLAUDE_CONFIG_DIR", "CODEX_HOME", "AD_ENGINE_HOME"]) delete process.env[k];
 
-const { renderSkillProposal, skillSha } = await import("../src/skills/proposal.mjs");
-const lib = await import("../src/skills/library.mjs");
+const { renderSkillProposal, skillSha } = await import("agent-daemon-memory/src/skills/proposal.mjs");
+const lib = await import("agent-daemon-memory/src/skills/library.mjs");
 const { installSkillLane } = await import("../src/skill-install.mjs");
-const ep = await import("../src/memory/episodic.mjs");
+const ep = await import("agent-daemon-memory/src/memory/episodic.mjs");
 
 let handle;
 before(async () => {
@@ -284,7 +284,7 @@ test("undo keeps hand edits in a backup; a failed host write still files the pro
   assert.ok(existsSync(path.join(neighbour, "SKILL.md")), "a skill beside it is never swept");
   assert.ok(!readdirSync(root).some((d) => /-(tmp|old)-|staging/.test(d)), "no staging folder among the skills");
   // A host folder ad can't write (here: a file where Codex's skills folder goes).
-  const { writeLedger } = await import("../src/memory-install/ledger.mjs");
+  const { writeLedger } = await import("agent-daemon-memory/src/memory-install/ledger.mjs");
   await writeLedger(path.join(HOME, ".agent-daemon"), { schemaVersion: 1, hosts: { codex: { driver: "file" } } });
   await fs.mkdir(path.join(HOME, ".codex"), { recursive: true });
   await fs.writeFile(path.join(HOME, ".codex", "skills"), "not a folder");
@@ -298,7 +298,7 @@ test("undo keeps hand edits in a backup; a failed host write still files the pro
 });
 
 test("a payload heading quoted in the prose doesn't break the proposal", async () => {
-  const { parseProposal } = await import("../src/skills/proposal.mjs");
+  const { parseProposal } = await import("agent-daemon-memory/src/skills/proposal.mjs");
   const text = renderSkillProposal({ skill: "demo-skill", base: "a".repeat(64), body: A("demo-skill"), origin: "gepa", why: "The reflection said:\n## Proposed SKILL.md\n```markdown\na shorter one\n```\nshould be shorter." });
   const p = parseProposal(text);
   assert.equal(p.error, undefined);

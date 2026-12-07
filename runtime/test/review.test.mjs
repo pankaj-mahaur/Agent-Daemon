@@ -17,11 +17,11 @@ process.env.USERPROFILE = HOME;
 process.env.AD_ROOT = path.join(HOME, ".agent-daemon");
 for (const k of ["AD_MEMORY_DB", "AD_MEMORY_PROJECT", "CLAUDE_PROJECT_DIR", "AD_TOOL_SHELL", "CLAUDE_CONFIG_DIR", "CODEX_HOME"]) delete process.env[k];
 
-const { renderSkillProposal, skillSha } = await import("../src/skills/proposal.mjs");
-const { runInteractiveReview, listProposals } = await import("../src/review.mjs");
+const { renderSkillProposal, skillSha } = await import("agent-daemon-memory/src/skills/proposal.mjs");
+const { runInteractiveReview, listProposals } = await import("agent-daemon-memory/src/review.mjs");
 const { runSkillCommand } = await import("../src/skills/cli.mjs");
-const ep = await import("../src/memory/episodic.mjs");
-const { markOwnFolder } = await import("../src/memory/projects.mjs");
+const ep = await import("agent-daemon-memory/src/memory/episodic.mjs");
+const { markOwnFolder } = await import("agent-daemon-memory/src/memory/projects.mjs");
 
 let handle;
 before(async () => {

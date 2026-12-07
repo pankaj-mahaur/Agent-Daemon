@@ -19,15 +19,15 @@ process.env.HOME = ROOT;
 process.env.USERPROFILE = ROOT;
 for (const k of ["AD_ROOT", "AD_MEMORY_DB", "AD_MEMORY_PROJECT", "CLAUDE_PROJECT_DIR", "AD_TOOL_SHELL", "CLAUDE_CONFIG_DIR", "CODEX_HOME"]) delete process.env[k];
 
-const { open } = await import("../src/memory/sqlite.mjs");
-const policy = await import("../src/memory/starter-policy.mjs");
-const { safetyMain, guardNotReady } = await import("../src/memory/safety-cli.mjs");
-const { findOtherGuards, coexistLines, guardOfCommand } = await import("../src/memory/policy-coexist.mjs");
+const { open } = await import("agent-daemon-memory/src/memory/sqlite.mjs");
+const policy = await import("agent-daemon-memory/src/memory/starter-policy.mjs");
+const { safetyMain, guardNotReady } = await import("agent-daemon-memory/src/memory/safety-cli.mjs");
+const { findOtherGuards, coexistLines, guardOfCommand } = await import("agent-daemon-memory/src/memory/policy-coexist.mjs");
 const { checkClaims } = await import("../scripts/check-claims.mjs");
 const { testReviewToken } = await import("../testkit/memory-trust.mjs");
 
 const RUNTIME = fileURLToPath(new URL("..", import.meta.url));
-const CLI = path.join(RUNTIME, "src", "memory-install", "cli.mjs");
+const CLI = fileURLToPath(import.meta.resolve("agent-daemon-memory/src/memory-install/cli.mjs"));
 const opened = [];
 after(async () => {
   for (const h of opened) {
@@ -37,7 +37,7 @@ after(async () => {
       // closed already
     }
   }
-  (await import("../src/memory/episodic.mjs")).closeDb();
+  (await import("agent-daemon-memory/src/memory/episodic.mjs")).closeDb();
   fs.rmSync(ROOT, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 });
 

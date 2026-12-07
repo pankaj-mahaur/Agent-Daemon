@@ -14,12 +14,12 @@ process.env.AD_ROOT = path.join(BASE, "adroot");
 process.env.CODEX_HOME = path.join(BASE, "home", ".codex");
 for (const k of ["CLAUDE_CONFIG_DIR", "AD_MEMORY_DB", "AD_MEMORY_PROJECT", "CLAUDE_PROJECT_DIR", "AD_TOOL_SHELL", "AD_HOOK_NO_MIGRATE"]) delete process.env[k];
 
-const { open } = await import("../src/memory/sqlite.mjs");
-const { storeClusters } = await import("../src/memory/history-import.mjs");
-const { importInstructionFiles } = await import("../src/memory/instruction-import.mjs");
-const { reviewQueue, acceptQueued, FIRST_SCREEN } = await import("../src/memory/review-queue.mjs");
-const { writeLearning } = await import("../src/memory/episodic.mjs");
-const { newProjectId } = await import("../src/memory/projects.mjs");
+const { open } = await import("agent-daemon-memory/src/memory/sqlite.mjs");
+const { storeClusters } = await import("agent-daemon-memory/src/memory/history-import.mjs");
+const { importInstructionFiles } = await import("agent-daemon-memory/src/memory/instruction-import.mjs");
+const { reviewQueue, acceptQueued, FIRST_SCREEN } = await import("agent-daemon-memory/src/memory/review-queue.mjs");
+const { writeLearning } = await import("agent-daemon-memory/src/memory/episodic.mjs");
+const { newProjectId } = await import("agent-daemon-memory/src/memory/projects.mjs");
 const { acceptLearnings } = await import("../testkit/memory-trust.mjs");
 
 const KEYS = ["-work-shop", newProjectId()];

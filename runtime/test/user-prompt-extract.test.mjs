@@ -11,7 +11,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import os from "node:os";
 import { fileURLToPath } from "node:url";
-import { markOwnFolder } from "../src/memory/projects.mjs";
+import { markOwnFolder } from "agent-daemon-memory/src/memory/projects.mjs";
 
 // Every temp folder this file makes goes when its tests are done (FINAL-PLAN W7).
 const madeTemp = [];
@@ -151,7 +151,7 @@ test("subprocess: a team worker's prompt (AD_WORKER=1) is not captured as the us
 });
 
 test("subprocess: the engine's plan hand-off (a prompt the client wrote) is never captured as the user's words", async () => {
-  const { PLAN_CLEAR_CONTEXT_PREFIX, isGeneratedPrompt } = await import("../src/hooks/generated-prompts.mjs");
+  const { PLAN_CLEAR_CONTEXT_PREFIX, isGeneratedPrompt } = await import("agent-daemon-memory/src/hooks/generated-prompts.mjs");
   const plan = ["# Switch the package manager", "", "- Actually, we use pnpm here, not npm."].join("\n");
   const handoff = `${PLAN_CLEAR_CONTEXT_PREFIX}\n\n${plan}`;
   assert.equal(isGeneratedPrompt(handoff), true);
@@ -174,7 +174,7 @@ test("subprocess: the engine's plan hand-off (a prompt the client wrote) is neve
 });
 
 test("an ad continuation prompt is never captured as the user's words", async () => {
-  const { AD_CONTINUATION_PREFIX, isGeneratedPrompt } = await import("../src/hooks/generated-prompts.mjs");
+  const { AD_CONTINUATION_PREFIX, isGeneratedPrompt } = await import("agent-daemon-memory/src/hooks/generated-prompts.mjs");
   const { FALLBACK_RUN_TEXTS } = await import("../src/sessions/fallback.mjs");
   const cont = FALLBACK_RUN_TEXTS.CONTINUATION("OpenRouter · work · q", "OpenRouter's limit is used up (reset time unknown)");
   assert.equal(cont.startsWith(AD_CONTINUATION_PREFIX), true);

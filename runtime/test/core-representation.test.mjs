@@ -13,16 +13,16 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 
-import { open } from "../src/memory/sqlite.mjs";
-import { deriveTier, representationToMarkdown } from "../src/memory/episodic.mjs";
-import { neutralizeText } from "../src/digest/sanitize.mjs";
+import { open } from "agent-daemon-memory/src/memory/sqlite.mjs";
+import { deriveTier, representationToMarkdown } from "agent-daemon-memory/src/memory/episodic.mjs";
+import { neutralizeText } from "agent-daemon-memory/src/digest/sanitize.mjs";
 import { acceptAllPending } from "../testkit/memory-trust.mjs";
 
 async function withEpisodic(fn) {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), "ad-core-rep-"));
   const prevHome = process.env.HOME, prevUP = process.env.USERPROFILE;
   process.env.HOME = dir; process.env.USERPROFILE = dir;
-  const mod = await import(`../src/memory/episodic.mjs?cachebust=${Date.now()}-${Math.random()}`);
+  const mod = await import(`${import.meta.resolve("agent-daemon-memory/src/memory/episodic.mjs")}?cachebust=${Date.now()}-${Math.random()}`);
   try { return await fn(mod); }
   finally {
     try { mod.closeDb(); } catch { /* ignore */ }

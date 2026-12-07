@@ -73,7 +73,7 @@ test("memory MCP: tools/list advertises the progressive-disclosure tools, and ge
   let id1, id2, toolNames, getText, timelineText, filesText, missText, profileText;
   try {
     // Seed a tmp DB via episodic (same HOME the server will resolve).
-    const mod = await import(`../src/memory/episodic.mjs?cachebust=${Date.now()}-${Math.random()}`);
+    const mod = await import(`${import.meta.resolve("agent-daemon-memory/src/memory/episodic.mjs")}?cachebust=${Date.now()}-${Math.random()}`);
     const proj = path.join(dir, "mcpproj");
     await fs.mkdir(path.join(proj, ".git"), { recursive: true });
     const slug = mod.projectSlug(proj);

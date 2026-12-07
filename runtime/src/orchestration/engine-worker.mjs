@@ -15,7 +15,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { launchHarness } from "../harness/engines.mjs";
 import { UNATTENDED_ENV, UNATTENDED_SANDBOX_POLICY, unattendedThreadConfig } from "../harness/unattended.mjs";
-import { execFileSyncNoShell, resolveGit, resolvedArgv } from "../safe-spawn.mjs";
+import { execFileSyncNoShell, resolveGit, resolvedArgv } from "agent-daemon-memory/src/safe-spawn.mjs";
 
 export const WORKER_SANDBOX_POLICY = UNATTENDED_SANDBOX_POLICY;
 const CLAUDE_ALIASES = new Set(["haiku", "sonnet", "opus"]);

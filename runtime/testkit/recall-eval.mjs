@@ -4,9 +4,9 @@
 
 import fs from "node:fs";
 import path from "node:path";
-import { selectBrief, selectPrompt, PROMPT } from "../src/memory/recall-rank.mjs";
-import { renderBrief, renderPrompt } from "../src/memory/recall-render.mjs";
-import { ownWords } from "../src/mistakes/classify.mjs";
+import { selectBrief, selectPrompt, PROMPT } from "agent-daemon-memory/src/memory/recall-rank.mjs";
+import { renderBrief, renderPrompt } from "agent-daemon-memory/src/memory/recall-render.mjs";
+import { ownWords } from "agent-daemon-memory/src/mistakes/classify.mjs";
 
 const jsonl = (f) => fs.readFileSync(f, "utf8").split(/\r?\n/).filter(Boolean).map((l) => JSON.parse(l));
 

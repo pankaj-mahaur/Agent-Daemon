@@ -15,7 +15,7 @@ import { APPROVAL_METHODS, approvalResponse } from "./codex/approvals.mjs";
 import { canonicalPath, codexEnv, defaultCodexHome, ensureCodexHome, homeLayerRisk, homeOverride, isManagedHome, launchDir, prepareDefaultHome, riskUserHomes, userCodexHomes, MANAGED_MARKER } from "./codex/home.mjs";
 import { homeDoctorNote, homeFolderRefusal } from "./attribution.mjs";
 import { defaultRoot, entryKind, homeFacts, linkTarget, NEW_HOME_NAME, OLD_HOME_NAME, removeLink, createLegacyLink, resolveHomeState, sameFolder } from "./codex/home-resolve.mjs";
-import { acquireLock, acquireLockWithin, defaultLockDir } from "../lock.mjs";
+import { acquireLock, acquireLockWithin, defaultLockDir } from "agent-daemon-memory/src/lock.mjs";
 import { randomBytes } from "node:crypto";
 
 // Leases this process holds; released on exit if an Engine is never closed.
@@ -31,7 +31,7 @@ import { MIRROR_MARKER, MIRRORED_FLAG, runStockUi, stockUiArgs, syncSkills } fro
 import PINNED_SNAPSHOT from "./codex/protocol-snapshot.json" with { type: "json" };
 import UPSTREAM_COMMANDS from "./codex/upstream-commands.json" with { type: "json" };
 import { redact } from "../auth/redact.mjs";
-import { PRODUCT } from "../product.mjs";
+import { PRODUCT } from "agent-daemon-memory/src/product.mjs";
 
 export { engineError };
 export { assertRetargeted, RETARGET_BUSY_TEXT, RETARGET_IGNORED_TEXT } from "./retarget.mjs";

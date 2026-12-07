@@ -16,7 +16,7 @@ import { createRenderer } from "../src/tui/terminal/renderer.mjs";
 import { createInputDecoder } from "../src/tui/terminal/input.mjs";
 import { modelScreen } from "../testkit/screen.mjs";
 import { TERMINAL } from "../testkit/memory-trust.mjs";
-import { markOwnFolder } from "../src/memory/projects.mjs";
+import { markOwnFolder } from "agent-daemon-memory/src/memory/projects.mjs";
 
 const FAKE = fileURLToPath(new URL("../testkit/fake-codex-app-server.mjs", import.meta.url));
 const command = { cmd: process.execPath, prefix: [FAKE] };
@@ -283,7 +283,7 @@ test("a reply that wraps has its bullet on the first line only", async () => {
 });
 
 test("the learned row finds a prompt's capture in a real store: keyed by capture_ref, its session_id empty (L5)", async () => {
-  const { open } = await import("../src/memory/sqlite.mjs");
+  const { open } = await import("agent-daemon-memory/src/memory/sqlite.mjs");
   const dir = mkdtempSync(join(tmpdir(), "ad-tui-learned-"));
   const handle = await open({ dbPath: join(dir, "episodic.db") });
   try {

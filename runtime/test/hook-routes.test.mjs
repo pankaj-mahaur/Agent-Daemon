@@ -12,7 +12,7 @@ import os from "node:os";
 import path from "node:path";
 import { spawn, spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { EVENTS, HOOK_PATH, ROUTES, claudeGroup, classifyHandler, duplicateSteps, entryAlive, installedSteps, planClaudeHooks, routesFor } from "../src/hooks/routes.mjs";
+import { EVENTS, HOOK_PATH, ROUTES, claudeGroup, classifyHandler, duplicateSteps, entryAlive, installedSteps, planClaudeHooks, routesFor } from "agent-daemon-memory/src/hooks/routes.mjs";
 import { resolveProfile } from "../src/profiles.mjs";
 
 // Every temp folder this file makes goes when its tests are done (FINAL-PLAN W7).

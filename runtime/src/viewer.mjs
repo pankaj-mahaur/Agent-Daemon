@@ -10,10 +10,10 @@
 // it touches the document — the viewer must never execute content that a
 // transcript managed to smuggle into memory. See the escaping helpers below.
 
-import { db } from "./memory/episodic.mjs";
-import { routeAdviceStats, stats } from "./memory/episodic.mjs";
-import { neutralizeText } from "./digest/sanitize.mjs";
-import { acceptedSql } from "./memory/trust.mjs";
+import { db } from "agent-daemon-memory/src/memory/episodic.mjs";
+import { routeAdviceStats, stats } from "agent-daemon-memory/src/memory/episodic.mjs";
+import { neutralizeText } from "agent-daemon-memory/src/digest/sanitize.mjs";
+import { acceptedSql } from "agent-daemon-memory/src/memory/trust.mjs";
 
 /**
  * Escape the five HTML-significant characters. Applied to EVERY value rendered

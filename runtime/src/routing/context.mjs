@@ -5,7 +5,7 @@
 // A ChatGPT sign-in has no catalog file: its models are the engine's own, so a target on it
 // reads as "your plan, calls tools" (P4.3 lists them only in the TUI's /model).
 
-import { adRoot } from "../ad-root.mjs";
+import { adRoot } from "agent-daemon-memory/src/ad-root.mjs";
 import { readRegistry } from "../auth/accounts/registry.mjs";
 import { readCatalog } from "../providers/catalog.mjs";
 

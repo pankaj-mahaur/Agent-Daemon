@@ -19,7 +19,7 @@ import { stringWidth } from "../terminal/width.mjs";
 import { codeLines, codeTokenLines, renderMarkdown, wrapPrefixed } from "./markdown.mjs";
 import { highlightLines, languageFor, MAX_CHARS, MAX_LINES } from "./highlight.mjs";
 import { T } from "./theme.mjs";
-import { AD_CONTINUATION_PREFIX } from "../../hooks/generated-prompts.mjs";
+import { AD_CONTINUATION_PREFIX } from "agent-daemon-memory/src/hooks/generated-prompts.mjs";
 
 const S = {
   bullet: T.dim,

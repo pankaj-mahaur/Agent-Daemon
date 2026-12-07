@@ -10,7 +10,7 @@ import { join } from "node:path";
 import { migrateMessages, twoHomesRefusal } from "../src/engine/attribution.mjs";
 import { isManagedHome } from "../src/engine/codex/home.mjs";
 import { createLegacyLink, entryKind } from "../src/engine/codex/home-resolve.mjs";
-import { acquireLock } from "../src/lock.mjs";
+import { acquireLock } from "agent-daemon-memory/src/lock.mjs";
 import { cmdMigrate } from "../src/harness/migrate.mjs";
 
 const { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } = realFs;
@@ -488,7 +488,7 @@ test("25: a real folder that appears at codex-home mid-move is never removed by 
 import { spawn as spawnChild } from "node:child_process";
 import { fileURLToPath as toPath } from "node:url";
 import { createEngine } from "../src/engine/index.mjs";
-import { sweepDeadLeases } from "../src/lock.mjs";
+import { sweepDeadLeases } from "agent-daemon-memory/src/lock.mjs";
 
 const FAKE_SERVER = { cmd: process.execPath, prefix: [toPath(new URL("../testkit/fake-codex-app-server.mjs", import.meta.url))], source: "test-double" };
 

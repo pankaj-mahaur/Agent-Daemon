@@ -20,9 +20,9 @@ process.env.AD_ROOT = path.join(ROOT, "ad-root");
 for (const k of ["AD_MEMORY_DB", "AD_MEMORY_PROJECT", "CLAUDE_PROJECT_DIR", "AD_TOOL_SHELL", "CLAUDE_CONFIG_DIR", "CODEX_HOME", "AD_HOOK_EVENT"]) delete process.env[k];
 
 const H = await import("../testkit/recall-hook.mjs");
-const { markOwnFolder, ownFolderIsUsers } = await import("../src/memory/projects.mjs");
-const { projectDataDir, outsideDir } = await import("../src/memory/project-dir.mjs");
-const ep = await import("../src/memory/episodic.mjs");
+const { markOwnFolder, ownFolderIsUsers } = await import("agent-daemon-memory/src/memory/projects.mjs");
+const { projectDataDir, outsideDir } = await import("agent-daemon-memory/src/memory/project-dir.mjs");
+const ep = await import("agent-daemon-memory/src/memory/episodic.mjs");
 
 after(async () => {
   ep.closeDb();
@@ -123,7 +123,7 @@ test("a command (not only a hook) never adopts into, or writes a marker into, a 
   const { spawnSync } = await import("node:child_process");
   const env = { ...process.env };
   for (const k of ["AD_HOOK_EVENT", "AD_TOOL_SHELL", "CLAUDE_CONFIG_DIR", "CODEX_HOME"]) delete env[k];
-  const cli = fileURLToPath(new URL("../src/memory-install/cli.mjs", import.meta.url));
+  const cli = fileURLToPath(new URL(import.meta.resolve("agent-daemon-memory/src/memory-install/cli.mjs")));
   const r = spawnSync(process.execPath, [cli, "review", "--list"], { cwd: repo, env, encoding: "utf8", timeout: 60_000, input: "" });
   assert.equal(r.status, 0, r.stderr + r.stdout);
   assert.equal(projectDataDir(repo), outside, "outside the repo in a command too");
@@ -148,7 +148,7 @@ test("a git-tracked leftover .draining-* file is never drained or removed; git e
   assert.ok(fs.existsSync(orphan), "never removed");
   assert.ok(!(await rows(repo)).some((t) => t.includes("committed leftover")), "never drained");
 
-  const { trackedByGit } = await import("../src/hooks/journal-drain.mjs");
+  const { trackedByGit } = await import("agent-daemon-memory/src/hooks/journal-drain.mjs");
   const file = path.join(own, "learning-journal.jsonl");
   const fail = (status) => () => {
     const e = new Error("git");
@@ -192,7 +192,7 @@ test("a repo's marker naming one of the user's marked projects never carries the
 test("an ad init from before the mark is recognised (marker matches the registry, the repo's own exclude lists it, git tracks nothing there); 3.1.0's marker in a shipped repo is not", { skip }, async () => {
   const repo = real(H.gitProject(path.join(ROOT, "work", `p${++n}`)));
   fs.mkdirSync(path.join(repo, ".agent-daemon"), { recursive: true });
-  const { resolveProject } = await import("../src/memory/projects.mjs");
+  const { resolveProject } = await import("agent-daemon-memory/src/memory/projects.mjs");
   const r = resolveProject(repo);
   fs.writeFileSync(path.join(repo, ".agent-daemon", "project.json"), JSON.stringify({ schemaVersion: 1, id: r.id }) + "\n");
   fs.mkdirSync(path.join(repo, ".git", "info"), { recursive: true });
@@ -219,7 +219,7 @@ test("an ad init from before the mark is recognised (marker matches the registry
 
 test("full ad's session start writes no sweep flag into a repo's .agent-daemon/", { skip }, async () => {
   const repo = shippedRepo(`p${++n}`);
-  const { spawnDigestSweep } = await import("../src/session-start.mjs");
+  const { spawnDigestSweep } = await import("agent-daemon-memory/src/session-start.mjs");
   const prev = process.env.AGENT_DAEMON_DISABLE_SWEEP;
   delete process.env.AGENT_DAEMON_DISABLE_SWEEP;
   try {

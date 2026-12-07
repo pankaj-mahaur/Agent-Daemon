@@ -65,7 +65,7 @@ test("dev v2 briefs: a relevant note everywhere, at most one irrelevant note in 
 });
 
 test("dev briefs (v1 and v2) replace at most 2 current notes (relevant or neutral ones whose newer note is shown instead)", async (t) => {
-  const K = await import("../src/memory/recall-rank.mjs");
+  const K = await import("agent-daemon-memory/src/memory/recall-rank.mjs");
   let dropped = 0;
   for (const p of [...briefs, ...briefs2]) {
     const sel = K.selectBrief(p.notes.map((n) => E.asNote(n)), { branch: p.context.branch, paths: p.context.recent_paths, commits: p.context.recent_commits }, { now: NOW });

@@ -27,11 +27,11 @@ process.env.HOME = ROOT;
 process.env.USERPROFILE = ROOT;
 for (const k of ["AD_ROOT", "AD_MEMORY_DB", "AD_MEMORY_PROJECT", "CLAUDE_PROJECT_DIR", "AD_TOOL_SHELL", "CLAUDE_CODE_ENTRYPOINT", "CLAUDE_CODE_SESSION_ATTENDED", "AD_WORKER"]) delete process.env[k];
 
-const { open } = await import("../src/memory/sqlite.mjs");
-const { capturePrompt, contentRelayed } = await import("../src/memory/capture-prompt.mjs");
-const { screenPrompt } = await import("../src/memory/prompt-screen.mjs");
-const { promptSource, promptHash } = await import("../src/hooks/prompt-source.mjs");
-const { resolveProject } = await import("../src/memory/projects.mjs");
+const { open } = await import("agent-daemon-memory/src/memory/sqlite.mjs");
+const { capturePrompt, contentRelayed } = await import("agent-daemon-memory/src/memory/capture-prompt.mjs");
+const { screenPrompt } = await import("agent-daemon-memory/src/memory/prompt-screen.mjs");
+const { promptSource, promptHash } = await import("agent-daemon-memory/src/hooks/prompt-source.mjs");
+const { resolveProject } = await import("agent-daemon-memory/src/memory/projects.mjs");
 
 // Every store this file opens is closed before the folder goes: Windows can't delete an open database (EBUSY).
 const opened = [];
@@ -43,7 +43,7 @@ after(async () => {
       // a test closed it already
     }
   }
-  (await import("../src/memory/episodic.mjs")).closeDb();
+  (await import("agent-daemon-memory/src/memory/episodic.mjs")).closeDb();
   const left = await openFilesUnder(ROOT);
   rmSync(ROOT, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   assert.deepEqual(left, [], "every database is closed before the folder goes (Windows: EBUSY)");

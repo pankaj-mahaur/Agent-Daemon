@@ -7,8 +7,8 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, lstatSync, readdirSync, readFileSync, readlinkSync, realpathSync, renameSync, rmdirSync, statSync, symlinkSync, unlinkSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
-import { adRoot } from "../../ad-root.mjs";
-import { systemTool } from "../../safe-spawn.mjs";
+import { adRoot } from "agent-daemon-memory/src/ad-root.mjs";
+import { systemTool } from "agent-daemon-memory/src/safe-spawn.mjs";
 import { legacyHomeName, twoHomesRefusal } from "../attribution.mjs";
 import { engineError } from "./errors.mjs";
 

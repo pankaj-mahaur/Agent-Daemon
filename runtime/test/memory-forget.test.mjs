@@ -18,11 +18,11 @@ process.env.HOME = ROOT;
 process.env.USERPROFILE = ROOT;
 for (const k of ["AD_ROOT", "AD_MEMORY_DB", "AD_MEMORY_PROJECT", "CLAUDE_PROJECT_DIR", "AD_TOOL_SHELL"]) delete process.env[k];
 
-const { open } = await import("../src/memory/sqlite.mjs");
-const { availableDrivers } = await import("../src/memory/driver.mjs");
-const svc = await import("../src/memory/review-service.mjs");
-const { retainNotes } = await import("../src/memory/purge.mjs");
-const { acceptedSql } = await import("../src/memory/trust.mjs");
+const { open } = await import("agent-daemon-memory/src/memory/sqlite.mjs");
+const { availableDrivers } = await import("agent-daemon-memory/src/memory/driver.mjs");
+const svc = await import("agent-daemon-memory/src/memory/review-service.mjs");
+const { retainNotes } = await import("agent-daemon-memory/src/memory/purge.mjs");
+const { acceptedSql } = await import("agent-daemon-memory/src/memory/trust.mjs");
 const { testReviewToken } = await import("../testkit/memory-trust.mjs");
 
 after(() => rmSync(ROOT, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }));
@@ -177,7 +177,7 @@ for (const driver of await availableDrivers()) {
       h.raw.exec("PRAGMA secure_delete = ON");
       svc.forgetAccepted(h, testReviewToken(), id);
       for (const f of [file, `${file}-wal`]) assert.equal(scan(f), false, `${path.basename(f)} holds the purged note while open`);
-      const { compactionPending } = await import("../src/memory/purge.mjs");
+      const { compactionPending } = await import("agent-daemon-memory/src/memory/purge.mjs");
       assert.equal(compactionPending(h), false, "nothing owed: the store was compacted");
     } finally {
       h.close();
@@ -193,11 +193,11 @@ test("a compaction another process blocks is owed, and ad memory migrate's maint
     const id = note(h, "a note to forget while another reader holds the store", { accepted: true });
     other.raw.exec("BEGIN");
     other.get("SELECT COUNT(*) AS n FROM learnings"); // a read transaction: VACUUM and the truncate wait
-    const { compactionPending } = await import("../src/memory/purge.mjs");
+    const { compactionPending } = await import("agent-daemon-memory/src/memory/purge.mjs");
     svc.forgetAccepted(h, testReviewToken(), id);
     assert.equal(compactionPending(h), true, "owed while the other reader holds the store");
     other.raw.exec("COMMIT");
-    const { runMemoryMaintenance } = await import("../src/memory/maintenance.mjs");
+    const { runMemoryMaintenance } = await import("agent-daemon-memory/src/memory/maintenance.mjs");
     // The memory server's and start-up passes never VACUUM (it would stall them); ad memory migrate does.
     assert.equal((await runMemoryMaintenance({ handle: h })).compacted, undefined);
     assert.equal(compactionPending(h), true);
@@ -269,7 +269,7 @@ test("a retention purge never compacts the store (secure_delete zeroed what it f
   try {
     const old = note(h, "hidden long ago by the agent", { status: "hidden" });
     h.run("UPDATE learnings SET status_at = '2026-01-01T00:00:00.000Z' WHERE id = ?", [old]);
-    const { compactionPending } = await import("../src/memory/purge.mjs");
+    const { compactionPending } = await import("agent-daemon-memory/src/memory/purge.mjs");
     let vacuums = 0;
     const exec = h.raw.exec.bind(h.raw);
     h.raw.exec = (sql) => (/VACUUM/i.test(sql) && vacuums++, exec(sql));

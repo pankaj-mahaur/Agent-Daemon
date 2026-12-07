@@ -12,7 +12,7 @@ import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
-import { resolveCommand } from "../safe-spawn.mjs";
+import { resolveCommand } from "agent-daemon-memory/src/safe-spawn.mjs";
 
 export const AGY_NOTICE = `ad agy runs your own Antigravity CLI (agy) with its own login. Agent Daemon
 never touches your Google credentials, but Google's terms for scripting agy

@@ -9,7 +9,7 @@ import * as realFs from "node:fs";
 import { join } from "node:path";
 import { LEGACY, migrateMessages, twoHomesRefusal } from "../engine/attribution.mjs";
 import { engineHome } from "../engine/index.mjs";
-import { acquireLock, liveLocks, sweepDeadLeases } from "../lock.mjs";
+import { acquireLock, liveLocks, sweepDeadLeases } from "agent-daemon-memory/src/lock.mjs";
 
 const BUSY = new Set(["EPERM", "EBUSY", "EACCES"]);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));

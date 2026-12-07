@@ -18,13 +18,13 @@ process.env.AD_ROOT = path.join(BASE, "adroot");
 process.env.CODEX_HOME = S.codexHome;
 for (const k of ["CLAUDE_CONFIG_DIR", "AD_MEMORY_DB", "AD_MEMORY_PROJECT", "CLAUDE_PROJECT_DIR", "AD_TOOL_SHELL", "AD_HOOK_NO_MIGRATE"]) delete process.env[k];
 
-const { open, SCHEMA_VERSION } = await import("../src/memory/sqlite.mjs");
-const { importHistory, storeClusters, historyClusters, MIN_REPEATS } = await import("../src/memory/history-import.mjs");
-const { newProjectId } = await import("../src/memory/projects.mjs");
-const { projectSlug } = await import("../src/memory/episodic.mjs");
-const { acceptedSql } = await import("../src/memory/trust.mjs");
-const { tableByName } = await import("../src/memory/tables.mjs");
-const { PROPOSAL_TABLES, hasProposalTables } = await import("../src/memory/proposal-tables.mjs");
+const { open, SCHEMA_VERSION } = await import("agent-daemon-memory/src/memory/sqlite.mjs");
+const { importHistory, storeClusters, historyClusters, MIN_REPEATS } = await import("agent-daemon-memory/src/memory/history-import.mjs");
+const { newProjectId } = await import("agent-daemon-memory/src/memory/projects.mjs");
+const { projectSlug } = await import("agent-daemon-memory/src/memory/episodic.mjs");
+const { acceptedSql } = await import("agent-daemon-memory/src/memory/trust.mjs");
+const { tableByName } = await import("agent-daemon-memory/src/memory/tables.mjs");
+const { PROPOSAL_TABLES, hasProposalTables } = await import("agent-daemon-memory/src/memory/proposal-tables.mjs");
 const { acceptLearnings } = await import("../testkit/memory-trust.mjs");
 
 // The fixture user's account name: never the real one.
@@ -204,7 +204,7 @@ test("a second import proposes nothing new; a rejected proposal is never propose
 
 test("a note the user already has is linked, never changed", async () => {
   const h = await store();
-  const { writeLearning } = await import("../src/memory/episodic.mjs");
+  const { writeLearning } = await import("agent-daemon-memory/src/memory/episodic.mjs");
   const id = writeLearning(h, { projectSlug: KEYS[0], projectId: KEYS[1], category: "correction", text: "use pnpm, not npm", origin: "user" });
   acceptLearnings(h, [id]);
   const was = h.get("SELECT * FROM learnings WHERE id = ?", [id]);
@@ -254,7 +254,7 @@ test("no schema bump: the import makes its tables; registered as project tables,
 });
 
 test("singles keep keyed hashes only: no plain hash of a wording is stored", async () => {
-  const { tokens } = await import("../src/mistakes/cluster.mjs");
+  const { tokens } = await import("agent-daemon-memory/src/mistakes/cluster.mjs");
   const { createHash } = await import("node:crypto");
   const h = await store();
   run(h);
@@ -308,7 +308,7 @@ test("a rejected proposal stays rejected when retention changes the cluster's fi
   go();
   const first = h.get("SELECT * FROM learnings");
   assert.equal(first.text, "use pnpm, not npm");
-  const { purgeLearnings } = await import("../src/memory/purge.mjs");
+  const { purgeLearnings } = await import("agent-daemon-memory/src/memory/purge.mjs");
   purgeLearnings(h, [first.id]); // the review service's reject
   // The two oldest sessions age out; the newer wording repeats.
   fs.rmSync(old1);
@@ -324,7 +324,7 @@ test("a rejected proposal stays rejected when retention changes the cluster's fi
 test("gate: a rejected or purged proposal's sentence leaves the store's bytes too", async () => {
   const h = await store();
   run(h);
-  const { purgeLearnings, compactStore } = await import("../src/memory/purge.mjs");
+  const { purgeLearnings, compactStore } = await import("agent-daemon-memory/src/memory/purge.mjs");
   const pnpm = h.get("SELECT id FROM learnings WHERE text = 'use pnpm, not npm'").id;
   const comments = h.get("SELECT id FROM learnings WHERE text = ?", [COMMENTS]).id;
   purgeLearnings(h, [pnpm]);
@@ -355,7 +355,7 @@ test("gate: a rejected or purged proposal's sentence leaves the store's bytes to
 
 test("a pending note the user saved with the same text is linked and left as it is", async () => {
   const h = await store();
-  const { writeLearning } = await import("../src/memory/episodic.mjs");
+  const { writeLearning } = await import("agent-daemon-memory/src/memory/episodic.mjs");
   const id = writeLearning(h, { projectSlug: KEYS[0], projectId: KEYS[1], category: "correction", text: "use pnpm, not npm", origin: "user", confidence: 0.4 });
   run(h);
   const l = h.get("SELECT * FROM learnings WHERE id = ?", [id]);
@@ -380,8 +380,8 @@ test("historyClusters matches the L4a report's clusters", () => {
 
 test("a correction the user rejected in review is never proposed from the history", async () => {
   const h = await store();
-  const { writeLearning } = await import("../src/memory/episodic.mjs");
-  const { recordRejection } = await import("../src/memory/proposal-tables.mjs");
+  const { writeLearning } = await import("agent-daemon-memory/src/memory/episodic.mjs");
+  const { recordRejection } = await import("agent-daemon-memory/src/memory/proposal-tables.mjs");
   // Saved live (no history row), then rejected: recorded, then deleted.
   const id = writeLearning(h, { projectSlug: KEYS[0], projectId: KEYS[1], category: "correction", text: "use pnpm, not npm", origin: "user" });
   recordRejection(h, KEYS, { id: Number(id), text: "use pnpm, not npm" });
@@ -393,8 +393,8 @@ test("a correction the user rejected in review is never proposed from the histor
 });
 
 test("purgeHistory: the rows and the waiting proposals go, the store compacted; accepted notes and rejections stay", async () => {
-  const { purgeHistory } = await import("../src/memory/history-import.mjs");
-  const { recordRejection } = await import("../src/memory/proposal-tables.mjs");
+  const { purgeHistory } = await import("agent-daemon-memory/src/memory/history-import.mjs");
+  const { recordRejection } = await import("agent-daemon-memory/src/memory/proposal-tables.mjs");
   const h = await store();
   run(h, { max: 3 });
   const kept = h.get("SELECT id, text FROM learnings WHERE text = 'use pnpm, not npm'");

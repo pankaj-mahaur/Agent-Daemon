@@ -28,7 +28,7 @@ import { accountForProviderId, engineHomeFor, engineIdFor, engineParamsFor, reso
 import { createSecretStore } from "../auth/secrets.mjs";
 import { apiEngineArgs, engineEnvFor, engineProviderArgs, threadConfigFor } from "../gateway/table.mjs";
 import { gatewayState } from "./gateway-runtime.mjs";
-import { adRoot } from "../ad-root.mjs";
+import { adRoot } from "agent-daemon-memory/src/ad-root.mjs";
 import { accountHomePath, apiHomePath, folderTrusted } from "./settings-sync.mjs";
 import { startHarnessEngine } from "./start.mjs";
 import { readPolicy } from "../routing/store.mjs";

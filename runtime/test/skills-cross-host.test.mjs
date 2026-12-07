@@ -15,13 +15,13 @@ process.env.USERPROFILE = HOME;
 process.env.AD_ROOT = path.join(HOME, ".agent-daemon");
 for (const k of ["AD_MEMORY_DB", "AD_MEMORY_PROJECT", "CLAUDE_PROJECT_DIR", "AD_TOOL_SHELL", "CLAUDE_CONFIG_DIR", "CODEX_HOME"]) delete process.env[k];
 
-const { renderSkillProposal, skillSha } = await import("../src/skills/proposal.mjs");
-const { runInteractiveReview } = await import("../src/review.mjs");
+const { renderSkillProposal, skillSha } = await import("agent-daemon-memory/src/skills/proposal.mjs");
+const { runInteractiveReview } = await import("agent-daemon-memory/src/review.mjs");
 const { runSkillCommand } = await import("../src/skills/cli.mjs");
 const { syncSkills } = await import("../src/engine/codex/stock-ui.mjs");
-const { writeLedger } = await import("../src/memory-install/ledger.mjs");
-const ep = await import("../src/memory/episodic.mjs");
-const { markOwnFolder } = await import("../src/memory/projects.mjs");
+const { writeLedger } = await import("agent-daemon-memory/src/memory-install/ledger.mjs");
+const ep = await import("agent-daemon-memory/src/memory/episodic.mjs");
+const { markOwnFolder } = await import("agent-daemon-memory/src/memory/projects.mjs");
 after(async () => {
   ep.closeDb();
   await fs.rm(HOME, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });

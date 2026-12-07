@@ -13,7 +13,7 @@
 
 import fs from "node:fs";
 import path from "node:path";
-import { adRoot } from "../ad-root.mjs";
+import { adRoot } from "agent-daemon-memory/src/ad-root.mjs";
 import { writeJsonAtomicSync } from "../atomic-json.mjs";
 import { providerRequest } from "./http.mjs";
 import { presetFor } from "./registry.mjs";

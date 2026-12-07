@@ -6,11 +6,11 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { listSources, readPrompts } from "../src/mistakes/history.mjs";
-import { buildReport, renderText, renderShare, renderJson, weekStart, coverageLine, splitLine, BETA_SIGNUP_URL } from "../src/mistakes/report.mjs";
-import { clusterCorrections, clusterLabel, tokens } from "../src/mistakes/cluster.mjs";
-import { redactSentence, MAX_SENTENCE } from "../src/mistakes/redact.mjs";
-import { ruleCoverage, ruleLines } from "../src/mistakes/coverage.mjs";
+import { listSources, readPrompts } from "agent-daemon-memory/src/mistakes/history.mjs";
+import { buildReport, renderText, renderShare, renderJson, weekStart, coverageLine, splitLine, BETA_SIGNUP_URL } from "agent-daemon-memory/src/mistakes/report.mjs";
+import { clusterCorrections, clusterLabel, tokens } from "agent-daemon-memory/src/mistakes/cluster.mjs";
+import { redactSentence, MAX_SENTENCE } from "agent-daemon-memory/src/mistakes/redact.mjs";
+import { ruleCoverage, ruleLines } from "agent-daemon-memory/src/mistakes/coverage.mjs";
 import { buildScenario } from "../testkit/agent-history.mjs";
 
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), "ad-mistakes-"));

@@ -18,8 +18,8 @@ const RUNTIME = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..")
 const SCHEMAS = path.join(RUNTIME, "test", "fixtures", "schemas", "agent-plugins-1.0.0");
 const { build, checkOut, packageVersion, BUILD_MARK, NAME, SERVER_ENTRIES } = await import("../scripts/build-host-packages.mjs");
 const { closure } = await import("../scripts/build-memory-package.mjs");
-const { adStepInClaudeSettings } = await import("../src/hooks/routes.mjs");
-const { open: openStore, schemaState } = await import("../src/memory/sqlite.mjs");
+const { adStepInClaudeSettings } = await import("agent-daemon-memory/src/hooks/routes.mjs");
+const { open: openStore, schemaState } = await import("agent-daemon-memory/src/memory/sqlite.mjs");
 const { waitFor } = await import("../testkit/wait.mjs");
 const { acceptAllPending } = await import("../testkit/memory-trust.mjs");
 
@@ -276,7 +276,7 @@ async function captures(h) {
   let n = journals(h).length;
   const file = path.join(h, ".agent-daemon", "episodic.db");
   if (fs.existsSync(file)) {
-    const { openDatabase } = await import("../src/memory/driver.mjs");
+    const { openDatabase } = await import("agent-daemon-memory/src/memory/driver.mjs");
     const db = await openDatabase(file, { readonly: true });
     try {
       n += db.prepare("SELECT COUNT(*) AS n FROM learnings").get().n;

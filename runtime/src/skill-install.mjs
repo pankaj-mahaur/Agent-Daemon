@@ -16,11 +16,11 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import os from "node:os";
 import crypto from "node:crypto";
-import { resolveGit, spawnResolved } from "./safe-spawn.mjs";
-import { buildSkillIndex, resolveSkillSource } from "./skills-source.mjs";
-import { parseFrontmatter, validateSkill, unquote } from "./skill-lint.mjs";
-import { rebuildRouteMaps } from "./route-map.mjs";
-import { statePath } from "./ad-root.mjs";
+import { resolveGit, spawnResolved } from "agent-daemon-memory/src/safe-spawn.mjs";
+import { buildSkillIndex, resolveSkillSource } from "agent-daemon-memory/src/skills-source.mjs";
+import { parseFrontmatter, validateSkill, unquote } from "agent-daemon-memory/src/skill-lint.mjs";
+import { rebuildRouteMaps } from "agent-daemon-memory/src/route-map.mjs";
+import { statePath } from "agent-daemon-memory/src/ad-root.mjs";
 
 // file:// included for local-repo installs and tests; C:\ paths can't match
 // because the alternatives are anchored to URL schemes.
@@ -61,7 +61,7 @@ export async function installSkillLane(skillNames, skillIndex, destRoot, { notic
   try {
     await fs.mkdir(destRoot, { recursive: true });
   } catch { return { installed, updated, skipped, missing }; }
-  const { laneDecision, writeSkillDir } = await import("./skills/library.mjs");
+  const { laneDecision, writeSkillDir } = await import("agent-daemon-memory/src/skills/library.mjs");
 
   for (const skill of skillNames) {
     const src = skillIndex.get(skill);

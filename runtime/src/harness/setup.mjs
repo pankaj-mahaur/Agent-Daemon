@@ -18,8 +18,8 @@ import { fileURLToPath } from "node:url";
 import { identityBlock } from "../engine/attribution.mjs";
 import { engineDebugUi, engineHome, engineHooks, engineVersion, engineErrorText, engineErrorDetail } from "../engine/index.mjs";
 import { needsWindowsSandbox, setupWindowsSandbox } from "./sandbox.mjs";
-import { installedSteps } from "../hooks/routes.mjs";
-import { PRODUCT } from "../product.mjs";
+import { installedSteps } from "agent-daemon-memory/src/hooks/routes.mjs";
+import { PRODUCT } from "agent-daemon-memory/src/product.mjs";
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
 export const MEMORY_SERVER = path.join(REPO_ROOT, "runtime", "src", "mcp", "memory-server.mjs");

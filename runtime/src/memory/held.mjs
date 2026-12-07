@@ -10,11 +10,11 @@
 // terminal (security/agent-shell.mjs), then ask the user to type the id.
 
 import { refuseInAgentShell, confirmTyped } from "../security/agent-shell.mjs";
-import { redactSecrets } from "../security/secret-patterns.mjs";
-import { neutralizeText } from "../digest/sanitize.mjs";
-import { isProjectId, projectClause } from "./projects.mjs";
-import { acceptFact, acceptLearning, reviewToken } from "./review-service.mjs";
-import { pendingSql, statusSql } from "./trust.mjs";
+import { redactSecrets } from "agent-daemon-memory/src/security/secret-patterns.mjs";
+import { neutralizeText } from "agent-daemon-memory/src/digest/sanitize.mjs";
+import { isProjectId, projectClause } from "agent-daemon-memory/src/memory/projects.mjs";
+import { acceptFact, acceptLearning, reviewToken } from "agent-daemon-memory/src/memory/review-service.mjs";
+import { pendingSql, statusSql } from "agent-daemon-memory/src/memory/trust.mjs";
 
 const preview = (t) => neutralizeText(redactSecrets(String(t ?? "")).text).replace(/\s+/g, " ").slice(0, 100);
 
@@ -113,7 +113,7 @@ export async function memoryHeld(sub, { ref, keys, handle, json = false, env = p
   }
   const table = row.kind === "fact" ? "user_facts" : "learnings";
   // L7 D2: a dropped learning's rule ends only with the typed code; every token run ends with afterReview.
-  const R = await import("./rule-removal.mjs");
+  const R = await import("agent-daemon-memory/src/memory/rule-removal.mjs");
   const before = R.ruleOwners(handle);
   if (sub === "drop") {
     handle.run(`UPDATE ${table} SET status = 'rejected', text = '[dropped]' WHERE id = ?`, [row.id]);

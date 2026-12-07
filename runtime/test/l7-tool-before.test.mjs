@@ -18,9 +18,9 @@ import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { writeGuards, guardsPath, lastGoodPath, activePath, loadGuards } from "../src/hooks/guards.mjs";
-import { toolBefore, failOpen, canonicalCall } from "../src/hooks/tool-before.mjs";
-import { readRuleEvents } from "../src/hooks/rule-events.mjs";
+import { writeGuards, guardsPath, lastGoodPath, activePath, loadGuards } from "agent-daemon-memory/src/hooks/guards.mjs";
+import { toolBefore, failOpen, canonicalCall } from "agent-daemon-memory/src/hooks/tool-before.mjs";
+import { readRuleEvents } from "agent-daemon-memory/src/hooks/rule-events.mjs";
 import { guardCase } from "../testkit/rule-examples.mjs";
 
 const HOOK = fileURLToPath(new URL("../bin/hook.mjs", import.meta.url));

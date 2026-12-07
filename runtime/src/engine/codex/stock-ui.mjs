@@ -19,7 +19,7 @@ import { CODEX_MISSING, resolveCodexCommand, withoutStoreAliases } from "./app-s
 import { codexEnv, defaultCodexHome, ensureCodexHome, homeLayerRisk, riskUserHomes } from "./home.mjs";
 import { engineError } from "./errors.mjs";
 import { homeFolderRefusal } from "../attribution.mjs";
-import { acquireLock, defaultLockDir } from "../../lock.mjs";
+import { acquireLock, defaultLockDir } from "agent-daemon-memory/src/lock.mjs";
 import { randomBytes } from "node:crypto";
 
 export const MIRROR_MARKER = ".ad-mirror";

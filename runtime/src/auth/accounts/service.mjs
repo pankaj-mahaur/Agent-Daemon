@@ -13,7 +13,7 @@
 // "afterSecret", "afterSecretDelete".
 
 import crypto from "node:crypto";
-import { adRoot } from "../../ad-root.mjs";
+import { adRoot } from "agent-daemon-memory/src/ad-root.mjs";
 import { createSecretStore } from "../secrets.mjs";
 import { checkLabel, checkOwner, findAccount, newAccount, readRegistry, secretRef, transact } from "./registry.mjs";
 

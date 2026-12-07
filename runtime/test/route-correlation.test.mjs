@@ -8,8 +8,8 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { open } from "../src/memory/sqlite.mjs";
-import { writeRouteMap, globalRouteMapPath } from "../src/route-map.mjs";
+import { open } from "agent-daemon-memory/src/memory/sqlite.mjs";
+import { writeRouteMap, globalRouteMapPath } from "agent-daemon-memory/src/route-map.mjs";
 
 const CLI = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "src", "cli.mjs");
 

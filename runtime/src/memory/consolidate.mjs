@@ -17,8 +17,8 @@
 
 import fs from "node:fs/promises";
 import path from "node:path";
-import { db } from "./episodic.mjs";
-import { acceptedSql } from "./trust.mjs";
+import { db } from "agent-daemon-memory/src/memory/episodic.mjs";
+import { acceptedSql } from "agent-daemon-memory/src/memory/trust.mjs";
 
 const JACCARD_THRESHOLD = 0.8;
 const STALE_DAYS = 90;
@@ -168,7 +168,7 @@ function strip(row) {
  * @returns {Promise<string[]>}
  */
 export async function writeConsolidationProposals(analysis, { cwd, dryRun }) {
-  const proposedDir = path.join((await import("./project-dir.mjs")).projectDataDir(cwd), "proposed");
+  const proposedDir = path.join((await import("agent-daemon-memory/src/memory/project-dir.mjs")).projectDataDir(cwd), "proposed");
   const stamp = new Date().toISOString().replace(/[:.]/g, "-");
   const paths = [];
 
@@ -260,7 +260,7 @@ export async function applyMerges(analysis, token) {
   const handle = await db();
   if (!handle) return 0;
   // Retiring accepted notes is the review service's (a review token, like an accept).
-  const { supersedeLearnings } = await import("./review-service.mjs");
+  const { supersedeLearnings } = await import("agent-daemon-memory/src/memory/review-service.mjs");
   return supersedeLearnings(handle, token, analysis.mergeClusters);
 }
 
@@ -273,6 +273,6 @@ export async function applyMerges(analysis, token) {
 export async function applyStaleArchive(analysis, token) {
   const handle = await db();
   if (!handle) return 0;
-  const { archiveStale } = await import("./review-service.mjs");
+  const { archiveStale } = await import("agent-daemon-memory/src/memory/review-service.mjs");
   return archiveStale(handle, token, analysis.staleCandidates.map((r) => r.id));
 }

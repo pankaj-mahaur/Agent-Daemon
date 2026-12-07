@@ -13,7 +13,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { validateSkill, collectSkillEntries } from "../src/skill-lint.mjs";
+import { validateSkill, collectSkillEntries } from "agent-daemon-memory/src/skill-lint.mjs";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);

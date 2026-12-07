@@ -3,8 +3,8 @@
 // JSON to argv[4]. checklist-pty.test.mjs drives it with keys.
 
 import { writeFileSync } from "node:fs";
-import { open } from "../src/memory/sqlite.mjs";
-import { openChecklist } from "../src/memory/checklist-run.mjs";
+import { open } from "agent-daemon-memory/src/memory/sqlite.mjs";
+import { openChecklist } from "agent-daemon-memory/src/memory/checklist-run.mjs";
 import { testReviewToken } from "./memory-trust.mjs";
 
 const [dbPath, keyList, outFile] = process.argv.slice(2);

@@ -23,10 +23,10 @@ import { productValue } from "../product-values.mjs";
 import { commitWorktree, runEngineWorker } from "./engine-worker.mjs";
 // The team's settings (P4.7: fallback), lazily: team.mjs is the board's, spawn only reads it.
 const loadTeamInfo = async (teamId) => (await import("./team.mjs")).loadTeam(teamId);
-import { acquireLock, liveLocks } from "../lock.mjs";
+import { acquireLock, liveLocks } from "agent-daemon-memory/src/lock.mjs";
 import { engineHome } from "../engine/index.mjs";
 import { homeWorkerNote } from "../engine/attribution.mjs";
-import { checkModel, checkName, CLAUDE_TOO_OLD, claudeLacksPromptFile, resolveClaude, resolveGit, spawnResolved, withPromptFile } from "../safe-spawn.mjs";
+import { checkModel, checkName, CLAUDE_TOO_OLD, claudeLacksPromptFile, resolveClaude, resolveGit, spawnResolved, withPromptFile } from "agent-daemon-memory/src/safe-spawn.mjs";
 
 const MAX_CONCURRENT_AGENTS = 8;
 const DEFAULT_TIMEOUT_MS = 15 * 60 * 1000; // 15 minutes

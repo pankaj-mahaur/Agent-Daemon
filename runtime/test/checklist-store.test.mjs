@@ -15,13 +15,13 @@ process.env.USERPROFILE = ROOT;
 process.env.AD_ROOT = path.join(ROOT, ".agent-daemon");
 for (const k of ["AD_MEMORY_DB", "AD_MEMORY_PROJECT", "CLAUDE_PROJECT_DIR", "AD_TOOL_SHELL", "CLAUDE_CONFIG_DIR", "CODEX_HOME"]) delete process.env[k];
 
-const { open } = await import("../src/memory/sqlite.mjs");
-const { checklistRows } = await import("../src/memory/checklist-rows.mjs");
-const { applyPlan } = await import("../src/memory/checklist-apply.mjs");
-const { openChecklist, checklistText } = await import("../src/memory/checklist-run.mjs");
-const { createChecklist, press, plan } = await import("../src/memory/checklist.mjs");
-const { recordEvent, latestEvent, tombstoneHash } = await import("../src/memory/l5-tables.mjs");
-const { normKey } = await import("../src/memory/sqlite.mjs");
+const { open } = await import("agent-daemon-memory/src/memory/sqlite.mjs");
+const { checklistRows } = await import("agent-daemon-memory/src/memory/checklist-rows.mjs");
+const { applyPlan } = await import("agent-daemon-memory/src/memory/checklist-apply.mjs");
+const { openChecklist, checklistText } = await import("agent-daemon-memory/src/memory/checklist-run.mjs");
+const { createChecklist, press, plan } = await import("agent-daemon-memory/src/memory/checklist.mjs");
+const { recordEvent, latestEvent, tombstoneHash } = await import("agent-daemon-memory/src/memory/l5-tables.mjs");
+const { normKey } = await import("agent-daemon-memory/src/memory/sqlite.mjs");
 const { testReviewToken } = await import("../testkit/memory-trust.mjs");
 
 const opened = [];

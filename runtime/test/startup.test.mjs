@@ -11,8 +11,8 @@ import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
-import { HOOK_PATH } from "../src/hooks/routes.mjs";
-import { writeGuards } from "../src/hooks/guards.mjs";
+import { HOOK_PATH } from "agent-daemon-memory/src/hooks/routes.mjs";
+import { writeGuards } from "agent-daemon-memory/src/hooks/guards.mjs";
 import { specifiers } from "../scripts/build-memory-package.mjs";
 
 const canTrace = typeof (await import("node:module")).registerHooks === "function";
@@ -64,9 +64,9 @@ test("the dispatcher has no static imports (L7: a module that fails to load reac
   assert.deepEqual(statics, []);
   assert.match(src, /^const io = \(\) => import\("\.\.\/src\/hooks\/io\.mjs"\);$/m);
   // The stdin reader's own graph is small and has no store.
-  const io = fs.readFileSync(new URL("../src/hooks/io.mjs", import.meta.url), "utf8");
+  const io = fs.readFileSync(new URL(import.meta.resolve("agent-daemon-memory/src/hooks/io.mjs")), "utf8");
   assert.ok(specifiers(io).every((s) => s.startsWith("node:") || s === "../memory/host-ids.mjs"), "io.mjs imports");
   // host-ids.mjs is constants only: it imports nothing.
-  const ids = fs.readFileSync(new URL("../src/memory/host-ids.mjs", import.meta.url), "utf8");
+  const ids = fs.readFileSync(new URL(import.meta.resolve("agent-daemon-memory/src/memory/host-ids.mjs")), "utf8");
   assert.deepEqual(specifiers(ids), []);
 });

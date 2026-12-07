@@ -9,7 +9,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { migrateMessages, twoHomesRefusal } from "../src/engine/attribution.mjs";
-import { acquireLock } from "../src/lock.mjs";
+import { acquireLock } from "agent-daemon-memory/src/lock.mjs";
 import { createEngine } from "../src/engine/index.mjs";
 import { BOOTSTRAP_CONFIG, canonicalPath, homeOverride, isManagedHome, prepareDefaultHome } from "../src/engine/codex/home.mjs";
 import { createLegacyLink, entryKind, homeFacts, isEmptyHome, removeLink, resolveHomeState } from "../src/engine/codex/home-resolve.mjs";

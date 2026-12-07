@@ -16,12 +16,12 @@ process.env.AD_ROOT = path.join(BASE, "adroot");
 process.env.CODEX_HOME = path.join(BASE, "home", ".codex");
 for (const k of ["CLAUDE_CONFIG_DIR", "AD_MEMORY_DB", "AD_MEMORY_PROJECT", "CLAUDE_PROJECT_DIR", "AD_TOOL_SHELL", "AD_HOOK_NO_MIGRATE"]) delete process.env[k];
 
-const { open } = await import("../src/memory/sqlite.mjs");
-const { importInstructionFiles, findInstructionFiles, MAX_UNITS } = await import("../src/memory/instruction-import.mjs");
-const { newProjectId } = await import("../src/memory/projects.mjs");
-const { acceptedSql } = await import("../src/memory/trust.mjs");
+const { open } = await import("agent-daemon-memory/src/memory/sqlite.mjs");
+const { importInstructionFiles, findInstructionFiles, MAX_UNITS } = await import("agent-daemon-memory/src/memory/instruction-import.mjs");
+const { newProjectId } = await import("agent-daemon-memory/src/memory/projects.mjs");
+const { acceptedSql } = await import("agent-daemon-memory/src/memory/trust.mjs");
 const { acceptLearnings } = await import("../testkit/memory-trust.mjs");
-const { hasProposalTables, recordRejection } = await import("../src/memory/proposal-tables.mjs");
+const { hasProposalTables, recordRejection } = await import("agent-daemon-memory/src/memory/proposal-tables.mjs");
 
 after(() => fs.rmSync(BASE, { recursive: true, force: true }));
 
@@ -219,7 +219,7 @@ test("re-importing an edited file changes no other note's count or confidence", 
 test("an agent's hide, then the purge of the hidden note, never stops a line from being proposed again", async () => {
   const { handle: h, root, run, keys } = await setup({ "AGENTS.md": "- keep the api versioned\n" });
   run();
-  const { hideNote } = await import("../src/memory/review-service.mjs");
+  const { hideNote } = await import("agent-daemon-memory/src/memory/review-service.mjs");
   const id = h.get("SELECT id FROM learnings").id;
   assert.equal(hideNote(h, id, { keys }), 1);
   h.run("DELETE FROM learnings WHERE id = ?", [id]); // the 7-day purge of hidden notes

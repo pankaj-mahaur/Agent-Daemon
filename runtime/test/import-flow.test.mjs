@@ -18,10 +18,10 @@ process.env.USER = "fixtureuser";
 process.env.USERNAME = "fixtureuser";
 for (const k of ["AD_ROOT", "CLAUDE_CONFIG_DIR", "AD_MEMORY_DB", "AD_MEMORY_PROJECT", "CLAUDE_PROJECT_DIR", "AD_TOOL_SHELL", "AD_HOOK_NO_MIGRATE"]) delete process.env[k];
 
-const { runImport, parseChoice, IMPORT_TEXTS } = await import("../src/memory/import-flow.mjs");
-const { runMistakes } = await import("../src/mistakes/cli.mjs");
-const { closeDb } = await import("../src/memory/episodic.mjs");
-const { makeContext, consentedImport } = await import("../src/memory-install/install.mjs");
+const { runImport, parseChoice, IMPORT_TEXTS } = await import("agent-daemon-memory/src/memory/import-flow.mjs");
+const { runMistakes } = await import("agent-daemon-memory/src/mistakes/cli.mjs");
+const { closeDb } = await import("agent-daemon-memory/src/memory/episodic.mjs");
+const { makeContext, consentedImport } = await import("agent-daemon-memory/src/memory-install/install.mjs");
 
 const SECRET = `sk-ant-api03-${"Q7".repeat(45)}`;
 // What must never reach the store: a single, a non-correction, a secret, a managed block.
@@ -143,7 +143,7 @@ test("gate: all, through the whole flow: pending proposals only, and the store's
   assert.ok(r.history?.proposed >= 2, JSON.stringify(r.history));
   assert.ok(r.files?.files?.length >= 2, JSON.stringify(r.files));
 
-  const { open } = await import("../src/memory/sqlite.mjs");
+  const { open } = await import("agent-daemon-memory/src/memory/sqlite.mjs");
   closeDb();
   const h = await open({ dbPath: path.join(root, "episodic.db") });
   const rows = h.all("SELECT status, accepted_by, provenance, text FROM learnings");
@@ -174,7 +174,7 @@ test("history only and files only import only that part", async () => {
   let r = await run({ ask: asker("h").ask, isTTY: () => true });
   assert.equal(r.saved, true);
   assert.ok(r.history && !r.files, JSON.stringify(r));
-  const { open } = await import("../src/memory/sqlite.mjs");
+  const { open } = await import("agent-daemon-memory/src/memory/sqlite.mjs");
   closeDb();
   let h = await open({ dbPath: path.join(root, "episodic.db") });
   assert.equal(h.all("SELECT 1 FROM learnings WHERE provenance = 'instruction-file'").length, 0);
@@ -257,8 +257,8 @@ test("a store that can't be written: one line saying so, code 1, no stack", asyn
 
 test("the history saves, then the files fail: the saved part is summed up, the failure named, code 1", async () => {
   freshRoot();
-  const { open } = await import("../src/memory/sqlite.mjs");
-  const { projectSlug } = await import("../src/memory/episodic.mjs");
+  const { open } = await import("agent-daemon-memory/src/memory/sqlite.mjs");
+  const { projectSlug } = await import("agent-daemon-memory/src/memory/episodic.mjs");
   fs.mkdirSync(root, { recursive: true });
   const real = await open({ dbPath: path.join(root, "part.db") });
   let n = 0;

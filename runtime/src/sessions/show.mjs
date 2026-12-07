@@ -2,7 +2,7 @@
 // read-only. Bindings (which home, thread and target ran), turns (who started them, how
 // they ended) and each turn's tool calls with their effect and status.
 
-import { adRoot } from "../ad-root.mjs";
+import { adRoot } from "agent-daemon-memory/src/ad-root.mjs";
 import { readLedger } from "./ledger.mjs";
 import { readIndex } from "./index.mjs";
 

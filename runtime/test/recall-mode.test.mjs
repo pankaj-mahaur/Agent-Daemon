@@ -17,7 +17,7 @@ for (const k of ["AD_MEMORY_DB", "AD_MEMORY_PROJECT", "CLAUDE_PROJECT_DIR", "AD_
 after(async () => {
   // A context job the hooks started may still run git in a project folder, and a store
   // may be open: both block the delete on Windows (EBUSY). Wait for them, then delete.
-  (await import("../src/memory/episodic.mjs")).closeDb();
+  (await import("agent-daemon-memory/src/memory/episodic.mjs")).closeDb();
   assert.ok(await waitForRecallJobs(AD), "the context jobs ended");
   assert.deepEqual(cwdsUnder(ROOT), [], "no process works inside the temp folder");
   assert.deepEqual(await openFilesUnder(ROOT), [], "no file under the temp folder is still open");
@@ -28,17 +28,17 @@ const H = await import("../testkit/recall-hook.mjs");
 const { waitForRecallJobs, cwdsUnder } = await import("../testkit/recall-jobs.mjs");
 const { openFilesUnder } = await import("../testkit/open-files.mjs");
 
-const { memoryVerbMain } = await import("../src/memory/memory-cli.mjs");
+const { memoryVerbMain } = await import("agent-daemon-memory/src/memory/memory-cli.mjs");
 const { testReviewToken } = await import("../testkit/memory-trust.mjs");
-const { recallMode } = await import("../src/memory/recall-mode.mjs");
-const ep = await import("../src/memory/episodic.mjs");
+const { recallMode } = await import("agent-daemon-memory/src/memory/recall-mode.mjs");
+const ep = await import("agent-daemon-memory/src/memory/episodic.mjs");
 
 let P;
 before(async () => {
   if (!H.hasGit) return;
   P = fs.realpathSync.native(H.gitProject(path.join(ROOT, "work", "app"), "feat/refunds"));
   // A fresh repo context: these tests need no context job.
-  (await import("../src/memory/recall-context.mjs")).writeContext(P, { branch: "feat/refunds", paths: ["app/refunds/bulk_issuer.rb"], commits: ["bulk refunds"] }, { root: AD });
+  (await import("agent-daemon-memory/src/memory/recall-context.mjs")).writeContext(P, { branch: "feat/refunds", paths: ["app/refunds/bulk_issuer.rb"], commits: ["bulk refunds"] }, { root: AD });
   const S = await H.projectStore(P);
   S.add({ text: "refunds go through the BulkIssuer job", created_at: new Date().toISOString(), accepted_at: new Date().toISOString() });
   S.close();
@@ -55,7 +55,7 @@ test("without the token recall can't be turned off, nor back on", { skip: !H.has
   const off = await config(["recall", "off"], null);
   assert.equal(off.code, 2);
   assert.match(off.text, /recall stays as it is/);
-  const { projectIdOf } = await import("../src/memory/projects.mjs");
+  const { projectIdOf } = await import("agent-daemon-memory/src/memory/projects.mjs");
   assert.equal(recallMode(off.handle, projectIdOf(P)), "on");
   const turnedOff = await config(["recall", "off"], testReviewToken());
   assert.equal(turnedOff.code, 0);

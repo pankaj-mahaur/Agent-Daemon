@@ -15,13 +15,13 @@ process.env.USERPROFILE = HOME;
 process.env.AD_ROOT = path.join(HOME, ".agent-daemon");
 for (const k of ["AD_MEMORY_DB", "AD_MEMORY_PROJECT", "CLAUDE_PROJECT_DIR"]) delete process.env[k];
 after(async () => {
-  (await import("../src/memory/episodic.mjs")).closeDb();
+  (await import("agent-daemon-memory/src/memory/episodic.mjs")).closeDb();
   await fs.rm(HOME, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 });
 
-const ep = await import("../src/memory/episodic.mjs");
+const ep = await import("agent-daemon-memory/src/memory/episodic.mjs");
 const { acceptLearnings } = await import("../testkit/memory-trust.mjs");
-const { memoryReport, renderReport } = await import("../src/memory/report.mjs");
+const { memoryReport, renderReport } = await import("agent-daemon-memory/src/memory/report.mjs");
 const CLI = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "src", "cli.mjs");
 const NOW = Date.parse("2026-10-19T12:00:00Z");
 const ts = "2026-10-15T00:00:00.000Z";

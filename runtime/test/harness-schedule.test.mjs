@@ -143,8 +143,8 @@ test("cmdSchedule add / list / disable / remove", async () => {
 import { spawn as spawnProc } from "node:child_process";
 import { mkdirSync as mkdirP, utimesSync as setTimes, writeFileSync as writeF } from "node:fs";
 import { jobLocked } from "../src/harness/schedule.mjs";
-import { acquireLock as takeLock } from "../src/lock.mjs";
-import { identityOf as osIdentityOf } from "../src/process-identity.mjs";
+import { acquireLock as takeLock } from "agent-daemon-memory/src/lock.mjs";
+import { identityOf as osIdentityOf } from "agent-daemon-memory/src/process-identity.mjs";
 
 const lockDirFor = (home) => join(home, ".agent-daemon", "schedule-locks");
 const aged = (file) => { const t = new Date(Date.now() - 600_000); setTimes(file, t, t); };

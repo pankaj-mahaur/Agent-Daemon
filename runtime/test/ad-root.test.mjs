@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import path from "node:path";
-import { adPackageRoot, adRoot, legacyAdRoots } from "../src/ad-root.mjs";
+import { adPackageRoot, adRoot, legacyAdRoots } from "agent-daemon-memory/src/ad-root.mjs";
 import { defaultRoot } from "../src/engine/codex/home-resolve.mjs";
 
 const abs = (...p) => path.resolve(path.sep, ...p);

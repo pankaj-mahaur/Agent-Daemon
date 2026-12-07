@@ -17,7 +17,7 @@ import { createInterface } from "node:readline";
 import { approvalResponse, isApprovalMethod } from "./approvals.mjs";
 import { engineError } from "./errors.mjs";
 import { codexEnv } from "./home.mjs";
-import { systemTool } from "../../safe-spawn.mjs";
+import { systemTool } from "agent-daemon-memory/src/safe-spawn.mjs";
 
 export { engineError };
 

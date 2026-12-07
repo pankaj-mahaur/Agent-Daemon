@@ -23,14 +23,14 @@ process.env.HOME = ROOT;
 process.env.USERPROFILE = ROOT;
 for (const k of ["AD_ROOT", "AD_MEMORY_DB", "AD_MEMORY_PROJECT", "CLAUDE_PROJECT_DIR", "AD_TOOL_SHELL"]) delete process.env[k];
 
-const { open } = await import("../src/memory/sqlite.mjs");
-const svc = await import("../src/memory/review-service.mjs");
-const rules = await import("../src/memory/rules-service.mjs");
-const { rebuildGuards } = await import("../src/memory/guards-build.mjs");
-const { loadGuards, consumedDir } = await import("../src/hooks/guards.mjs");
-const { toolBefore } = await import("../src/hooks/tool-before.mjs");
-const { readRuleEvents } = await import("../src/hooks/rule-events.mjs");
-const { allowability, allowOnceView } = await import("../src/hooks/allow-once.mjs");
+const { open } = await import("agent-daemon-memory/src/memory/sqlite.mjs");
+const svc = await import("agent-daemon-memory/src/memory/review-service.mjs");
+const rules = await import("agent-daemon-memory/src/memory/rules-service.mjs");
+const { rebuildGuards } = await import("agent-daemon-memory/src/memory/guards-build.mjs");
+const { loadGuards, consumedDir } = await import("agent-daemon-memory/src/hooks/guards.mjs");
+const { toolBefore } = await import("agent-daemon-memory/src/hooks/tool-before.mjs");
+const { readRuleEvents } = await import("agent-daemon-memory/src/hooks/rule-events.mjs");
+const { allowability, allowOnceView } = await import("agent-daemon-memory/src/hooks/allow-once.mjs");
 const { testReviewToken } = await import("../testkit/memory-trust.mjs");
 
 const HOOK = fileURLToPath(new URL("../bin/hook.mjs", import.meta.url));
@@ -43,7 +43,7 @@ after(async () => {
       // closed already
     }
   }
-  (await import("../src/memory/episodic.mjs")).closeDb();
+  (await import("agent-daemon-memory/src/memory/episodic.mjs")).closeDb();
   const left = await openFilesUnder(ROOT);
   fs.rmSync(ROOT, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   assert.deepEqual(left, [], "every database is closed before the folder goes (Windows: EBUSY)");
@@ -218,8 +218,8 @@ test("spawned: two racing hooks for an allowed-once call let exactly one through
   assert.equal(passed.length, 1, outs.join("\n"));
 });
 
-const { tryAllowOnce } = await import("../src/hooks/allow-once.mjs");
-const { guardsPath, activePath } = await import("../src/hooks/guards.mjs");
+const { tryAllowOnce } = await import("agent-daemon-memory/src/hooks/allow-once.mjs");
+const { guardsPath, activePath } = await import("agent-daemon-memory/src/hooks/guards.mjs");
 
 test("tryAllowOnce: the exclusive create decides, in sorted nonce order, on the full hash and the project", () => {
   const dir = path.join(ROOT, `t-${++n}`);

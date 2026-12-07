@@ -18,10 +18,10 @@ after(() => {
   for (const d of made) fs.rmSync(d, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 });
 
-const { makeContext, install } = await import("../src/memory-install/install.mjs");
-const { accept, parseAcceptFlags, claudeSurface, RECORD_FIELDS, ACCEPT_SCHEMA, NEXT_STEP } = await import("../src/memory-install/accept.mjs");
-const { main } = await import("../src/memory-install/cli.mjs");
-const { PRODUCT } = await import("../src/product.mjs");
+const { makeContext, install } = await import("agent-daemon-memory/src/memory-install/install.mjs");
+const { accept, parseAcceptFlags, claudeSurface, RECORD_FIELDS, ACCEPT_SCHEMA, NEXT_STEP } = await import("agent-daemon-memory/src/memory-install/accept.mjs");
+const { main } = await import("agent-daemon-memory/src/memory-install/cli.mjs");
+const { PRODUCT } = await import("agent-daemon-memory/src/product.mjs");
 
 /** A fake home and ad root; codex: an installed MCP entry; plugin: Claude Code's plugin, served by this clone. */
 async function home({ codex = false, plugin = false, hosts = [], env: extraEnv = {} } = {}) {
@@ -52,12 +52,12 @@ async function home({ codex = false, plugin = false, hosts = [], env: extraEnv =
     fs.mkdirSync(path.join(installPath, "server", "bin"), { recursive: true });
     fs.writeFileSync(path.join(installPath, "server", "bin", "hook.mjs"), "");
     // The plugin's server, standing in for the bundled one: this clone's CLI serves.
-    const cli = pathToFileURL(path.join(HERE, "..", "src", "memory-install", "cli.mjs")).href;
+    const cli = pathToFileURL(fileURLToPath(import.meta.resolve("agent-daemon-memory/src/memory-install/cli.mjs"))).href;
     fs.writeFileSync(path.join(installPath, "server", "server.mjs"), `const { main } = await import(${JSON.stringify(cli)});\nawait main();\n`);
     fs.writeFileSync(path.join(h, ".claude", "plugins", "installed_plugins.json"), JSON.stringify({ version: 2, plugins: { [id]: [{ scope: "user", installPath, version: "3.2.0" }] } }));
   }
   // The user's store exists before accept runs, with a project of theirs in it.
-  const { open } = await import("../src/memory/sqlite.mjs");
+  const { open } = await import("agent-daemon-memory/src/memory/sqlite.mjs");
   fs.mkdirSync(env.AD_ROOT, { recursive: true });
   const db = await open({ dbPath: path.join(env.AD_ROOT, "episodic.db"), prefer: "node:sqlite" });
   db?.close();
@@ -242,7 +242,7 @@ test("ad's clone routes `ad memory accept` to the package CLI", () => {
 });
 
 test("cleanup never fails accept: a held probe folder is reported, with retries asked for", async () => {
-  const { removeProbe } = await import("../src/memory-install/accept.mjs");
+  const { removeProbe } = await import("agent-daemon-memory/src/memory-install/accept.mjs");
   const calls = [];
   const busy = (dir, o) => {
     calls.push(o);
@@ -269,7 +269,7 @@ test("cleanup never fails accept: a held probe folder is reported, with retries 
 });
 
 test("smoke resolves only after the server has exited (Windows keeps a live child's folder locked)", async () => {
-  const { smoke } = await import("../src/memory-install/doctor.mjs");
+  const { smoke } = await import("agent-daemon-memory/src/memory-install/doctor.mjs");
   const dir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), "ad-accept-smoke-")));
   made.push(dir);
   const pidFile = path.join(dir, "pid");

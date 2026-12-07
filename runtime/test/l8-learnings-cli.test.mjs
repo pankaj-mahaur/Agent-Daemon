@@ -16,12 +16,12 @@ process.env.HOME = ROOT;
 process.env.USERPROFILE = ROOT;
 for (const k of ["AD_ROOT", "AD_MEMORY_DB", "AD_MEMORY_PROJECT", "CLAUDE_PROJECT_DIR", "AD_TOOL_SHELL"]) delete process.env[k];
 
-const { open } = await import("../src/memory/sqlite.mjs");
-const ep = await import("../src/memory/episodic.mjs");
-const { recordEvent } = await import("../src/memory/l5-tables.mjs");
-const { learningsMain } = await import("../src/memory/learnings-cli.mjs");
+const { open } = await import("agent-daemon-memory/src/memory/sqlite.mjs");
+const ep = await import("agent-daemon-memory/src/memory/episodic.mjs");
+const { recordEvent } = await import("agent-daemon-memory/src/memory/l5-tables.mjs");
+const { learningsMain } = await import("agent-daemon-memory/src/memory/learnings-cli.mjs");
 const { testReviewToken } = await import("../testkit/memory-trust.mjs");
-const svc = await import("../src/memory/review-service.mjs");
+const svc = await import("agent-daemon-memory/src/memory/review-service.mjs");
 
 // No test may reach a real terminal or editor: on Windows a console handle (CONIN$) opens
 // even under CI and a read on it waits forever. Each call injects these (a test that needs
@@ -160,7 +160,7 @@ test("from the agent's shell: note text is neutral and nothing printed names a l
   assert.match(mine.text, /rules rm 7  ?evil/);
   assert.doesNotMatch(mine.text, /\u{202E}/u);
   // Who is the agent: AD_TOOL_SHELL=1 is never the user's own terminal.
-  const { ownTerminal } = await import("../src/memory/learnings-cli.mjs");
+  const { ownTerminal } = await import("agent-daemon-memory/src/memory/learnings-cli.mjs");
   assert.equal(await ownTerminal({ env: { AD_TOOL_SHELL: "1" }, isTTY: () => true, ancestry: () => ({ verdict: "terminal" }) }), false);
   assert.equal(await ownTerminal({ env: {}, isTTY: () => false, ancestry: () => ({ verdict: "terminal" }) }), false);
   assert.equal(await ownTerminal({ env: {}, isTTY: () => true, ancestry: () => ({ verdict: "agent", agent: "claude" }) }), false);

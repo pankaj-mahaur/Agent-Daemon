@@ -9,10 +9,10 @@
 
 import path from "node:path";
 import { refuseInAgentShell, confirmTyped } from "../security/agent-shell.mjs";
-import { neutralizeText } from "../digest/sanitize.mjs";
-import { backfillProjectIds, unassignedCounts } from "./project-db.mjs";
-import { resolveProject } from "./projects.mjs";
-import { PROJECT_TABLES } from "./tables.mjs";
+import { neutralizeText } from "agent-daemon-memory/src/digest/sanitize.mjs";
+import { backfillProjectIds, unassignedCounts } from "agent-daemon-memory/src/memory/project-db.mjs";
+import { resolveProject } from "agent-daemon-memory/src/memory/projects.mjs";
+import { PROJECT_TABLES } from "agent-daemon-memory/src/memory/tables.mjs";
 
 const preview = (t) => neutralizeText(String(t ?? "")).replace(/\s+/g, " ").trim().slice(0, 120);
 

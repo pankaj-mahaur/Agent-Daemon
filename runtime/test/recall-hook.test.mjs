@@ -28,8 +28,8 @@ const H = await import("../testkit/recall-hook.mjs");
 const { waitForRecallJobs, cwdsUnder } = await import("../testkit/recall-jobs.mjs");
 const { openFilesUnder } = await import("../testkit/open-files.mjs");
 
-const { estimateTokens, UNTRUSTED_LINE } = await import("../src/memory/recall-render.mjs");
-const { writeContext } = await import("../src/memory/recall-context.mjs");
+const { estimateTokens, UNTRUSTED_LINE } = await import("agent-daemon-memory/src/memory/recall-render.mjs");
+const { writeContext } = await import("agent-daemon-memory/src/memory/recall-context.mjs");
 
 const DAY = 86_400_000;
 const ago = (d) => new Date(Date.now() - d * DAY).toISOString();
@@ -68,7 +68,7 @@ before(async () => {
 after(async () => {
   // A context job the hooks started may still run git in a project folder, and a store
   // may be open: both block the delete on Windows (EBUSY). Wait for them, then delete.
-  (await import("../src/memory/episodic.mjs")).closeDb();
+  (await import("agent-daemon-memory/src/memory/episodic.mjs")).closeDb();
   assert.ok(await waitForRecallJobs(AD), "the context jobs ended");
   assert.deepEqual(cwdsUnder(ROOT), [], "no process works inside the temp folder");
   assert.deepEqual(await openFilesUnder(ROOT), [], "no file under the temp folder is still open");
@@ -164,7 +164,7 @@ test("the hook never runs git; it starts the context job, and the next session u
     assert.deepEqual(fs.readdirSync(path.join(AD, "recall", "jobs")).filter((f) => /^\d+$/.test(f)).filter((pid) => { try { process.kill(Number(pid), 0); return true; } catch { return false; } }), []);
     assert.deepEqual(cwdsUnder(p2), [], "nothing works inside the project folder any more");
     // the job writes the cache in the background
-    const { readContext } = await import("../src/memory/recall-context.mjs");
+    const { readContext } = await import("agent-daemon-memory/src/memory/recall-context.mjs");
     let ctx;
     for (let i = 0; i < 100; i++) {
       ctx = readContext(p2, { root: AD });
@@ -180,7 +180,7 @@ test("the hook never runs git; it starts the context job, and the next session u
 
 test("strict mode: no provisional note", { skip }, async () => {
   const S3 = await H.projectStore(P);
-  const { setReviewStrict } = await import("../src/memory/review-mode.mjs");
+  const { setReviewStrict } = await import("agent-daemon-memory/src/memory/review-mode.mjs");
   const late = S3.add({ text: "refund specs need the payments queue running", status: "provisional", status_at: ago(0), provenance: "user-prompt" });
   setReviewStrict(S3.handle);
   const late2 = S3.add({ text: "refund job retries back off exponentially", status: "provisional", status_at: ago(0), provenance: "user-prompt" });
@@ -234,7 +234,7 @@ test("two entries for one prompt deliver prompt recall once", { skip }, () => {
 test("the memory product's whole session start and a prompt leave a repo with a committed .agent-daemon/ unchanged", { skip }, async () => {
   const repo = real(H.gitProject(path.join(ROOT, "work", "shipped"), "main"));
   // The user's own capture folder outside the repo, already there (adoption would move it in).
-  const { outsideDir } = await import("../src/memory/project-dir.mjs");
+  const { outsideDir } = await import("agent-daemon-memory/src/memory/project-dir.mjs");
   const outside = outsideDir(repo);
   fs.mkdirSync(outside, { recursive: true });
   fs.writeFileSync(path.join(outside, "learning-journal.jsonl"), JSON.stringify({ ts: new Date().toISOString(), type: "correction", text: "the user's own outside note about tabs", evidence_quote: "x", confidence: 0.7, sessionId: "old" }) + "\n");
@@ -270,7 +270,7 @@ test("the memory product's whole session start and a prompt leave a repo with a 
 });
 
 test("the recall command: a topic gets the matching notes for the model and the user's list with a working command; pending only as a count", { skip }, async () => {
-  const { PRODUCT } = await import("../src/product.mjs");
+  const { PRODUCT } = await import("agent-daemon-memory/src/product.mjs");
   const r = H.runHook("prompt.submit", promptPayload(P, "rc-1", `/${PRODUCT.plugin}:recall refunds bulk issuer`), { host: "plugin", project: P });
   assert.equal(r.status, 0, r.stderr);
   assert.ok(r.context.includes(`recall: refunds bulk issuer`), r.context.slice(0, 200));
@@ -288,7 +288,7 @@ test("the recall command: a topic gets the matching notes for the model and the 
 });
 
 test("the recall command without a topic lists what this session received", { skip }, async () => {
-  const { PRODUCT } = await import("../src/product.mjs");
+  const { PRODUCT } = await import("agent-daemon-memory/src/product.mjs");
   H.runHook("session.start", H.sessionStart(P, "rc-2"), { host: "plugin", project: P });
   const r = H.runHook("prompt.submit", promptPayload(P, "rc-2", `/${PRODUCT.plugin}:recall`), { host: "plugin", project: P });
   assert.match(r.message, /this session received:/);

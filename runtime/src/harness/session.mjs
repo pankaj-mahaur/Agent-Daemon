@@ -33,7 +33,7 @@ import { mkdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } 
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { DEFAULT_APPROVAL_POLICY, DEFAULT_SANDBOX, engineEvents, engineHome, isAutoModel, engineErrorText, engineErrorDetail, engineNoticeText, switchThread } from "../engine/index.mjs";
-import { acquireLock, DEFAULT_LOCK_DIR, defaultLockDir } from "../lock.mjs";
+import { acquireLock, DEFAULT_LOCK_DIR, defaultLockDir } from "agent-daemon-memory/src/lock.mjs";
 import { homeCdRefusal } from "../engine/attribution.mjs";
 import { mergeRateLimits } from "../providers/quota.mjs";
 

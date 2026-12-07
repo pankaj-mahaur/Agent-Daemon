@@ -180,10 +180,10 @@ export async function cmdMemoryRedact(ref, { out = process.stdout, err = process
     err.write("ad memory redact needs your own terminal (it asks you to type the row to confirm).\n");
     return 2;
   }
-  const { tableByName } = await import("../memory/tables.mjs");
-  const { findSecrets, redactSecrets } = await import("../security/secret-patterns.mjs");
-  const { openDatabase } = await import("../memory/driver.mjs");
-  const { defaultDbPath } = await import("../memory/sqlite.mjs");
+  const { tableByName } = await import("agent-daemon-memory/src/memory/tables.mjs");
+  const { findSecrets, redactSecrets } = await import("agent-daemon-memory/src/security/secret-patterns.mjs");
+  const { openDatabase } = await import("agent-daemon-memory/src/memory/driver.mjs");
+  const { defaultDbPath } = await import("agent-daemon-memory/src/memory/sqlite.mjs");
   const reg = tableByName(m[1]);
   if (!reg?.textColumns.length) {
     err.write(`${m[1]} has no text ad screens for keys.\n`);

@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import * as ep from "../src/memory/episodic.mjs";
+import * as ep from "agent-daemon-memory/src/memory/episodic.mjs";
 import { acceptAllPending, testReviewToken } from "../testkit/memory-trust.mjs";
 
 // One shared episodic module — closeDb() between tests resets the singleton

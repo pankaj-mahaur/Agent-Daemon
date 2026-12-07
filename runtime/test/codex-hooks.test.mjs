@@ -13,15 +13,15 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { codexHooksForProfile, psQuote, shQuote } from "../src/engine/codex/hooks-config.mjs";
-import { HOOK_PATH } from "../src/hooks/routes.mjs";
-import { normalizeEngineInput, patchPaths, renderDecision } from "../src/hooks/io.mjs";
+import { HOOK_PATH } from "agent-daemon-memory/src/hooks/routes.mjs";
+import { normalizeEngineInput, patchPaths, renderDecision } from "agent-daemon-memory/src/hooks/io.mjs";
 import { ensureHarnessSetup, installedProfile, MEMORY_SERVER_ID, mergeManagedBlock, renderHarnessBlock } from "../src/harness/setup.mjs";
 import { detachedDigestArgs, spawnDetachedDigest } from "../src/hooks/session-end-digest.mjs";
-import { digestArgs } from "../src/hooks/engine-session-end.mjs";
+import { digestArgs } from "agent-daemon-memory/src/hooks/engine-session-end.mjs";
 import { createEngine } from "../src/engine/index.mjs";
 
 const CLI = fileURLToPath(new URL("../src/cli.mjs", import.meta.url));
-const SESSION_END_SCRIPT = fileURLToPath(new URL("../src/hooks/engine-session-end.mjs", import.meta.url));
+const SESSION_END_SCRIPT = fileURLToPath(new URL(import.meta.resolve("agent-daemon-memory/src/hooks/engine-session-end.mjs")));
 const FAKE = fileURLToPath(new URL("../testkit/fake-codex-app-server.mjs", import.meta.url));
 
 function runNode(args, stdinObj) {
@@ -310,7 +310,7 @@ test("the managed AGENTS.md names the agent and its sign-in, with no engine name
 });
 
 test("hookHost reads AD_HOOK_HOST with the old value as an alias", async () => {
-  const { hookHost } = await import("../src/hooks/io.mjs");
+  const { hookHost } = await import("agent-daemon-memory/src/hooks/io.mjs");
   const prev = process.env.AD_HOOK_HOST;
   try {
     process.env.AD_HOOK_HOST = "codex";

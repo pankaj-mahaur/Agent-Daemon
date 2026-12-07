@@ -7,8 +7,8 @@
 // handing the terminal to another program) is built here as `actions`.
 
 import { spawn, execFile } from "node:child_process";
-import { editorCommand, resolveGit, resolvedArgv } from "../safe-spawn.mjs";
-import { editInEditor } from "../edit-text.mjs";
+import { editorCommand, resolveGit, resolvedArgv } from "agent-daemon-memory/src/safe-spawn.mjs";
+import { editInEditor } from "agent-daemon-memory/src/edit-text.mjs";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { homedir, hostname } from "node:os";
 import path from "node:path";
@@ -48,7 +48,7 @@ import { harnessIdentity, skillRoots } from "../harness/setup.mjs";
 import { setSyntaxTheme } from "./view/highlight.mjs";
 import { homeFolderAllowed, recentProjects } from "../harness/home-folder.mjs";
 import { launcherItems, LAUNCHER_TITLE } from "./home-launcher.mjs";
-import { projectDataDir } from "../memory/project-dir.mjs";
+import { projectDataDir } from "agent-daemon-memory/src/memory/project-dir.mjs";
 import { homeFolderRefusal, homeLauncherWhy, homeTrustSkippedNote } from "../engine/attribution.mjs";
 import { gatewayReason } from "../harness/gateway-runtime.mjs";
 
@@ -561,7 +561,7 @@ export async function cmdTui(opts = {}) {
     let memoryLine = "not set up";
     try {
       if (opts.memory === false) throw new Error("off");
-      const { stats } = await import("../memory/episodic.mjs");
+      const { stats } = await import("agent-daemon-memory/src/memory/episodic.mjs");
       const s = await stats();
       if (s.driver) memoryLine = `${s.counts.learnings} learnings`;
     } catch {
@@ -633,7 +633,7 @@ export async function cmdTui(opts = {}) {
     for (const detail of setupDetails.slice(-50)) session.state.notices.push({ level: "info", code: "startup.details", message: "Engine startup details. Details: /warnings", detail, at: Date.now() });
     if (session.state.notices.length > 50) session.state.notices.splice(0, session.state.notices.length - 50);
 
-    const adMemory = opts.memory === false ? null : await import("../memory/episodic.mjs").catch(() => null);
+    const adMemory = opts.memory === false ? null : await import("agent-daemon-memory/src/memory/episodic.mjs").catch(() => null);
     let ad = createAdLayer({ cwd, home: opts.adHome ?? homedir(), memory: adMemory, cli: CLI });
     const overdue = await ad.schedulerWarning().catch(() => null);
     if (overdue) intro.push(truncate([{ text: `  ${overdue}`, style: T.warning }], Math.max(10, io.size().cols - 2)));
@@ -757,8 +757,8 @@ export async function cmdTui(opts = {}) {
       gitDiff: () => gitDiff(cwd),
       // The user's own words: stored active in this project (never global).
       remember: opts.memory === false ? undefined : async (text) => {
-        const { insertLearning, projectSlug } = await import("../memory/episodic.mjs");
-        const { redactSecrets } = await import("../security/secret-patterns.mjs");
+        const { insertLearning, projectSlug } = await import("agent-daemon-memory/src/memory/episodic.mjs");
+        const { redactSecrets } = await import("agent-daemon-memory/src/security/secret-patterns.mjs");
         const r = redactSecrets(text);
         await insertLearning({ category: "pattern", text: r.text, projectSlug: projectSlug(cwd), confidence: 0.9, evidence: "ad tui /remember", tags: ["remember"], origin: "user" });
         return r;

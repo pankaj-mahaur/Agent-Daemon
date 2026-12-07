@@ -26,9 +26,9 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
-import { HOOK_PATH } from "../src/hooks/routes.mjs";
-import { writeGuards } from "../src/hooks/guards.mjs";
-import { open } from "../src/memory/sqlite.mjs";
+import { HOOK_PATH } from "agent-daemon-memory/src/hooks/routes.mjs";
+import { writeGuards } from "agent-daemon-memory/src/hooks/guards.mjs";
+import { open } from "agent-daemon-memory/src/memory/sqlite.mjs";
 
 const OS = process.platform === "win32" ? "windows" : process.platform === "darwin" ? "macos" : "linux";
 const BUDGET_MS = {
@@ -132,7 +132,7 @@ test("hook latency through the stable launcher (L3): the same budgets, the extra
   try {
     (await open({ dbPath: path.join(fx.root, "episodic.db"), noMigrate: false }))?.close();
     // The launcher folder as install writes it, with this checkout registered as the clone dist.
-    const { installLauncher, makeContext } = await import("../src/memory-install/install.mjs");
+    const { installLauncher, makeContext } = await import("agent-daemon-memory/src/memory-install/install.mjs");
     const runtime = path.resolve(path.dirname(HOOK_PATH), "..");
     installLauncher(makeContext({ env: fx.env, home: fx.home, root: fx.root, packageRoot: runtime, viaLauncher: false, out: () => {} }));
     const launcher = path.join(fx.root, "memory", "launch", "run.mjs");

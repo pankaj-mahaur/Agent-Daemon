@@ -8,7 +8,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { markOwnFolder } from "../src/memory/projects.mjs";
+import { markOwnFolder } from "agent-daemon-memory/src/memory/projects.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const CLI = path.resolve(HERE, "..", "src", "cli.mjs");

@@ -12,8 +12,8 @@
 
 import fs from "node:fs";
 import path from "node:path";
-import { openDatabase } from "../memory/driver.mjs";
-import { TABLES } from "../memory/tables.mjs";
+import { openDatabase } from "agent-daemon-memory/src/memory/driver.mjs";
+import { TABLES } from "agent-daemon-memory/src/memory/tables.mjs";
 
 const EXPORTED = new Set(TABLES.filter((t) => t.export !== "exclude").map((t) => t.name));
 const NEVER_TRAVEL = { user_facts: new Set(["projects", "project_ids", "promoted_at"]) };
@@ -22,7 +22,7 @@ const EXPORT_ONLY = { user_facts: new Set(["export_project"]) };
 let cached = null;
 export async function adColumns(dir) {
   if (cached) return cached;
-  const { open } = await import("../memory/sqlite.mjs");
+  const { open } = await import("agent-daemon-memory/src/memory/sqlite.mjs");
   const file = path.join(dir, `schema-${process.pid}.db`);
   const db = await open({ dbPath: file });
   const out = new Map();

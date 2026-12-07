@@ -10,10 +10,10 @@ import { mkdtempSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSy
 import { tmpdir, userInfo } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { acquireLock, liveLocks } from "../src/lock.mjs";
-import { classifyHolder, identityOf, parseLstart } from "../src/process-identity.mjs";
+import { acquireLock, liveLocks } from "agent-daemon-memory/src/lock.mjs";
+import { classifyHolder, identityOf, parseLstart } from "agent-daemon-memory/src/process-identity.mjs";
 
-const LOCK_URL = pathToFileURL(fileURLToPath(new URL("../src/lock.mjs", import.meta.url))).href;
+const LOCK_URL = pathToFileURL(fileURLToPath(new URL(import.meta.resolve("agent-daemon-memory/src/lock.mjs")))).href;
 const isWin = process.platform === "win32";
 const tempDir = () => mkdtempSync(join(tmpdir(), "ad-lockid-"));
 const longChild = () => spawn(process.execPath, ["-e", "setTimeout(() => {}, 120000)"], { stdio: "ignore" });

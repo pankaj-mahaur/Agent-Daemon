@@ -20,7 +20,7 @@ import { ARM_MS, createChoice, createConfirm, createRequestModal, createTextProm
 import { whoOf } from "../harness/auth-list-view.mjs";
 import { accountName, providerDisplay } from "../auth/accounts/target.mjs";
 import { PROVIDER_PRESETS } from "../providers/registry.mjs";
-import { PLAN_CLEAR_CONTEXT_PREFIX } from "../hooks/generated-prompts.mjs";
+import { PLAN_CLEAR_CONTEXT_PREFIX } from "agent-daemon-memory/src/hooks/generated-prompts.mjs";
 import { sanitize } from "./terminal/sanitize.mjs";
 import { lineWidth, restyle, truncate, withPrefix } from "./terminal/text.mjs";
 import { INIT_PROMPT } from "./init-prompt.mjs";

@@ -21,10 +21,10 @@ process.env.USERPROFILE = TMP;
 for (const k of ["AD_ROOT", "AD_MEMORY_DB", "CLAUDE_PROJECT_DIR", "AD_TOOL_SHELL", "AD_HOOK_HOST"]) delete process.env[k];
 after(() => fs.rmSync(TMP, { recursive: true, force: true, maxRetries: 30, retryDelay: 100 }));
 
-const D = await import("../src/memory/launch/dists.mjs");
-const { installLauncher, makeContext } = await import("../src/memory-install/install.mjs");
+const D = await import("agent-daemon-memory/src/memory/launch/dists.mjs");
+const { installLauncher, makeContext } = await import("agent-daemon-memory/src/memory-install/install.mjs");
 const { build } = await import("../scripts/build-memory-package.mjs");
-const { writeGuards, activePath } = await import("../src/hooks/guards.mjs");
+const { writeGuards, activePath } = await import("agent-daemon-memory/src/hooks/guards.mjs");
 
 const OS = process.platform === "win32" ? "windows" : process.platform === "darwin" ? "macos" : "linux";
 const BUDGET_MS = { linux: 150, macos: 200, windows: 400 };

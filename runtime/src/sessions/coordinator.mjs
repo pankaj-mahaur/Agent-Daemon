@@ -20,8 +20,8 @@ import { readIndex, sessionForThread, threadKey, updateIndex } from "./index.mjs
 import { effectOf, innerCommand, settleTurn, toolStatus } from "./effects.mjs";
 import { recoverSwitch } from "./switch.mjs";
 import { classifyTurnError, engineInfo } from "../providers/errors.mjs";
-import { adRoot } from "../ad-root.mjs";
-import { ulid } from "../ids.mjs";
+import { adRoot } from "agent-daemon-memory/src/ad-root.mjs";
+import { ulid } from "agent-daemon-memory/src/ids.mjs";
 
 // As the screen hides it (app.mjs): a prompt with <private> anywhere, an image after it too.
 const PRIVATE = /<private>/;

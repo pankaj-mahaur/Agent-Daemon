@@ -25,7 +25,7 @@ const insideProfile = path.resolve(base).toLowerCase().startsWith(path.resolve(o
 const skip = !wanted ? "set AD_REAL_CLAUDE=1 to install the built plugin into a real Claude Code (temp home)" : insideProfile ? "the temp root is inside your profile: set AD_LIVE_TMP to a folder outside it" : false;
 
 const { build, NAME } = await import("../scripts/build-host-packages.mjs");
-const { PRODUCT } = await import("../src/product.mjs");
+const { PRODUCT } = await import("agent-daemon-memory/src/product.mjs");
 const ID = `${NAME}@${PRODUCT.marketplace}`;
 
 const made = [];
@@ -64,7 +64,7 @@ test("a marketplace install in a temp home passes validate (directory profile) a
   assert.ok(fs.existsSync(path.join(rec.installPath, "server", "bin", "hook.mjs")), "installed with its dispatcher");
   const hooks = JSON.parse(fs.readFileSync(path.join(rec.installPath, "hooks", "hooks.json"), "utf8")).hooks;
   assert.equal(hooks.UserPromptSubmit[0].hooks[0].command, "node", "the exec form survived the install");
-  const d = spawnSync(process.execPath, [path.join(RUNTIME, "src", "memory-install", "cli.mjs"), "doctor", "--json"], { env: { ...env, AD_ROOT: path.join(home, ".agent-daemon") }, cwd: home, encoding: "utf8", timeout: 120_000 });
+  const d = spawnSync(process.execPath, [fileURLToPath(import.meta.resolve("agent-daemon-memory/src/memory-install/cli.mjs")), "doctor", "--json"], { env: { ...env, AD_ROOT: path.join(home, ".agent-daemon") }, cwd: home, encoding: "utf8", timeout: 120_000 });
   const rows = JSON.parse(d.stdout);
   assert.equal(d.status, 0, JSON.stringify(rows.filter((r) => !r.ok)));
   const row = (code) => rows.find((r) => r.code === code);

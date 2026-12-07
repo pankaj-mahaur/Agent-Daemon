@@ -8,7 +8,7 @@
 // The hardening flags prevent hook recursion, auto-memory, and plugin loading.
 
 import fs from "node:fs/promises";
-import { CLAUDE_TOO_OLD, claudeLacksPromptFile, resolveClaude, spawnResolved, withPromptFile } from "./safe-spawn.mjs";
+import { CLAUDE_TOO_OLD, claudeLacksPromptFile, resolveClaude, spawnResolved, withPromptFile } from "agent-daemon-memory/src/safe-spawn.mjs";
 
 /**
  * @typedef {Object} HeadlessOptions

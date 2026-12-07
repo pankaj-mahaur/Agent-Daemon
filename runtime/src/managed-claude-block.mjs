@@ -28,7 +28,7 @@
  * the full manual lives in AD-INSTRUCTIONS.md and must be read before
  * substantial/specialized work.
  */
-import { PRODUCT } from "./product.mjs";
+import { PRODUCT } from "agent-daemon-memory/src/product.mjs";
 
 export function renderManagedClaudeBlock(startMarker, endMarker) {
   return [

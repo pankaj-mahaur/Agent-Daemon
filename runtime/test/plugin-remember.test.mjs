@@ -10,14 +10,14 @@ import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { recordScheduled } from "../src/hooks/prompt-source.mjs";
-import { MAX_REMEMBER } from "../src/hooks/remember.mjs";
-import { projectSlug } from "../src/memory/episodic.mjs";
+import { recordScheduled } from "agent-daemon-memory/src/hooks/prompt-source.mjs";
+import { MAX_REMEMBER } from "agent-daemon-memory/src/hooks/remember.mjs";
+import { projectSlug } from "agent-daemon-memory/src/memory/episodic.mjs";
 
 const RUNTIME = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const { build, NAME } = await import("../scripts/build-host-packages.mjs");
-const { open: openStore, schemaState } = await import("../src/memory/sqlite.mjs");
-const { PRODUCT } = await import("../src/product.mjs");
+const { open: openStore, schemaState } = await import("agent-daemon-memory/src/memory/sqlite.mjs");
+const { PRODUCT } = await import("agent-daemon-memory/src/product.mjs");
 
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), "ad-plugin-remember-"));
 after(() => fs.rmSync(TMP, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }));

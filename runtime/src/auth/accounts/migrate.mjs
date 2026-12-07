@@ -13,7 +13,7 @@
 //   defaults.target     set only when empty: 3.0's active provider and model
 // Nothing is read from auth.json, no home file is moved or written, config.toml is untouched.
 
-import { adRoot } from "../../ad-root.mjs";
+import { adRoot } from "agent-daemon-memory/src/ad-root.mjs";
 import { newAccount, readRegistry, transact } from "./registry.mjs";
 
 /**

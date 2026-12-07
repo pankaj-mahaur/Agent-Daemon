@@ -13,7 +13,7 @@
 
 import fs from "node:fs";
 import path from "node:path";
-import { adRoot } from "../../ad-root.mjs";
+import { adRoot } from "agent-daemon-memory/src/ad-root.mjs";
 import { accountsDir, readRegistry, transact } from "./registry.mjs";
 import { syncLegacyAccounts } from "./migrate.mjs";
 

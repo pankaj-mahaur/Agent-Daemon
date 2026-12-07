@@ -17,11 +17,11 @@ process.env.USERPROFILE = HOME;
 process.env.AD_ROOT = path.join(HOME, ".agent-daemon");
 for (const k of ["AD_MEMORY_DB", "AD_MEMORY_PROJECT", "CLAUDE_PROJECT_DIR", "AD_TOOL_SHELL", "CLAUDE_CONFIG_DIR", "CODEX_HOME"]) delete process.env[k];
 
-const { renderSkillProposal, skillSha } = await import("../src/skills/proposal.mjs");
-const lib = await import("../src/skills/library.mjs");
-const pub = await import("../src/skills/publish.mjs");
-const { writeLedger, readLedger } = await import("../src/memory-install/ledger.mjs");
-const ep = await import("../src/memory/episodic.mjs");
+const { renderSkillProposal, skillSha } = await import("agent-daemon-memory/src/skills/proposal.mjs");
+const lib = await import("agent-daemon-memory/src/skills/library.mjs");
+const pub = await import("agent-daemon-memory/src/skills/publish.mjs");
+const { writeLedger, readLedger } = await import("agent-daemon-memory/src/memory-install/ledger.mjs");
+const ep = await import("agent-daemon-memory/src/memory/episodic.mjs");
 
 before(async () => {
   await ep.db();
@@ -67,7 +67,7 @@ test("accept publishes to the ledger's hosts: their own folder plus ad's marker;
   const ledger = readLedger(ROOT);
   assert.deepEqual(ledger.hosts.codex.skills[s.name], { version: 2, sha256: skillSha(skill(s.name, "B")), path: path.join(codexRoot, s.name) });
   // CODEX_HOME moves Codex's folder.
-  assert.equal((await import("../src/hosts/skill-formats.mjs")).userSkillRoot("codex", { home: HOME, env: { CODEX_HOME: path.join(HOME, "ch") } }), path.join(HOME, "ch", "skills"));
+  assert.equal((await import("agent-daemon-memory/src/hosts/skill-formats.mjs")).userSkillRoot("codex", { home: HOME, env: { CODEX_HOME: path.join(HOME, "ch") } }), path.join(HOME, "ch", "skills"));
 });
 
 test("a host folder changed outside ad is skipped, bytes untouched; --replace backs it up, then replaces", async () => {

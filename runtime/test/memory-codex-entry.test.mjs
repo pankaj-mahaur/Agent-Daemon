@@ -11,9 +11,9 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parse as parseToml } from "smol-toml";
 
-const T = await import("../src/memory-install/edit-toml.mjs");
-const { makeContext, install, uninstall } = await import("../src/memory-install/install.mjs");
-const { readLedger } = await import("../src/memory-install/ledger.mjs");
+const T = await import("agent-daemon-memory/src/memory-install/edit-toml.mjs");
+const { makeContext, install, uninstall } = await import("agent-daemon-memory/src/memory-install/install.mjs");
+const { readLedger } = await import("agent-daemon-memory/src/memory-install/ledger.mjs");
 
 const made = [];
 after(() => {
@@ -166,7 +166,7 @@ test("review: 3.1.0 entries not moved yet run this version, and doctor names the
   const led = readLedger(root);
   led.hosts.cursor.entry.args[1] = path.join(root, "memory", "bin", "launch.mjs");
   fs.writeFileSync(path.join(root, "memory", "install-ledger.json"), JSON.stringify(led));
-  const { doctor } = await import("../src/memory-install/doctor.mjs");
+  const { doctor } = await import("agent-daemon-memory/src/memory-install/doctor.mjs");
   lines.length = 0;
   await doctor({ ctx, json: true });
   const checks = JSON.parse(lines.at(-1));

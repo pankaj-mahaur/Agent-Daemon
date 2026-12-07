@@ -15,7 +15,7 @@ process.env.HOME = ROOT;
 process.env.USERPROFILE = ROOT;
 delete process.env.AD_ROOT;
 
-const ep = await import("../src/memory/episodic.mjs");
+const ep = await import("agent-daemon-memory/src/memory/episodic.mjs");
 const { memoryHeld, heldNotes } = await import("../src/memory/held.mjs");
 
 after(() => {

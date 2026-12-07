@@ -22,7 +22,7 @@ import {
   spawnResolved,
   systemTool,
   withPromptFile,
-} from "../src/safe-spawn.mjs";
+} from "agent-daemon-memory/src/safe-spawn.mjs";
 import { spawnAgent } from "../src/orchestration/spawn.mjs";
 import { createSecretStore, dpapiBackend } from "../src/auth/secrets.mjs";
 

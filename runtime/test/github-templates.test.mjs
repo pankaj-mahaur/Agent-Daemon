@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { SHARE_CATEGORY, shareTemplate } from "../src/memory/weekly.mjs";
+import { SHARE_CATEGORY, shareTemplate } from "agent-daemon-memory/src/memory/weekly.mjs";
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const read = (rel) => readFileSync(path.join(REPO, rel), "utf8");

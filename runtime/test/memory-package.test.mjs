@@ -14,8 +14,8 @@ import { fileURLToPath } from "node:url";
 
 const RUNTIME = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const { build, closure, specifiers, HOOK_ENTRIES } = await import("../scripts/build-memory-package.mjs");
-const { PRODUCT } = await import("../src/product.mjs");
-const { claudeProjectSlug } = await import("../src/mistakes/history.mjs");
+const { PRODUCT } = await import("agent-daemon-memory/src/product.mjs");
+const { claudeProjectSlug } = await import("agent-daemon-memory/src/mistakes/history.mjs");
 const made = [];
 after(() => {
   for (const d of made) fs.rmSync(d, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
@@ -136,10 +136,10 @@ test("the product's names live in one module: no name literal in runtime/src or 
 test("the Codex wire format covers the value ad 2.x wrote for its engine", async () => {
   // hooks/io.mjs reads ENGINE_WIRE_HOSTS instead of the engine adapter's names (they stay out
   // of the shipped trees); the list must keep covering that old value.
-  const { ENGINE_WIRE_HOSTS } = await import("../src/memory/host-ids.mjs");
+  const { ENGINE_WIRE_HOSTS } = await import("agent-daemon-memory/src/memory/host-ids.mjs");
   const { LEGACY } = await import("../src/engine/attribution.mjs");
   assert.ok(ENGINE_WIRE_HOSTS.includes("ad") && ENGINE_WIRE_HOSTS.includes(LEGACY.productValue));
-  const { renderDecision } = await import("../src/hooks/io.mjs");
+  const { renderDecision } = await import("agent-daemon-memory/src/hooks/io.mjs");
   for (const host of ENGINE_WIRE_HOSTS) assert.deepEqual(renderDecision("block", "no", { host, event: "PreToolUse" }).hookSpecificOutput?.permissionDecision, "deny");
   for (const host of ["claude", "claude-code"]) assert.deepEqual(renderDecision("block", "no", { host, event: "PreToolUse" }), { decision: "block", reason: "no" });
 });

@@ -19,10 +19,10 @@ process.env.HOME = ROOT;
 process.env.USERPROFILE = ROOT;
 for (const k of ["AD_ROOT", "AD_MEMORY_DB", "AD_MEMORY_PROJECT", "CLAUDE_PROJECT_DIR", "AD_TOOL_SHELL"]) delete process.env[k];
 
-const { open, normKey } = await import("../src/memory/sqlite.mjs");
-const ep = await import("../src/memory/episodic.mjs");
-const svc = await import("../src/memory/review-service.mjs");
-const { learningsMain } = await import("../src/memory/learnings-cli.mjs");
+const { open, normKey } = await import("agent-daemon-memory/src/memory/sqlite.mjs");
+const ep = await import("agent-daemon-memory/src/memory/episodic.mjs");
+const svc = await import("agent-daemon-memory/src/memory/review-service.mjs");
+const { learningsMain } = await import("agent-daemon-memory/src/memory/learnings-cli.mjs");
 const { testReviewToken } = await import("../testkit/memory-trust.mjs");
 
 // No test may reach a real terminal or editor: on Windows a console handle (CONIN$) opens
@@ -125,7 +125,7 @@ test("unreviewed notes change in place: provisional and held back go back to pen
   }
   assert.equal(row(h, prov).status, "pending");
   assert.deepEqual([row(h, held).status, row(h, held).quarantine_reason, row(h, held).applied_to], ["pending", null, null]);
-  const { pendingSql } = await import("../src/memory/trust.mjs");
+  const { pendingSql } = await import("agent-daemon-memory/src/memory/trust.mjs");
   assert.ok(h.get(`SELECT 1 AS x FROM learnings WHERE id = ? AND ${pendingSql()}`, [legacy]));
 });
 
@@ -160,7 +160,7 @@ test("an accepted note's rule moves to the new row and the rules snapshot is reb
   const h = await store();
   const id = note(h, "use pnpm, not npm", { origin: "user", provenance: "user-prompt" });
   accept(h, id);
-  const { addRule } = await import("../src/memory/rules-service.mjs");
+  const { addRule } = await import("agent-daemon-memory/src/memory/rules-service.mjs");
   const rule = addRule(h, testReviewToken(), { learningId: id, projectId: PID, kind: "command", pattern: { type: "command", program: "npm", subcommands: ["install"] }, reason: "use pnpm", now: NOW });
   const root = path.join(ROOT, "adroot-rules");
   const r = await edit(h, [String(id), "--text", "use pnpm, never npm"], { root });

@@ -7,15 +7,15 @@ import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import path from "node:path";
 import os from "node:os";
-import { appendLearnings, readJournal } from "../src/hooks/journal.mjs";
-import { drainJournal } from "../src/hooks/journal-drain.mjs";
-import { markOwnFolder } from "../src/memory/projects.mjs";
+import { appendLearnings, readJournal } from "agent-daemon-memory/src/hooks/journal.mjs";
+import { drainJournal } from "agent-daemon-memory/src/hooks/journal-drain.mjs";
+import { markOwnFolder } from "agent-daemon-memory/src/memory/projects.mjs";
 
 // Every temp folder this file makes goes when its tests are done (FINAL-PLAN W7).
 const madeTemp = [];
 const track = (dir) => (madeTemp.push(dir), dir);
 after(async () => {
-  (await import("../src/memory/episodic.mjs")).closeDb(); // Windows can't delete an open database
+  (await import("agent-daemon-memory/src/memory/episodic.mjs")).closeDb(); // Windows can't delete an open database
   await removeTempDirs(madeTemp);
 });
 
@@ -69,7 +69,7 @@ test("drain stores a project-scoped pattern as pending; activeContext.md waits f
   // The note waits for review (MCP launch plan L1): accepting it appends it to activeContext.md.
   const active = await fs.readFile(path.join(cwd, ".agent-daemon", "memory", "activeContext.md"), "utf8").catch(() => "");
   assert.doesNotMatch(active, /rebase before pushing/i);
-  const { db } = await import("../src/memory/episodic.mjs");
+  const { db } = await import("agent-daemon-memory/src/memory/episodic.mjs");
   assert.equal((await db()).get("SELECT status FROM learnings WHERE text = ?", ["we always rebase before pushing"])?.status, "pending");
 });
 

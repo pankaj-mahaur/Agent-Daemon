@@ -29,8 +29,8 @@ export function gitProject(dir, branch = "main") {
 
 /** The project's memory keys, as the hook computes them, and a seeding function. */
 export async function projectStore(project) {
-  const { hookProjectKeys } = await import("../src/memory/scope.mjs");
-  const ep = await import("../src/memory/episodic.mjs");
+  const { hookProjectKeys } = await import("agent-daemon-memory/src/memory/scope.mjs");
+  const ep = await import("agent-daemon-memory/src/memory/episodic.mjs");
   const keys = await hookProjectKeys(project);
   const handle = await ep.db();
   const slug = keys.find((k) => !k.startsWith("prj_"));

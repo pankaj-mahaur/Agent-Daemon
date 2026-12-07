@@ -16,14 +16,14 @@ import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import path from "node:path";
 import os from "node:os";
-import { applyLearnings as applyToStore } from "../src/digest/apply.mjs";
-import { appendToMemory } from "../src/digest/proposals.mjs";
+import { applyLearnings as applyToStore } from "agent-daemon-memory/src/digest/apply.mjs";
+import { appendToMemory } from "agent-daemon-memory/src/digest/proposals.mjs";
 
 // Every temp folder this file makes goes when its tests are done (FINAL-PLAN W7).
 const madeTemp = [];
 const track = (dir) => (madeTemp.push(dir), dir);
 after(async () => {
-  (await import("../src/memory/episodic.mjs")).closeDb(); // Windows can't delete an open database
+  (await import("agent-daemon-memory/src/memory/episodic.mjs")).closeDb(); // Windows can't delete an open database
   await removeTempDirs(madeTemp);
 });
 
@@ -196,7 +196,7 @@ test("the digest itself writes no memory file: its notes wait in the store as pe
   assert.equal(r.memoryProjectAppended, 0);
   assert.equal(r.sqliteInserted, 1);
   assert.equal(await fs.readFile(memPath, "utf8"), "# Active context\n\n");
-  const { db } = await import("../src/memory/episodic.mjs");
+  const { db } = await import("agent-daemon-memory/src/memory/episodic.mjs");
   const row = (await db()).get("SELECT status, accepted_by FROM learnings WHERE text = ?", ["always run the linter first"]);
   assert.deepEqual({ ...row }, { status: "pending", accepted_by: null });
 });

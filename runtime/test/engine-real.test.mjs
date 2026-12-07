@@ -19,7 +19,7 @@ import { adaptNotification as adapt } from "../src/engine/codex/events.mjs";
 import { waitFor } from "../testkit/wait.mjs";
 import { experimentalCapabilities } from "../src/engine/codex/surface.mjs";
 import { fileURLToPath } from "node:url";
-import { projectSlug } from "../src/memory/episodic.mjs";
+import { projectSlug } from "agent-daemon-memory/src/memory/episodic.mjs";
 
 const PINNED = resolveCodexCommand({});
 const wanted = process.env.AD_REAL_ENGINE === "1";
@@ -679,7 +679,7 @@ async function memoryWorld() {
   process.env.HOME = fakeHome;
   process.env.USERPROFILE = fakeHome;
   try {
-    const ep = await import(`../src/memory/episodic.mjs?realmem=${Date.now()}`);
+    const ep = await import(`${import.meta.resolve("agent-daemon-memory/src/memory/episodic.mjs")}?realmem=${Date.now()}`);
     await ep.upsertSession({ id: "sa", projectPath: A, startedAt: "2026-10-01T00:00:00Z" });
     await ep.upsertSession({ id: "sb", projectPath: B, startedAt: "2026-10-01T00:00:00Z" });
     await ep.insertLearning({ sessionId: "sa", projectSlug: ep.projectSlug(A), category: "gotcha", text: "ALPHA-ONLY note", confidence: 0.8, origin: "user" });
@@ -734,8 +734,8 @@ test("P5.1: the 2026-07-28 path (feature + CODEX_MCP_PROTOCOL_VERSION): ad's mem
 });
 
 test("P5.7: after an accept in ad review's library, the engine's skills/list shows the accepted description", { skip, timeout: START_TIMEOUT_MS + 60_000 }, async () => {
-  const { renderSkillProposal, skillSha } = await import("../src/skills/proposal.mjs");
-  const { applySkillProposal } = await import("../src/skills/library.mjs");
+  const { renderSkillProposal, skillSha } = await import("agent-daemon-memory/src/skills/proposal.mjs");
+  const { applySkillProposal } = await import("agent-daemon-memory/src/skills/library.mjs");
   const home = mkdtempSync(join(tmpdir(), "ad-real-skill-home-"));
   const env = { AD_ROOT: join(home, ".agent-daemon") };
   const skill = (d) => `---\nname: demo-skill\ndescription: Use when checking the real engine (${d}).\n---\n\n# Demo\n`;

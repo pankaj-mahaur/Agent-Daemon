@@ -22,9 +22,9 @@ process.env.AD_ROOT = path.join(HOME, ".agent-daemon");
 for (const k of ["AD_MEMORY_DB", "AD_MEMORY_PROJECT", "CLAUDE_PROJECT_DIR", "AD_TOOL_SHELL", "AD_HOOK_HOST"]) delete process.env[k];
 
 const CLI = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "src", "cli.mjs");
-const ep = await import("../src/memory/episodic.mjs");
-const { captureExplicit, createLimiter } = await import("../src/memory/capture.mjs");
-const { runInteractiveReview, promoteFact } = await import("../src/review.mjs");
+const ep = await import("agent-daemon-memory/src/memory/episodic.mjs");
+const { captureExplicit, createLimiter } = await import("agent-daemon-memory/src/memory/capture.mjs");
+const { runInteractiveReview, promoteFact } = await import("agent-daemon-memory/src/review.mjs");
 const { driveServer, text } = await import("../testkit/mcp-client.mjs");
 const { acceptFacts, acceptLearnings, TERMINAL } = await import("../testkit/memory-trust.mjs");
 

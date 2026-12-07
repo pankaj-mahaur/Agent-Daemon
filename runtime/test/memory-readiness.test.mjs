@@ -15,17 +15,17 @@ after(() => {
 });
 const SHIM = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..", "testkit", "fake-claude.mjs");
 
-const { makeContext, install } = await import("../src/memory-install/install.mjs");
-const { doctor } = await import("../src/memory-install/doctor.mjs");
-const { readiness, renderReadiness, readinessRows, FEATURES } = await import("../src/memory-install/readiness.mjs");
-const { hookRouteChecks } = await import("../src/hooks/hook-doctor.mjs");
-const { open } = await import("../src/memory/sqlite.mjs");
-const { writeLearning } = await import("../src/memory/episodic.mjs");
+const { makeContext, install } = await import("agent-daemon-memory/src/memory-install/install.mjs");
+const { doctor } = await import("agent-daemon-memory/src/memory-install/doctor.mjs");
+const { readiness, renderReadiness, readinessRows, FEATURES } = await import("agent-daemon-memory/src/memory-install/readiness.mjs");
+const { hookRouteChecks } = await import("agent-daemon-memory/src/hooks/hook-doctor.mjs");
+const { open } = await import("agent-daemon-memory/src/memory/sqlite.mjs");
+const { writeLearning } = await import("agent-daemon-memory/src/memory/episodic.mjs");
 const { acceptLearnings, testReviewToken } = await import("../testkit/memory-trust.mjs");
-const { addRule } = await import("../src/memory/rules-service.mjs");
-const { setReviewStrict } = await import("../src/memory/review-mode.mjs");
-const { newProjectId } = await import("../src/memory/projects.mjs");
-const { PRODUCT } = await import("../src/product.mjs");
+const { addRule } = await import("agent-daemon-memory/src/memory/rules-service.mjs");
+const { setReviewStrict } = await import("agent-daemon-memory/src/memory/review-mode.mjs");
+const { newProjectId } = await import("agent-daemon-memory/src/memory/projects.mjs");
+const { PRODUCT } = await import("agent-daemon-memory/src/product.mjs");
 const { closure, ENTRIES, FORBIDDEN } = await import("../scripts/build-memory-package.mjs");
 
 /** A fake home; the ctx installs MCP entries into codex and cursor (no setup step, no claude CLI). */
@@ -107,7 +107,7 @@ test("counts: learnings in use and waiting, rules; the starter policy appears on
   assert.equal(line(withPolicy, "cursor", "policy").ok, true, "off is the default, not a failure");
   assert.equal(line(withPolicy, "cursor", "policy").fix, t.ctx.command("safety on"));
   // Switched on: the line passes and has no fix.
-  const { policyOn } = await import("../src/memory/starter-policy.mjs");
+  const { policyOn } = await import("agent-daemon-memory/src/memory/starter-policy.mjs");
   const db2 = await open({ dbPath: path.join(t.env.AD_ROOT, "episodic.db"), prefer: "node:sqlite" });
   policyOn(db2, testReviewToken());
   db2.close();
@@ -117,15 +117,15 @@ test("counts: learnings in use and waiting, rules; the starter policy appears on
   assert.equal(line(on, "cursor", "policy").fix, undefined);
   // Partly on (one family's rule removed): a gap with the fix.
   const db3 = await open({ dbPath: path.join(t.env.AD_ROOT, "episodic.db"), prefer: "node:sqlite" });
-  const { removeRule } = await import("../src/memory/rules-service.mjs");
-  const { policyRules } = await import("../src/memory/starter-policy.mjs");
+  const { removeRule } = await import("agent-daemon-memory/src/memory/rules-service.mjs");
+  const { policyRules } = await import("agent-daemon-memory/src/memory/starter-policy.mjs");
   removeRule(db3, testReviewToken(), policyRules(db3)[0].id);
   const some = await readiness(t.ctx, { cwd: t.h, claudeVersion: null, have: () => true });
   assert.equal(line(some, "cursor", "policy").ok, false);
   assert.match(line(some, "cursor", "policy").text, /partly on \(\d of \d kinds/);
   assert.equal(line(some, "cursor", "policy").fix, t.ctx.command("safety on"));
   // Everything paused: not ok, whatever the rules say.
-  const { pauseRules } = await import("../src/memory/rules-service.mjs");
+  const { pauseRules } = await import("agent-daemon-memory/src/memory/rules-service.mjs");
   pauseRules(db3, testReviewToken(), { projectId: null });
   db3.close();
   const paused = await readiness(t.ctx, { cwd: t.h, claudeVersion: null, have: () => true });
@@ -257,7 +257,7 @@ test("closure: the package doctor and readiness reach no runtime-only module", (
 
 test("enforcement: Claude Code's mode comes from its rules check route; Codex is deny-only; absent where the version has no rules", async () => {
   const t = await home({ plugin: true });
-  const { HOOK_PATH } = await import("../src/hooks/routes.mjs");
+  const { HOOK_PATH } = await import("agent-daemon-memory/src/hooks/routes.mjs");
   const route = (extra) => ({ matcher: "Bash", hooks: [{ type: "command", command: "node", args: [HOOK_PATH, "tool.before"], timeout: 5, ...extra }] });
   const settings = (extra) => fs.writeFileSync(path.join(t.h, ".claude", "settings.json"), JSON.stringify({ hooks: { PreToolUse: [route(extra)] } }));
   settings({ onFailure: "continue" });
@@ -287,7 +287,7 @@ test("auto memory and the 3.x mirror are Claude Code's lines; Codex gets none of
 
 test("Codex enforcement follows Codex's own tool.before hook; a lost hook points at repair, not /hooks", async () => {
   const t = await home();
-  const { ledger2Path } = await import("../src/memory-install/ledger2.mjs");
+  const { ledger2Path } = await import("agent-daemon-memory/src/memory-install/ledger2.mjs");
   const file = ledger2Path(t.env.AD_ROOT);
   fs.mkdirSync(path.dirname(file), { recursive: true });
   fs.writeFileSync(file, JSON.stringify({ schemaVersion: 2, items: [{ id: "h1", host: "codex", kind: "hook", file: path.join(t.h, ".codex", "hooks.json"), locator: { event: "PreToolUse" }, value: {}, canonicalSha256: "x", preExisted: false }] }));
@@ -299,10 +299,10 @@ test("Codex enforcement follows Codex's own tool.before hook; a lost hook points
 
 test("Claude Code hooks pointing at a missing script are not 'wired'", async () => {
   const t = await home({ installIt: false });
-  const { HOOK_PATH } = await import("../src/hooks/routes.mjs");
+  const { HOOK_PATH } = await import("agent-daemon-memory/src/hooks/routes.mjs");
   const dead = path.join(t.h, "gone", "runtime", "bin", "hook.mjs");
   fs.writeFileSync(path.join(t.h, ".claude", "settings.json"), JSON.stringify({ hooks: { UserPromptSubmit: [{ hooks: [{ type: "command", command: "node", args: [dead, "prompt.submit"], timeout: 5 }] }] } }));
-  const { ledgerPath } = await import("../src/memory-install/ledger.mjs");
+  const { ledgerPath } = await import("agent-daemon-memory/src/memory-install/ledger.mjs");
   fs.mkdirSync(path.dirname(ledgerPath(t.env.AD_ROOT)), { recursive: true });
   fs.writeFileSync(ledgerPath(t.env.AD_ROOT), JSON.stringify({ schemaVersion: 1, hosts: { "claude-code": { driver: "cli", entry: { command: "node", args: ["x", "y"] } } } }));
   assert.ok(HOOK_PATH);
@@ -316,8 +316,8 @@ test("Claude Code hooks pointing at a missing script are not 'wired'", async () 
 
 test("the package doctor redacts home paths in the hook rows and reads the hook log from ctx.root", async () => {
   const t = await home({ display: (h, p) => p.replace(h, "~") });
-  const { writeGuards } = await import("../src/hooks/guards.mjs");
-  const { hookLog } = await import("../src/hooks/hook-log.mjs");
+  const { writeGuards } = await import("agent-daemon-memory/src/hooks/guards.mjs");
+  const { hookLog } = await import("agent-daemon-memory/src/hooks/hook-log.mjs");
   writeGuards({ version: 1, generation: 1, projects: {} }, { root: t.env.AD_ROOT });
   hookLog("tool.before", "boom", { root: t.env.AD_ROOT });
   await doctor({ ctx: t.ctx, cwd: t.h, json: true });

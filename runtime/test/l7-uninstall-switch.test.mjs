@@ -9,15 +9,15 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-const { makeContext, uninstall } = await import("../src/memory-install/install.mjs");
-const S = await import("../src/memory-install/setup.mjs");
-const W = await import("../src/memory-install/rule-switch.mjs");
-const { readLedger2, ledger2Path } = await import("../src/memory-install/ledger2.mjs");
-const D = await import("../src/memory/launch/dists.mjs");
-const { writeGuards, activePath } = await import("../src/hooks/guards.mjs");
-const { PRODUCT } = await import("../src/product.mjs");
+const { makeContext, uninstall } = await import("agent-daemon-memory/src/memory-install/install.mjs");
+const S = await import("agent-daemon-memory/src/memory-install/setup.mjs");
+const W = await import("agent-daemon-memory/src/memory-install/rule-switch.mjs");
+const { readLedger2, ledger2Path } = await import("agent-daemon-memory/src/memory-install/ledger2.mjs");
+const D = await import("agent-daemon-memory/src/memory/launch/dists.mjs");
+const { writeGuards, activePath } = await import("agent-daemon-memory/src/hooks/guards.mjs");
+const { PRODUCT } = await import("agent-daemon-memory/src/product.mjs");
 const { testReviewToken } = await import("../testkit/memory-trust.mjs");
-const { toolBefore } = await import("../src/hooks/tool-before.mjs");
+const { toolBefore } = await import("agent-daemon-memory/src/hooks/tool-before.mjs");
 
 const made = [];
 after(() => {
@@ -222,7 +222,7 @@ test("a restore the gate refuses keeps the item and its orig: the last rule's sw
 });
 
 test("confirmInOwnTerminal passes on the dialog's proof (so uninstall doesn't ask for the typed code again)", async () => {
-  const { confirmInOwnTerminal } = await import("../src/review.mjs");
+  const { confirmInOwnTerminal } = await import("agent-daemon-memory/src/review.mjs");
   const base = { env: {}, isTTY: () => true, ask: async () => "", out: () => {} };
   assert.deepEqual(await confirmInOwnTerminal({ ...base, ancestry: () => ({ verdict: "terminal" }) }), { ok: true, dialogProven: false });
   assert.deepEqual(await confirmInOwnTerminal({ ...base, ancestry: () => ({ verdict: "unknown" }), dialog: async () => ({ ok: true }) }), { ok: true, dialogProven: true });
@@ -230,9 +230,9 @@ test("confirmInOwnTerminal passes on the dialog's proof (so uninstall doesn't as
 });
 
 test("an owed lowering (pendingLower) is put back by afterReview, and by a review with nothing queued", async () => {
-  const { open } = await import("../src/memory/sqlite.mjs");
-  const { afterReview } = await import("../src/memory/rules-finish.mjs");
-  const { runInteractiveReview } = await import("../src/review.mjs");
+  const { open } = await import("agent-daemon-memory/src/memory/sqlite.mjs");
+  const { afterReview } = await import("agent-daemon-memory/src/memory/rules-finish.mjs");
+  const { runInteractiveReview } = await import("agent-daemon-memory/src/review.mjs");
   for (const via of ["afterReview", "review"]) {
     const t = home({ settings: { hooks: { PreToolUse: [USER_HOOK] } } });
     const pristine = fs.readFileSync(t.file);

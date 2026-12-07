@@ -11,8 +11,8 @@
 
 import fs from "node:fs/promises";
 import path from "node:path";
-import { sampleSkillExecutions } from "../../memory/episodic.mjs";
-import { redactSecrets } from "../../security/secret-patterns.mjs";
+import { sampleSkillExecutions } from "agent-daemon-memory/src/memory/episodic.mjs";
+import { redactSecrets } from "agent-daemon-memory/src/security/secret-patterns.mjs";
 
 /**
  * Export skill execution traces to a JSONL file the active Claude session

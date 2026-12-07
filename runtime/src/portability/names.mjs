@@ -8,7 +8,7 @@
 // segment ending in a dot or a space, no Windows device name, is NFC, and is at most 240 bytes
 // (each segment at most 200).
 
-import { PROJECT_ID_RE } from "../memory/projects.mjs";
+import { PROJECT_ID_RE } from "agent-daemon-memory/src/memory/projects.mjs";
 
 const DEVICE = /^(con|prn|aux|nul|com[0-9¹²³]|lpt[0-9¹²³])(\..*)?$/i;
 const BAD_CHARS = /[\u0000-\u001f\u007f<>:"|?*\\]/;

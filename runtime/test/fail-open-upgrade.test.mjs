@@ -10,13 +10,13 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-const { makeContext, uninstall } = await import("../src/memory-install/install.mjs");
-const S = await import("../src/memory-install/setup.mjs");
-const W = await import("../src/memory-install/rule-switch.mjs");
-const { readLedger2, openLedger2ForWrite, writeLedger2 } = await import("../src/memory-install/ledger2.mjs");
-const { writeGuards } = await import("../src/hooks/guards.mjs");
-const { PRODUCT } = await import("../src/product.mjs");
-const { rulesChecks } = await import("../src/memory-install/doctor-rules.mjs");
+const { makeContext, uninstall } = await import("agent-daemon-memory/src/memory-install/install.mjs");
+const S = await import("agent-daemon-memory/src/memory-install/setup.mjs");
+const W = await import("agent-daemon-memory/src/memory-install/rule-switch.mjs");
+const { readLedger2, openLedger2ForWrite, writeLedger2 } = await import("agent-daemon-memory/src/memory-install/ledger2.mjs");
+const { writeGuards } = await import("agent-daemon-memory/src/hooks/guards.mjs");
+const { PRODUCT } = await import("agent-daemon-memory/src/product.mjs");
+const { rulesChecks } = await import("agent-daemon-memory/src/memory-install/doctor-rules.mjs");
 const { testReviewToken } = await import("../testkit/memory-trust.mjs");
 const TOKEN = testReviewToken();
 

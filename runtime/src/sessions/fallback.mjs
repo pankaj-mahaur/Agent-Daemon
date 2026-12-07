@@ -14,7 +14,7 @@ import { FALLBACK_ON, keepRunningMatches, targetKey, validatePolicy } from "../r
 import { consentState } from "../routing/store.mjs";
 import { innerCommand, isReadOnlyCommand } from "./effects.mjs";
 import { providerDisplay } from "../auth/accounts/target.mjs";
-import { AD_CONTINUATION_PREFIX } from "../hooks/generated-prompts.mjs";
+import { AD_CONTINUATION_PREFIX } from "agent-daemon-memory/src/hooks/generated-prompts.mjs";
 
 // S-RECOVERY (research/spikes/S-RECOVERY.md): the pinned engine runs an emitted tool once, reports
 // it completed and carries its output into its one retry, so a turn whose tools all settled may

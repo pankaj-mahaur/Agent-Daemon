@@ -13,9 +13,9 @@ import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, openSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
-import { journalPath } from "../hooks/journal.mjs";
+import { journalPath } from "agent-daemon-memory/src/hooks/journal.mjs";
 import { sanitize } from "./terminal/sanitize.mjs";
-import { redactSecrets } from "../security/secret-patterns.mjs";
+import { redactSecrets } from "agent-daemon-memory/src/security/secret-patterns.mjs";
 
 const clean = (t) => sanitize(String(t ?? ""), "transcript").replace(/\s*\n\s*/g, " ").replace(/\t/g, " ");
 const short = (t, n = 140) => {
@@ -77,7 +77,7 @@ export function createAdLayer({ cwd, home = homedir(), memory = null, cli = null
       const handle = slug ? await memory.db() : null;
       if (handle) {
         try {
-          const { pendingSql, flaggedSql } = await import("../memory/trust.mjs");
+          const { pendingSql, flaggedSql } = await import("agent-daemon-memory/src/memory/trust.mjs");
           review = handle.all(`SELECT id, category, text FROM learnings WHERE ${pendingSql()} AND NOT ${flaggedSql()} AND project_slug = ? ORDER BY id DESC LIMIT 10`, [slug]);
         } catch {
           review = []; // an older store: the journal list below still shows what was captured
@@ -95,13 +95,13 @@ export function createAdLayer({ cwd, home = homedir(), memory = null, cli = null
       // Archived, not deleted: `ad memory` can still show it, and nothing else depends on the row going away.
       // Only this project's (or global) learnings: an id from another project is left alone. You
       // typed it here, in your own terminal: the review service's token (memory/review-service.mjs).
-      const { archiveLearning, reviewToken } = await import("../memory/review-service.mjs");
+      const { archiveLearning, reviewToken } = await import("agent-daemon-memory/src/memory/review-service.mjs");
       // ad tui can't ask for the dialog code yet (an editor's terminal, a broken chain): say where it works.
       const gate = await reviewToken({ dialog: async () => ({ ok: false, text: TUI_NO_CODE }), ...review });
       if (gate.refused) return [`/memory forget: ${gate.refused}`];
       // Its lines in the memory files go too (the project's, and the global user.md): session start injects both.
-      const projectFile = await (await import("../digest/apply.mjs")).resolveProjectMemoryPath(cwd).catch(() => null);
-      const R = await import("../memory/rule-removal.mjs");
+      const projectFile = await (await import("agent-daemon-memory/src/digest/apply.mjs")).resolveProjectMemoryPath(cwd).catch(() => null);
+      const R = await import("agent-daemon-memory/src/memory/rule-removal.mjs");
       const before = R.ruleOwners(handle);
       const changed = archiveLearning(handle, gate.token, id, slug, { memoryFile: [projectFile, path.join(home, ".agent-daemon", "user.md")] });
       // L7 D2: its rule stays until removed with the typed code (not read here yet); afterReview rebuilds.
@@ -132,7 +132,7 @@ export function createAdLayer({ cwd, home = homedir(), memory = null, cli = null
         // A prompt's capture (L5) goes straight to the store, keyed by the prompt's session in capture_ref.
         // Only a typed prompt's own capture by that key: a journal line (anyone can write one) drains with a
         // capture_ref too, but as `buffered`.
-        const { ownWordsSql } = await import("../memory/trust.mjs");
+        const { ownWordsSql } = await import("agent-daemon-memory/src/memory/trust.mjs");
         rows = handle.all(`SELECT id, text FROM learnings WHERE (session_id = ? OR (capture_ref = ? AND ${ownWordsSql()})) AND created_at > ? AND status IN ('active', 'pending') AND COALESCE(applied_to, '') NOT LIKE 'quarantined%' ORDER BY id`, [threadId, threadId, sinceIso]);
       } catch {
         rows = [];

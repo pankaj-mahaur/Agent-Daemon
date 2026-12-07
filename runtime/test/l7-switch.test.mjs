@@ -10,13 +10,13 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-const { makeContext } = await import("../src/memory-install/install.mjs");
-const S = await import("../src/memory-install/setup.mjs");
-const W = await import("../src/memory-install/rule-switch.mjs");
-const { readLedger2, openLedger2ForWrite, upsertItem, writeLedger2 } = await import("../src/memory-install/ledger2.mjs");
-const D = await import("../src/memory/launch/dists.mjs");
-const { writeGuards } = await import("../src/hooks/guards.mjs");
-const { PRODUCT } = await import("../src/product.mjs");
+const { makeContext } = await import("agent-daemon-memory/src/memory-install/install.mjs");
+const S = await import("agent-daemon-memory/src/memory-install/setup.mjs");
+const W = await import("agent-daemon-memory/src/memory-install/rule-switch.mjs");
+const { readLedger2, openLedger2ForWrite, upsertItem, writeLedger2 } = await import("agent-daemon-memory/src/memory-install/ledger2.mjs");
+const D = await import("agent-daemon-memory/src/memory/launch/dists.mjs");
+const { writeGuards } = await import("agent-daemon-memory/src/hooks/guards.mjs");
+const { PRODUCT } = await import("agent-daemon-memory/src/product.mjs");
 const { testReviewToken } = await import("../testkit/memory-trust.mjs");
 const TOKEN = testReviewToken();
 
@@ -166,8 +166,8 @@ test("upsertItem carries orig; a fresh item has none", () => {
 });
 
 test("end to end: safety on adds Read (never a block); safety off (token) takes it out; a setup meanwhile keeps it", async () => {
-  const { open } = await import("../src/memory/sqlite.mjs");
-  const policy = await import("../src/memory/starter-policy.mjs");
+  const { open } = await import("agent-daemon-memory/src/memory/sqlite.mjs");
+  const policy = await import("agent-daemon-memory/src/memory/starter-policy.mjs");
   const t = await home();
   const pristine = t.text();
   const h = await open({ dbPath: path.join(t.root, "episodic.db") });
@@ -272,8 +272,8 @@ test("a last-good snapshot behind the sentinel adds Read and never takes it out;
 });
 
 test("safety on prints the switch's why (a shared group: Read isn't checked there)", async () => {
-  const { open } = await import("../src/memory/sqlite.mjs");
-  const { safetyMain } = await import("../src/memory/safety-cli.mjs");
+  const { open } = await import("agent-daemon-memory/src/memory/sqlite.mjs");
+  const { safetyMain } = await import("agent-daemon-memory/src/memory/safety-cli.mjs");
   const t = await home();
   editEntry(t, (at) => [{ path: [...at, "hooks", -1], value: { type: "command", command: "echo mine" }, insert: true }]);
   const h = await open({ dbPath: path.join(t.root, "episodic.db") });
@@ -303,7 +303,7 @@ test("from the last-good copy even a review token takes nothing away (Read stays
 
 // Review round 2 (P3-1).
 test("a Read whose orig can't be recorded leaves the file as it is (never added with nothing to take it out) leaves the file as it is (never raised with nothing to put back)", { skip: process.platform === "win32" || process.getuid?.() === 0 }, async () => {
-  const { ledger2Path } = await import("../src/memory-install/ledger2.mjs");
+  const { ledger2Path } = await import("agent-daemon-memory/src/memory-install/ledger2.mjs");
   const t = await home();
   const text = t.text();
   snapshot(t.root, { global: [ENV_READ] });
@@ -323,8 +323,8 @@ test("a Read whose orig can't be recorded leaves the file as it is (never added 
 });
 
 test("a tokened lowering that failed is retried by the next review (afterReview with no .env rule left) by the next review (afterReview with no rules left)", { skip: process.platform === "win32" || process.getuid?.() === 0 }, async () => {
-  const { open } = await import("../src/memory/sqlite.mjs");
-  const { afterReview } = await import("../src/memory/rules-finish.mjs");
+  const { open } = await import("agent-daemon-memory/src/memory/sqlite.mjs");
+  const { afterReview } = await import("agent-daemon-memory/src/memory/rules-finish.mjs");
   const t = await home();
   const pristine = t.text();
   snapshot(t.root, { global: [ENV_READ] });
@@ -351,9 +351,9 @@ test("a tokened lowering that failed is retried by the next review (afterReview 
 });
 
 test("afterReview with rules in the store switches too (Read taken out by hand is added back by the next review)", async () => {
-  const { open } = await import("../src/memory/sqlite.mjs");
-  const policy = await import("../src/memory/starter-policy.mjs");
-  const { afterReview } = await import("../src/memory/rules-finish.mjs");
+  const { open } = await import("agent-daemon-memory/src/memory/sqlite.mjs");
+  const policy = await import("agent-daemon-memory/src/memory/starter-policy.mjs");
+  const { afterReview } = await import("agent-daemon-memory/src/memory/rules-finish.mjs");
   const t = await home();
   const h = await open({ dbPath: path.join(t.root, "episodic.db") });
   try {

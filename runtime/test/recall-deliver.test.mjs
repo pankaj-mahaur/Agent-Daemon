@@ -8,7 +8,7 @@ import path from "node:path";
 
 const ROOT = fs.mkdtempSync(path.join(os.tmpdir(), "ad-l6-deliver-"));
 after(() => fs.rmSync(ROOT, { recursive: true, force: true }));
-const { claimDelivery } = await import("../src/memory/recall-deliver.mjs");
+const { claimDelivery } = await import("agent-daemon-memory/src/memory/recall-deliver.mjs");
 
 test("the first claim delivers, a second for the same session, event and ask doesn't", () => {
   const o = { root: ROOT };
@@ -63,7 +63,7 @@ test("a stale marker is replaced by one entry only (the replacement token is exc
 });
 
 test("a context job's marker: written for its pid as it starts, gone as it ends; a dead pid counts as ended", async () => {
-  const { markJobRunning, clearJobMarker, jobsDir } = await import("../src/memory/recall-context.mjs");
+  const { markJobRunning, clearJobMarker, jobsDir } = await import("agent-daemon-memory/src/memory/recall-context.mjs");
   const { waitForRecallJobs } = await import("../testkit/recall-jobs.mjs");
   const ad = fs.mkdtempSync(path.join(os.tmpdir(), "ad-l6-jobs-"));
   try {

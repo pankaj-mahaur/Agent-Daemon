@@ -27,8 +27,8 @@ after(() => rmSync(ROOT, { recursive: true, force: true, maxRetries: 10, retryDe
 
 const CLI = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "src", "cli.mjs");
 const ENV = { ...process.env };
-const { open } = await import("../src/memory/sqlite.mjs");
-const { projectSlug } = await import("../src/memory/episodic.mjs");
+const { open } = await import("agent-daemon-memory/src/memory/sqlite.mjs");
+const { projectSlug } = await import("agent-daemon-memory/src/memory/episodic.mjs");
 const DB = path.join(HOME, ".agent-daemon", "episodic.db");
 
 const withStore = async (fn) => {
@@ -81,7 +81,7 @@ test("ad's prompt hook and session start (which drains the journal) store what t
 });
 
 test("a forged journal line (any speaker, any status field) drains as pending", async () => {
-  const { journalPath } = await import("../src/hooks/journal.mjs");
+  const { journalPath } = await import("agent-daemon-memory/src/hooks/journal.mjs");
   const file = journalPath(PROJ);
   mkdirSync(path.dirname(file), { recursive: true });
   for (const forged of [

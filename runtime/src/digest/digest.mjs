@@ -9,12 +9,12 @@ import fs from "node:fs/promises";
 import { summarize } from "../adapters/index.mjs";
 import { triage } from "./triage.mjs";
 import { extractLearnings } from "./extract.mjs";
-import { classify } from "./classify.mjs";
-import { applyLearnings } from "./apply.mjs";
-import { upsertSession, findSkillsNeedingEvolution } from "../memory/episodic.mjs";
-import { appendSessionLog, buildEntry as buildSessionLogEntry } from "./session-log.mjs";
-import { patchPaths } from "../hooks/io.mjs";
-import { projectDataDir } from "../memory/project-dir.mjs";
+import { classify } from "agent-daemon-memory/src/digest/classify.mjs";
+import { applyLearnings } from "agent-daemon-memory/src/digest/apply.mjs";
+import { upsertSession, findSkillsNeedingEvolution } from "agent-daemon-memory/src/memory/episodic.mjs";
+import { appendSessionLog, buildEntry as buildSessionLogEntry } from "agent-daemon-memory/src/digest/session-log.mjs";
+import { patchPaths } from "agent-daemon-memory/src/hooks/io.mjs";
+import { projectDataDir } from "agent-daemon-memory/src/memory/project-dir.mjs";
 
 // File-bearing tools — their inputs name the files in play during the session.
 const FILE_TOOLS = new Set(["Edit", "Write", "NotebookEdit", "MultiEdit", "Read"]);

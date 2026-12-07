@@ -15,12 +15,12 @@ process.env.USERPROFILE = HOME;
 process.env.AD_ROOT = path.join(HOME, ".agent-daemon");
 for (const k of ["AD_MEMORY_DB", "AD_MEMORY_PROJECT", "CLAUDE_PROJECT_DIR", "AD_TOOL_SHELL", "AD_HOOK_HOST"]) delete process.env[k];
 
-const ep = await import("../src/memory/episodic.mjs");
-const { classifyCorrection, recordInjections, findRepeat, jaccard, mcpCaptureRef } = await import("../src/memory/metrics.mjs");
-const { applyLearnings } = await import("../src/digest/apply.mjs");
-const { runInteractiveReview } = await import("../src/review.mjs");
+const ep = await import("agent-daemon-memory/src/memory/episodic.mjs");
+const { classifyCorrection, recordInjections, findRepeat, jaccard, mcpCaptureRef } = await import("agent-daemon-memory/src/memory/metrics.mjs");
+const { applyLearnings } = await import("agent-daemon-memory/src/digest/apply.mjs");
+const { runInteractiveReview } = await import("agent-daemon-memory/src/review.mjs");
 const { acceptLearnings, TERMINAL } = await import("../testkit/memory-trust.mjs");
-const { markOwnFolder } = await import("../src/memory/projects.mjs");
+const { markOwnFolder } = await import("agent-daemon-memory/src/memory/projects.mjs");
 
 let handle;
 before(async () => {
@@ -135,7 +135,7 @@ test("review M3: a cross-project lesson is never bumped or reworded from one pro
 });
 
 test("review H2: lessons shown through the memory file count as shown; a reword rewrites the file's line", async () => {
-  const { lessonIdsInFile, rewordInFile } = await import("../src/memory/metrics.mjs");
+  const { lessonIdsInFile, rewordInFile } = await import("agent-daemon-memory/src/memory/metrics.mjs");
   const p = await project();
   const id = await lesson(p, "Use the api helper, not raw fetch");
   const file = "# Memory\n\n- **correction** (conf 0.75): use the API helper, not raw fetch.  _tags: api_\n- **pattern** (conf 0.60): unrelated line\n";

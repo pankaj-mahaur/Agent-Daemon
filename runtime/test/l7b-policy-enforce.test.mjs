@@ -24,12 +24,12 @@ process.env.HOME = ROOT;
 process.env.USERPROFILE = ROOT;
 for (const k of ["AD_ROOT", "AD_MEMORY_DB", "AD_MEMORY_PROJECT", "CLAUDE_PROJECT_DIR", "AD_TOOL_SHELL"]) delete process.env[k];
 
-const { open } = await import("../src/memory/sqlite.mjs");
-const rules = await import("../src/memory/rules-service.mjs");
-const policy = await import("../src/memory/starter-policy.mjs");
-const { buildSnapshot } = await import("../src/memory/guards-build.mjs");
-const { loadGuards, writeGuards, activePath } = await import("../src/hooks/guards.mjs");
-const { toolBefore } = await import("../src/hooks/tool-before.mjs");
+const { open } = await import("agent-daemon-memory/src/memory/sqlite.mjs");
+const rules = await import("agent-daemon-memory/src/memory/rules-service.mjs");
+const policy = await import("agent-daemon-memory/src/memory/starter-policy.mjs");
+const { buildSnapshot } = await import("agent-daemon-memory/src/memory/guards-build.mjs");
+const { loadGuards, writeGuards, activePath } = await import("agent-daemon-memory/src/hooks/guards.mjs");
+const { toolBefore } = await import("agent-daemon-memory/src/hooks/tool-before.mjs");
 const { testReviewToken } = await import("../testkit/memory-trust.mjs");
 
 const HOOK = fileURLToPath(new URL("../bin/hook.mjs", import.meta.url));
@@ -42,7 +42,7 @@ after(async () => {
       // closed already
     }
   }
-  (await import("../src/memory/episodic.mjs")).closeDb();
+  (await import("agent-daemon-memory/src/memory/episodic.mjs")).closeDb();
   fs.rmSync(ROOT, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 });
 
@@ -250,7 +250,7 @@ test("spawned: decisions per host and permission_mode through bin/hook.mjs (L7 D
 });
 
 test("git-branch: current and default branches from files, worktrees included; unknown → main and master", async () => {
-  const { currentBranch, defaultBranches } = await import("../src/hooks/git-branch.mjs");
+  const { currentBranch, defaultBranches } = await import("agent-daemon-memory/src/hooks/git-branch.mjs");
   const repo = path.join(ROOT, `repo-${++n}`);
   fs.mkdirSync(path.join(repo, ".git", "refs", "remotes", "origin"), { recursive: true });
   fs.writeFileSync(path.join(repo, ".git", "HEAD"), "ref: refs/heads/feat/a\n");
@@ -274,14 +274,14 @@ test("git-branch: current and default branches from files, worktrees included; u
 });
 
 test("allow-once sees what the policy matched (matchedParts)", async () => {
-  const { matchedParts } = await import("../src/hooks/allow-once.mjs");
+  const { matchedParts } = await import("agent-daemon-memory/src/hooks/allow-once.mjs");
   const call = { tool: "Bash", input: { command: "ls && rm -rf ~" }, os: "linux", cwd: "/w", policy: { homes: ["/home/u"], project_root: [], default_branches: ["main"], current_branch: "x" } };
   assert.deepEqual(matchedParts({ type: "policy", family: "recursive-delete" }, call), ["rm -rf ~"]);
   assert.deepEqual(matchedParts({ type: "policy", family: "env-read" }, { ...call, tool: "Read", input: { file_path: "/w/.env" } }), ["/w/.env"]);
 });
 
 test("a Windows project path in a Bash command: quoted or with forward slashes it is the project; unquoted, Bash reads the backslashes as escapes", async () => {
-  const { matchPolicy } = await import("../src/rules/policy.mjs");
+  const { matchPolicy } = await import("agent-daemon-memory/src/rules/policy.mjs");
   const proj = "D:\\a\\app\\work\\app";
   const call = (command) => ({ tool: "Bash", input: { command }, os: "windows", cwd: proj, project_root: proj, policy: { homes: ["D:\\a\\home"], project_root: proj } });
   assert.equal(matchPolicy("recursive-delete", call(`rm -rf "${proj}"`)).match, true);

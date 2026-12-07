@@ -8,9 +8,9 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync, existsSync } from "node:
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { clampLimit } from "../src/memory/service.mjs";
-import { capBytes, UNTRUSTED_HEADER } from "../src/mcp/render.mjs";
-import { WITHHELD, safeNoteText } from "../src/memory/render-safe.mjs";
+import { clampLimit } from "agent-daemon-memory/src/memory/service.mjs";
+import { capBytes, UNTRUSTED_HEADER } from "agent-daemon-memory/src/mcp/render.mjs";
+import { WITHHELD, safeNoteText } from "agent-daemon-memory/src/memory/render-safe.mjs";
 import { driveServer } from "../testkit/mcp-client.mjs";
 
 const SRC = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "src");
@@ -66,7 +66,7 @@ async function seed() {
   process.env.HOME = HOME;
   process.env.USERPROFILE = HOME;
   try {
-    const ep = await import(`../src/memory/episodic.mjs?svc=${Date.now()}`);
+    const ep = await import(`${import.meta.resolve("agent-daemon-memory/src/memory/episodic.mjs")}?svc=${Date.now()}`);
     const slug = ep.projectSlug(PROJ);
     await ep.upsertSession({ id: "s-1", projectPath: PROJ, startedAt: "2026-10-01T00:00:00Z" });
     // Straight into SQLite, as 3.0 stored it before the write-time screen: an accepted row
@@ -113,7 +113,7 @@ test("memory_files: a % in the path is literal, not a wildcard over every tagged
 });
 
 test("the DB lives in ad's root; an existing DB where older code put it (HOME â‰  USERPROFILE) is still used", async () => {
-  const { defaultDbPath } = await import("../src/memory/sqlite.mjs");
+  const { defaultDbPath } = await import("agent-daemon-memory/src/memory/sqlite.mjs");
   const a = mkdtempSync(path.join(tmpdir(), "ad-dbroot-a-"));
   const b = mkdtempSync(path.join(tmpdir(), "ad-dbroot-b-"));
   const saved = { HOME: process.env.HOME, USERPROFILE: process.env.USERPROFILE, AD_ROOT: process.env.AD_ROOT, AD_MEMORY_DB: process.env.AD_MEMORY_DB };
@@ -122,7 +122,7 @@ test("the DB lives in ad's root; an existing DB where older code put it (HOME â‰
     delete process.env.AD_MEMORY_DB;
     process.env.USERPROFILE = a;
     process.env.HOME = process.platform === "win32" ? b : a;
-    const { adRoot } = await import("../src/ad-root.mjs");
+    const { adRoot } = await import("agent-daemon-memory/src/ad-root.mjs");
     assert.equal(defaultDbPath(), path.join(adRoot(), "episodic.db"), "a fresh install: ad's root");
     if (process.platform === "win32") {
       mkdirSync(path.join(b, ".agent-daemon"), { recursive: true });

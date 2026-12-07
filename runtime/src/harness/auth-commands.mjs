@@ -11,7 +11,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { adRoot } from "../ad-root.mjs";
+import { adRoot } from "agent-daemon-memory/src/ad-root.mjs";
 import { writeFileAtomicSync } from "../atomic-json.mjs";
 import { engineHome } from "../engine/index.mjs";
 import { createInterface } from "node:readline";
@@ -23,7 +23,7 @@ import { presetFor, PROVIDER_PRESETS } from "../providers/registry.mjs";
 import { lastUpstream } from "./gateway-runtime.mjs";
 import { AUTH_TEXTS } from "./auth-texts.mjs";
 import { listLines } from "./auth-list-view.mjs";
-import { defaultLockDir, liveLocks } from "../lock.mjs";
+import { defaultLockDir, liveLocks } from "agent-daemon-memory/src/lock.mjs";
 import { createSecretStore } from "../auth/secrets.mjs";
 import { fromChatgpt, readStore, recordObservations } from "../providers/quota.mjs";
 import { listCell, quotaJson, quotaView } from "../providers/quota-view.mjs";

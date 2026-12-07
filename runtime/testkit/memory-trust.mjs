@@ -3,8 +3,8 @@
 // Every writer stores a new note as pending (MCP launch plan D3), so a seed is
 // unaccepted until a test accepts it here.
 
-import { acceptFact, acceptLearning, checkReviewToken } from "../src/memory/review-service.mjs";
-import { pendingSql } from "../src/memory/trust.mjs";
+import { acceptFact, acceptLearning, checkReviewToken } from "agent-daemon-memory/src/memory/review-service.mjs";
+import { pendingSql } from "agent-daemon-memory/src/memory/trust.mjs";
 
 /** The ancestry probe's answer in the user's own terminal, for tests that stand in for one. */
 export const TERMINAL = () => ({ verdict: "terminal", root: "test" });

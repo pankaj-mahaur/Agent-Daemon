@@ -18,12 +18,12 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { createHash } from "node:crypto";
-import { adRoot } from "../ad-root.mjs";
-import { acquireLockWithin } from "../lock.mjs";
-import { ulid } from "../ids.mjs";
-import { findProject, readRegistry as readProjects, normalizeRemote, episodicSlug, handoffSlug, canonicalDir, PROJECT_ID_RE } from "../memory/projects.mjs";
-import { TABLES } from "../memory/tables.mjs";
-import { findSecrets } from "../security/secret-patterns.mjs";
+import { adRoot } from "agent-daemon-memory/src/ad-root.mjs";
+import { acquireLockWithin } from "agent-daemon-memory/src/lock.mjs";
+import { ulid } from "agent-daemon-memory/src/ids.mjs";
+import { findProject, readRegistry as readProjects, normalizeRemote, episodicSlug, handoffSlug, canonicalDir, PROJECT_ID_RE } from "agent-daemon-memory/src/memory/projects.mjs";
+import { TABLES } from "agent-daemon-memory/src/memory/tables.mjs";
+import { findSecrets } from "agent-daemon-memory/src/security/secret-patterns.mjs";
 import { preflight } from "./preflight.mjs";
 import { adColumns, inspectDb, openInspection } from "./inspect-db.mjs";
 import { fromToken, tokenRoots } from "./paths.mjs";
@@ -159,8 +159,8 @@ const isMd = (n) => /\.md$/i.test(n);
 // A memory file a session would read: held back when a paragraph reads as an instruction or
 // holds something shaped like a key.
 async function flagged(text) {
-  const { screenLearning } = await import("../digest/sanitize.mjs");
-  const { readsAsInstruction } = await import("../memory/safety.mjs");
+  const { screenLearning } = await import("agent-daemon-memory/src/digest/sanitize.mjs");
+  const { readsAsInstruction } = await import("agent-daemon-memory/src/memory/safety.mjs");
   for (const para of String(text).split(/\n\s*\n/)) {
     if (!para.trim()) continue;
     if (screenLearning({ text: para }).verdict !== "clean") return "instruction-like text";
@@ -195,7 +195,7 @@ function trackedByGit(dir, file) {
 export async function planImport({ file, maps = [], search = [], onConflict = "refuse", acceptHeld = false, forceTracked = false, env = process.env, platform = process.platform, now = new Date() } = {}) {
   if (env.AD_TOOL_SHELL === "1") throw fail("IMPORT_REFUSED", IMPORT_TEXTS.TOOL_SHELL, { exitCode: 2 });
   if (!ON_CONFLICT.has(onConflict)) throw fail("IMPORT_USAGE", `--on-conflict takes ${[...ON_CONFLICT].join(", ")}`);
-  if (!globalThis.__adGit) globalThis.__adGit = await import("../safe-spawn.mjs");
+  if (!globalThis.__adGit) globalThis.__adGit = await import("agent-daemon-memory/src/safe-spawn.mjs");
   const { manifest, entries } = preflight(fs.readFileSync(file));
   const root = adRoot({ env });
   const importId = `imp_${ulid(now.getTime())}`;
@@ -492,8 +492,8 @@ export const MERGE_ORDER = ["sessions", "learnings", "user_facts", "proposals", 
 export const NOT_MERGED = TABLES.filter((t) => !MERGE_ORDER.includes(t.name)).map((t) => t.name);
 
 async function mergeDb(dir, status, { env }) {
-  const { open, scopedContentHash, learningContentHash, normKey } = await import("../memory/sqlite.mjs");
-  const { screenLearning } = await import("../digest/sanitize.mjs");
+  const { open, scopedContentHash, learningContentHash, normKey } = await import("agent-daemon-memory/src/memory/sqlite.mjs");
+  const { screenLearning } = await import("agent-daemon-memory/src/digest/sanitize.mjs");
   const saved = process.env.AD_ROOT;
   if (env.AD_ROOT) process.env.AD_ROOT = env.AD_ROOT;
   const target = await open({ dbPath: path.join(adRoot({ env }), "episodic.db") });
@@ -701,7 +701,7 @@ export async function rollbackImport(importId, { env = process.env } = {}) {
 
 // Rows the import added, removed children first; a row something else now points at is kept.
 async function unmergeDb(status, { env }) {
-  const { open } = await import("../memory/sqlite.mjs");
+  const { open } = await import("agent-daemon-memory/src/memory/sqlite.mjs");
   const saved = process.env.AD_ROOT;
   if (env.AD_ROOT) process.env.AD_ROOT = env.AD_ROOT;
   const target = await open({ dbPath: path.join(adRoot({ env }), "episodic.db") });
@@ -773,7 +773,7 @@ export const interruptedNotice = (o = {}) => listImports(o).filter((i) => i.stat
 
 export async function verifyImport(importId, { env = process.env } = {}) {
   const status = readStatus(path.join(importsDir(env), importId));
-  const { open } = await import("../memory/sqlite.mjs");
+  const { open } = await import("agent-daemon-memory/src/memory/sqlite.mjs");
   const saved = process.env.AD_ROOT;
   if (env.AD_ROOT) process.env.AD_ROOT = env.AD_ROOT;
   const t = await open({ dbPath: path.join(adRoot({ env }), "episodic.db") });
@@ -810,10 +810,10 @@ export async function verifyImport(importId, { env = process.env } = {}) {
 export async function reviewImport(importId, { acceptAll = false, env = process.env, isTTY = Boolean(process.stdin.isTTY && process.stdout.isTTY), ask, out = process.stdout, ancestry, dialog } = {}) {
   if (env.AD_TOOL_SHELL === "1") throw fail("IMPORT_REFUSED", IMPORT_TEXTS.REVIEW_SHELL, { exitCode: 2 });
   if (!isTTY) throw fail("IMPORT_REFUSED", IMPORT_TEXTS.REVIEW_TTY, { exitCode: 2 });
-  const { reviewToken, acceptLearning, acceptFact } = await import("../memory/review-service.mjs");
+  const { reviewToken, acceptLearning, acceptFact } = await import("agent-daemon-memory/src/memory/review-service.mjs");
   const gate = await reviewToken({ env, isTTY: () => isTTY, ...(ancestry ? { ancestry } : {}), ...(dialog ? { dialog } : {}), ask, out: (l) => out.write(`${l}\n`) });
   if (gate.refused) throw fail("IMPORT_REFUSED", gate.refused, { exitCode: 2 });
-  const { open } = await import("../memory/sqlite.mjs");
+  const { open } = await import("agent-daemon-memory/src/memory/sqlite.mjs");
   const saved = process.env.AD_ROOT;
   if (env.AD_ROOT) process.env.AD_ROOT = env.AD_ROOT;
   const t = await open({ dbPath: path.join(adRoot({ env }), "episodic.db") });
@@ -852,7 +852,7 @@ export async function reviewImport(importId, { acceptAll = false, env = process.
     out.write(`${decided} decided, ${left} left.\n`);
     // L7 D2: every token run ends with afterReview (imported rows are pending: no rule of theirs ends here).
     try {
-      const r = await (await import("../memory/rules-finish.mjs")).afterReview(t, gate.token, { root: adRoot({ env }) });
+      const r = await (await import("agent-daemon-memory/src/memory/rules-finish.mjs")).afterReview(t, gate.token, { root: adRoot({ env }) });
       if (r?.switch?.why) out.write(`${r.switch.why}\n`);
       for (const l of r?.switch?.codex ?? []) out.write(`${l.trim()}\n`);
     } catch (e) {

@@ -18,12 +18,12 @@ process.env.HOME = ROOT;
 process.env.USERPROFILE = ROOT;
 for (const k of ["AD_ROOT", "AD_MEMORY_DB", "AD_MEMORY_PROJECT", "CLAUDE_PROJECT_DIR", "AD_TOOL_SHELL"]) delete process.env[k];
 
-const { open, normKey } = await import("../src/memory/sqlite.mjs");
-const ep = await import("../src/memory/episodic.mjs");
-const svc = await import("../src/memory/review-service.mjs");
-const { learningsMain } = await import("../src/memory/learnings-cli.mjs");
-const L = await import("../src/memory/learnings-file.mjs");
-const { recordEvent, tombstoneHash } = await import("../src/memory/l5-tables.mjs");
+const { open, normKey } = await import("agent-daemon-memory/src/memory/sqlite.mjs");
+const ep = await import("agent-daemon-memory/src/memory/episodic.mjs");
+const svc = await import("agent-daemon-memory/src/memory/review-service.mjs");
+const { learningsMain } = await import("agent-daemon-memory/src/memory/learnings-cli.mjs");
+const L = await import("agent-daemon-memory/src/memory/learnings-file.mjs");
+const { recordEvent, tombstoneHash } = await import("agent-daemon-memory/src/memory/l5-tables.mjs");
 const { testReviewToken } = await import("../testkit/memory-trust.mjs");
 
 // No test may reach a real terminal or editor: on Windows a console handle (CONIN$) opens
@@ -126,7 +126,7 @@ test("export's destination: own terminal only; never over a file without --force
   const refused = await cli(h, "export", [], { token: async () => ({ refused: "AD_TOOL_SHELL is set" }) });
   assert.equal(refused.code, 2);
   assert.equal(existsSync(path.join(CWD, "ad-learnings.json")), false);
-  const H = await import("../src/memory-install/hosts.mjs");
+  const H = await import("agent-daemon-memory/src/memory-install/hosts.mjs");
   const hostDirs = H.hostConfigDirs({ env: {}, home: ROOT });
   for (const bad of [...hostDirs.map((d) => path.join(d, "x.json")), path.join(ROOT, ".agent-daemon", "memory", "x.json"), ROOT]) {
     const r = await cli(h, "export", ["--out", bad, "--force"], { env: {} });

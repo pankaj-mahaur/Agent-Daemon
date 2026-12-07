@@ -19,13 +19,13 @@ process.env.HOME = ROOT;
 process.env.USERPROFILE = ROOT;
 for (const k of ["AD_ROOT", "AD_MEMORY_DB", "AD_MEMORY_PROJECT", "CLAUDE_PROJECT_DIR", "AD_TOOL_SHELL"]) delete process.env[k];
 
-const { open } = await import("../src/memory/sqlite.mjs");
-const svc = await import("../src/memory/review-service.mjs");
-const rules = await import("../src/memory/rules-service.mjs");
-const { rulesMain, parseFor } = await import("../src/memory/rules-cli.mjs");
-const { proposalFor } = await import("../src/memory/rule-proposals.mjs");
-const { loadGuards } = await import("../src/hooks/guards.mjs");
-const { appendRuleEvent } = await import("../src/hooks/rule-events.mjs");
+const { open } = await import("agent-daemon-memory/src/memory/sqlite.mjs");
+const svc = await import("agent-daemon-memory/src/memory/review-service.mjs");
+const rules = await import("agent-daemon-memory/src/memory/rules-service.mjs");
+const { rulesMain, parseFor } = await import("agent-daemon-memory/src/memory/rules-cli.mjs");
+const { proposalFor } = await import("agent-daemon-memory/src/memory/rule-proposals.mjs");
+const { loadGuards } = await import("agent-daemon-memory/src/hooks/guards.mjs");
+const { appendRuleEvent } = await import("agent-daemon-memory/src/hooks/rule-events.mjs");
 const { testReviewToken } = await import("../testkit/memory-trust.mjs");
 
 const opened = [];
@@ -37,7 +37,7 @@ after(async () => {
       // closed already
     }
   }
-  (await import("../src/memory/episodic.mjs")).closeDb();
+  (await import("agent-daemon-memory/src/memory/episodic.mjs")).closeDb();
   const left = await openFilesUnder(ROOT);
   fs.rmSync(ROOT, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   assert.deepEqual(left, []);

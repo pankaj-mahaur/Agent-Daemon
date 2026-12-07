@@ -9,9 +9,9 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { toolBefore, selfProtectTriggered } from "../src/hooks/tool-before.mjs";
-import { selfProtect } from "../src/hooks/self-protect.mjs";
-import { ENTRY_NAMES } from "../src/hooks/self-protect-words.mjs";
+import { toolBefore, selfProtectTriggered } from "agent-daemon-memory/src/hooks/tool-before.mjs";
+import { selfProtect } from "agent-daemon-memory/src/hooks/self-protect.mjs";
+import { ENTRY_NAMES } from "agent-daemon-memory/src/hooks/self-protect-words.mjs";
 import { substitute } from "../testkit/rule-examples.mjs";
 
 const TMP = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), "ad-l7-gate-")));

@@ -65,7 +65,7 @@ function allText(dir) {
 
 // Rows a re-import could add to.
 async function counts(env) {
-  const { openDatabase } = await import("../src/memory/driver.mjs");
+  const { openDatabase } = await import("agent-daemon-memory/src/memory/driver.mjs");
   const db = await openDatabase(path.join(env.AD_ROOT, "episodic.db"));
   try {
     return ["learnings", "user_facts", "sessions"].map((t) => db.prepare(`SELECT COUNT(*) AS n FROM ${t}`).get().n);

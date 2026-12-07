@@ -15,7 +15,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import readline from "node:readline/promises";
 import { stdin as input, stdout as output } from "node:process";
-import { renderSkillProposal, isSkillName, skillSha } from "./proposal.mjs";
+import { renderSkillProposal, isSkillName, skillSha } from "agent-daemon-memory/src/skills/proposal.mjs";
 
 const realTTY = () => Boolean(input.isTTY && output.isTTY);
 
@@ -35,7 +35,7 @@ export async function runSkillCommand(sub, opts = {}) {
     err(`ad skill ${sub}: a skill name is required (kebab-case)`);
     return 1;
   }
-  const lib = await import("./library.mjs");
+  const lib = await import("agent-daemon-memory/src/skills/library.mjs");
   switch (sub) {
     case "propose": {
       if (!opts.file) {
@@ -56,7 +56,7 @@ export async function runSkillCommand(sub, opts = {}) {
       }
       const current = await fs.readFile(path.join(loaded.dir, "SKILL.md"), "utf8");
       const origin = ["gepa", "gepa-inline", "digest"].includes(opts.origin) ? opts.origin : "gepa-inline";
-      const { projectDataDir } = await import("../memory/project-dir.mjs");
+      const { projectDataDir } = await import("agent-daemon-memory/src/memory/project-dir.mjs");
       const dir = path.join(projectDataDir(cwd), "proposed");
       await fs.mkdir(dir, { recursive: true });
       const stamp = new Date().toISOString();
@@ -93,7 +93,7 @@ export async function runSkillCommand(sub, opts = {}) {
         err("ad skill undo: there is no --yes: undo always asks you to type the confirmation.");
         return 2;
       }
-      const { reviewGuard } = await import("../review.mjs");
+      const { reviewGuard } = await import("agent-daemon-memory/src/review.mjs");
       const refused = reviewGuard({ env: opts.env ?? process.env, isTTY: opts.isTTY ?? realTTY });
       if (refused) {
         err(refused.replace(/^ad review: accepting notes/, "ad skill undo: changing a skill").replace(/^ad review/, "ad skill undo"));
@@ -125,7 +125,7 @@ export async function runSkillCommand(sub, opts = {}) {
       return r.ok ? 0 : 1;
     }
     case "publish": {
-      const { publishCommand } = await import("./publish.mjs");
+      const { publishCommand } = await import("agent-daemon-memory/src/skills/publish.mjs");
       return publishCommand({ ...opts, out, err });
     }
     default:
@@ -135,8 +135,8 @@ export async function runSkillCommand(sub, opts = {}) {
 
 async function bundledIndex() {
   try {
-    const { buildSkillIndex } = await import("../skills-source.mjs");
-    const { adPackageRoot } = await import("../ad-root.mjs");
+    const { buildSkillIndex } = await import("agent-daemon-memory/src/skills-source.mjs");
+    const { adPackageRoot } = await import("agent-daemon-memory/src/ad-root.mjs");
     const root = process.env.AGENT_DAEMON_HOME ? path.resolve(process.env.AGENT_DAEMON_HOME) : path.resolve(adPackageRoot(), "..");
     return await buildSkillIndex(path.join(root, "skills"));
   } catch {

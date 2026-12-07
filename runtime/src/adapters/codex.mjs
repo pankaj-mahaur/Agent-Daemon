@@ -19,8 +19,8 @@
 //   system     ← session_meta, compacted
 
 import fs from "node:fs/promises";
-import { patchPaths } from "../hooks/io.mjs";
-import { isInjectedContext } from "../hooks/typed-text.mjs";
+import { patchPaths } from "agent-daemon-memory/src/hooks/io.mjs";
+import { isInjectedContext } from "agent-daemon-memory/src/hooks/typed-text.mjs";
 
 const EDIT_TOOLS = new Set(["apply_patch"]);
 const SHELL_TOOLS = new Set(["shell_command", "exec_command", "shell", "local_shell", "exec"]);

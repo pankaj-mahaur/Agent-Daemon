@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { availableDrivers, hasFts5, openDatabase, wrapNodeSqlite } from "../src/memory/driver.mjs";
+import { availableDrivers, hasFts5, openDatabase, wrapNodeSqlite } from "agent-daemon-memory/src/memory/driver.mjs";
 
 // Every temp folder this file makes goes when its tests are done (FINAL-PLAN W7).
 const madeTemp = [];
@@ -118,7 +118,7 @@ test("AD_SQLITE_DRIVER picks the driver, and only that one", async () => {
 });
 
 test("the memory store opens on node:sqlite: schema, migrations, search", async () => {
-  const sqlite = await import("../src/memory/sqlite.mjs");
+  const sqlite = await import("agent-daemon-memory/src/memory/sqlite.mjs");
   const handle = await sqlite.open({ dbPath: tmp(), prefer: "node:sqlite" });
   if (process.env.AD_SQLITE_DRIVER && process.env.AD_SQLITE_DRIVER !== "node:sqlite") return handle.close();
   assert.equal(handle.driver, "node:sqlite");

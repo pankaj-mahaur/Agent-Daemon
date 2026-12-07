@@ -120,7 +120,7 @@ export async function engineLiveChecks({ env = process.env, engineFactory, platf
     const hooksFile = join(home, "hooks.json");
     if (existsSync(hooksFile)) {
       // Codex skips an untrusted or modified hook silently (S-HOOKS): name them.
-      const { codexTrust } = await import("../../hooks/hook-doctor.mjs");
+      const { codexTrust } = await import("agent-daemon-memory/src/hooks/hook-doctor.mjs");
       const t = codexTrust(await engine.listHooks([process.cwd()]), hooksFile);
       checks.push({ code: "engine.hooks", ok: t.trusted === t.total, data: t });
     }

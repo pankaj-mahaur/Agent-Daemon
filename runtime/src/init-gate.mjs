@@ -9,8 +9,8 @@
 // terminal on stdin and stdout (an agent's shell tool has none), or an agent among this
 // process's ancestors (the review gate's own probe).
 
-import { probeAncestry } from "./memory/ancestry.mjs";
-import { ourHandlers } from "./hooks/routes.mjs";
+import { probeAncestry } from "agent-daemon-memory/src/memory/ancestry.mjs";
+import { ourHandlers } from "agent-daemon-memory/src/hooks/routes.mjs";
 
 export function initFromAgentShell({ env = process.env, isTTY = () => Boolean(process.stdin.isTTY && process.stdout.isTTY), probe = probeAncestry } = {}) {
   if (env.AD_TOOL_SHELL === "1") return "AD_TOOL_SHELL";
@@ -28,12 +28,12 @@ export function rulesCheckChanged(before, after) {
 
 /** ad init's gate for rewriting the rules-check entry while rules exist (L7 D16). → { ok } | { ok: false, why } */
 export async function initRulesCheckGate({ root, token, tty } = {}) {
-  const G = await import("./hooks/guards.mjs");
-  const at = root ?? (await import("./ad-root.mjs")).adRoot();
+  const G = await import("agent-daemon-memory/src/hooks/guards.mjs");
+  const at = root ?? (await import("agent-daemon-memory/src/ad-root.mjs")).adRoot();
   const rules = G.readActive({ root: at }) !== null || (G.loadGuards({ root: at }).snapshot?.ruleCount ?? 0) > 0;
   if (!rules) return { ok: true };
-  const { confirmTypedCode, openTty } = await import("./memory/typed-code.mjs");
-  const svc = await import("./memory/review-service.mjs");
+  const { confirmTypedCode, openTty } = await import("agent-daemon-memory/src/memory/typed-code.mjs");
+  const svc = await import("agent-daemon-memory/src/memory/review-service.mjs");
   const term = tty === undefined ? openTty() : tty;
   try {
     const ask = term ? (q) => term.ask(q) : async () => "";

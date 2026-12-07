@@ -28,22 +28,22 @@ after(async () => {
       // a test closed it already
     }
   }
-  (await import("../src/memory/episodic.mjs")).closeDb();
+  (await import("agent-daemon-memory/src/memory/episodic.mjs")).closeDb();
   const left = await openFilesUnder(TMP);
   fs.rmSync(TMP, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   assert.deepEqual(left, [], "every database is closed before the folder goes (Windows: EBUSY)");
 });
 
 const { build, NAME } = await import("../scripts/build-host-packages.mjs");
-const { open: openStore } = await import("../src/memory/sqlite.mjs");
-const { PRODUCT } = await import("../src/product.mjs");
-const { projectIdOf } = await import("../src/memory/projects.mjs");
-const { projectSlug } = await import("../src/memory/episodic.mjs");
+const { open: openStore } = await import("agent-daemon-memory/src/memory/sqlite.mjs");
+const { PRODUCT } = await import("agent-daemon-memory/src/product.mjs");
+const { projectIdOf } = await import("agent-daemon-memory/src/memory/projects.mjs");
+const { projectSlug } = await import("agent-daemon-memory/src/memory/episodic.mjs");
 const { testReviewToken } = await import("../testkit/memory-trust.mjs");
-const { memoryVerbMain } = await import("../src/memory/memory-cli.mjs");
-const { reviewReminder, reviewCounts } = await import("../src/memory/reminder.mjs");
-const { recordEvent } = await import("../src/memory/l5-tables.mjs");
-const trust = await import("../src/memory/trust.mjs");
+const { memoryVerbMain } = await import("agent-daemon-memory/src/memory/memory-cli.mjs");
+const { reviewReminder, reviewCounts } = await import("agent-daemon-memory/src/memory/reminder.mjs");
+const { recordEvent } = await import("agent-daemon-memory/src/memory/l5-tables.mjs");
+const trust = await import("agent-daemon-memory/src/memory/trust.mjs");
 
 const { built } = build({ out: path.join(TMP, "out"), targets: ["claude-code"] });
 const PLUGIN = path.join(built["claude-code"], "plugins", NAME);
@@ -278,7 +278,7 @@ test("both CLIs route the verbs: `ad remember` and the package's `remember` in t
   const a = adCli(w, ["remember", "use", "pnpm", "in", "this", "repo"], { AD_TOOL_SHELL: "1" });
   assert.equal(a.status, 0, a.stderr + a.stdout);
   assert.match(a.stdout, /Saved for review as #\d+/);
-  const p = spawnSync(process.execPath, [path.join(RUNTIME, "src", "memory-install", "cli.mjs"), "remember", "prefer", "tabs"], { env: { ...w.env, PWD: w.repo, AD_TOOL_SHELL: "1" }, cwd: w.repo, encoding: "utf8", timeout: 30000, input: "" });
+  const p = spawnSync(process.execPath, [fileURLToPath(import.meta.resolve("agent-daemon-memory/src/memory-install/cli.mjs")), "remember", "prefer", "tabs"], { env: { ...w.env, PWD: w.repo, AD_TOOL_SHELL: "1" }, cwd: w.repo, encoding: "utf8", timeout: 30000, input: "" });
   assert.equal(p.status, 0, p.stderr + p.stdout);
   assert.match(p.stdout, /Saved for review as #\d+/);
   const help = adCli(w, ["help"]);

@@ -17,9 +17,9 @@
 
 import fs from "node:fs";
 import path from "node:path";
-import { adRoot } from "../ad-root.mjs";
-import { acquireLock } from "../lock.mjs";
-import { ulid } from "../ids.mjs";
+import { adRoot } from "agent-daemon-memory/src/ad-root.mjs";
+import { acquireLock } from "agent-daemon-memory/src/lock.mjs";
+import { ulid } from "agent-daemon-memory/src/ids.mjs";
 import { redact } from "../auth/redact.mjs";
 
 const LINE_CAP = 32 * 1024;

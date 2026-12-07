@@ -14,17 +14,17 @@ after(() => {
   for (const d of made) fs.rmSync(d, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 });
 
-const { open } = await import("../src/memory/sqlite.mjs");
-const { writeLearning } = await import("../src/memory/episodic.mjs");
+const { open } = await import("agent-daemon-memory/src/memory/sqlite.mjs");
+const { writeLearning } = await import("agent-daemon-memory/src/memory/episodic.mjs");
 const { acceptLearnings, testReviewToken } = await import("../testkit/memory-trust.mjs");
-const { addRule } = await import("../src/memory/rules-service.mjs");
-const { newProjectId } = await import("../src/memory/projects.mjs");
-const { viewMain, viewPath } = await import("../src/memory/viewer-cli.mjs");
-const { gatherView, shownValue, ruleEventCounts } = await import("../src/memory/viewer-data.mjs");
-const { renderViewer, escapeHtml } = await import("../src/memory/viewer-html.mjs");
+const { addRule } = await import("agent-daemon-memory/src/memory/rules-service.mjs");
+const { newProjectId } = await import("agent-daemon-memory/src/memory/projects.mjs");
+const { viewMain, viewPath } = await import("agent-daemon-memory/src/memory/viewer-cli.mjs");
+const { gatherView, shownValue, ruleEventCounts } = await import("agent-daemon-memory/src/memory/viewer-data.mjs");
+const { renderViewer, escapeHtml } = await import("agent-daemon-memory/src/memory/viewer-html.mjs");
 const { closure } = await import("../scripts/build-memory-package.mjs");
-const { appendRuleEvent } = await import("../src/hooks/rule-events.mjs");
-const { PRODUCT } = await import("../src/product.mjs");
+const { appendRuleEvent } = await import("agent-daemon-memory/src/hooks/rule-events.mjs");
+const { PRODUCT } = await import("agent-daemon-memory/src/product.mjs");
 
 const NOW = Date.parse("2026-11-18T12:00:00Z");
 const PID = newProjectId();

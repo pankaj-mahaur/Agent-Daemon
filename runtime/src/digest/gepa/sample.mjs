@@ -3,7 +3,7 @@
 // Pulls past skill_executions rows from the SQLite store and splits them
 // into training (used by reflect+generate) and holdout (used by evaluate).
 
-import { sampleSkillExecutions } from "../../memory/episodic.mjs";
+import { sampleSkillExecutions } from "agent-daemon-memory/src/memory/episodic.mjs";
 
 /**
  * @typedef {Object} SkillTrace

@@ -12,7 +12,7 @@ import { makeStateFixture } from "../testkit/state-fixture.mjs";
 import { planExport, runExport, verifyBundle, EXPORT_TEXTS } from "../src/portability/export.mjs";
 import { readArchive } from "../src/portability/archive.mjs";
 import { cmdState, cmdMemoryRedact } from "../src/portability/state-cli.mjs";
-import { openDatabase } from "../src/memory/driver.mjs";
+import { openDatabase } from "agent-daemon-memory/src/memory/driver.mjs";
 
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), "ad-state-export-"));
 after(() => fs.rmSync(TMP, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }));

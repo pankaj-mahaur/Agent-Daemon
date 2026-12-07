@@ -9,8 +9,8 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { stripPrivate, screenLearning } from "../src/digest/sanitize.mjs";
-import { extractFromText } from "../src/hooks/extractors.mjs";
+import { stripPrivate, screenLearning } from "agent-daemon-memory/src/digest/sanitize.mjs";
+import { extractFromText } from "agent-daemon-memory/src/hooks/extractors.mjs";
 import { extractFromAgentBlock } from "../src/digest/extract.mjs";
 
 /* --------------------------- stripPrivate --------------------------- */

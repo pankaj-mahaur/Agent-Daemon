@@ -34,7 +34,7 @@ const withHome = async (fn) => {
 let aIds = [];
 before(async () => {
   await withHome(async () => {
-    ep = await import(`../src/memory/episodic.mjs?two=${Date.now()}`);
+    ep = await import(`${import.meta.resolve("agent-daemon-memory/src/memory/episodic.mjs")}?two=${Date.now()}`);
     await ep.upsertSession({ id: "sa", projectPath: A, startedAt: "2026-10-01T00:00:00Z" });
     await ep.upsertSession({ id: "sb", projectPath: B, startedAt: "2026-10-01T00:00:00Z" });
     for (const [i, w] of SECRETS.entries()) aIds.push(await ep.insertLearning({ sessionId: "sa", projectSlug: ep.projectSlug(A), category: "gotcha", text: `alpha note ${w} number ${i}`, tags: [`src/${w}.ts`], confidence: 0.8, origin: "user" }));
@@ -67,7 +67,7 @@ test("an agent on B enumerating ids 1–500 and searching A's words gets nothing
   for (const id of aIds) assert.match(text(r[`fb${id}`]), /No learning #\d+ in this project\./);
   // …and A's rows weren't touched by B's reads or feedback.
   await withHome(async () => {
-    const ep2 = await import(`../src/memory/episodic.mjs?two-check=${Date.now()}`);
+    const ep2 = await import(`${import.meta.resolve("agent-daemon-memory/src/memory/episodic.mjs")}?two-check=${Date.now()}`);
     try {
       const h = await ep2.db();
       const rows = h.all(`SELECT id, retrieval_count, usefulness FROM learnings WHERE id IN (${aIds.join(",")})`);
@@ -85,8 +85,8 @@ test("an agent on B enumerating ids 1–500 and searching A's words gets nothing
 test("50 parallel calls on each server while notes are written: every call answers, no SQLITE_BUSY", async () => {
   const many = (dir) => [init, ...Array.from({ length: 50 }, (_, i) => call(`c${i}`, i % 2 ? "memory_search" : "memory_recent", { query: "note" }))];
   const writer = withHome(async () => {
-    const { applyLearnings } = await import("../src/digest/apply.mjs");
-    const ep3 = await import(`../src/memory/episodic.mjs?two-w=${Date.now()}`);
+    const { applyLearnings } = await import("agent-daemon-memory/src/digest/apply.mjs");
+    const ep3 = await import(`${import.meta.resolve("agent-daemon-memory/src/memory/episodic.mjs")}?two-w=${Date.now()}`);
     for (let i = 0; i < 20; i++) await ep3.insertLearning({ sessionId: "sa", projectSlug: ep3.projectSlug(A), category: "pattern", text: `written while serving ${i}`, confidence: 0.5, origin: "user" });
     void applyLearnings;
     ep3.closeDb();

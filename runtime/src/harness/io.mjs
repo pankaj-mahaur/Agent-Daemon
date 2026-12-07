@@ -5,7 +5,7 @@ import { isEngineError, engineErrorText, engineErrorDetail } from "../engine/ind
 import { execFile } from "node:child_process";
 import { existsSync } from "node:fs";
 import path from "node:path";
-import { systemTool } from "../safe-spawn.mjs";
+import { systemTool } from "agent-daemon-memory/src/safe-spawn.mjs";
 import { redact } from "../auth/redact.mjs";
 
 const READ_TIMEOUT_MS = 5 * 60_000;

@@ -10,9 +10,9 @@ import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { codexTrust, duplicateRow, execFormRow, logRow, memoryPluginState, pluginRow, ruleCheckRows, ruleCount, rulesFileRow, scriptRow, transientInstall } from "../src/hooks/hook-doctor.mjs";
-import { hookLog, hookLogTail } from "../src/hooks/hook-log.mjs";
-import { HOOK_PATH } from "../src/hooks/routes.mjs";
+import { codexTrust, duplicateRow, execFormRow, logRow, memoryPluginState, pluginRow, ruleCheckRows, ruleCount, rulesFileRow, scriptRow, transientInstall } from "agent-daemon-memory/src/hooks/hook-doctor.mjs";
+import { hookLog, hookLogTail } from "agent-daemon-memory/src/hooks/hook-log.mjs";
+import { HOOK_PATH } from "agent-daemon-memory/src/hooks/routes.mjs";
 
 const CLI = fileURLToPath(new URL("../src/cli.mjs", import.meta.url));
 const FIXTURES = fileURLToPath(new URL("./fixtures/hosts/", import.meta.url));
@@ -126,7 +126,7 @@ test("rules check mode: installed and fail-open with or without rules; recent fa
   assert.match(legacy.note, /3\.2\.0.*run repair/);
   assert.deepEqual(ruleCheckRows({ sources: [], rules: 0 }), [], "no rules check route: nothing to say (the presence row covers it)");
   // The hook log's tool.before failures in the last 24 h: crashes, unreadable calls, timeouts.
-  const { recentCheckFailures, hookLog } = await import("../src/hooks/hook-log.mjs");
+  const { recentCheckFailures, hookLog } = await import("agent-daemon-memory/src/hooks/hook-log.mjs");
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "ad-hooklog-"));
   try {
     const now = Date.parse("2026-11-28T12:00:00Z");

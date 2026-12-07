@@ -23,8 +23,8 @@ import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync
 import { randomBytes } from "node:crypto";
 import { createRequire } from "node:module";
 import { join } from "node:path";
-import { systemTool } from "../safe-spawn.mjs";
-import { adRoot } from "../ad-root.mjs";
+import { systemTool } from "agent-daemon-memory/src/safe-spawn.mjs";
+import { adRoot } from "agent-daemon-memory/src/ad-root.mjs";
 
 const NAME_RE = /^[a-z0-9][a-z0-9_-]{0,63}$/;
 const SERVICE = "agent-daemon";

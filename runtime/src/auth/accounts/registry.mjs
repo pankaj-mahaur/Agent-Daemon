@@ -20,9 +20,9 @@
 import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
-import { adRoot } from "../../ad-root.mjs";
-import { ulid } from "../../ids.mjs";
-import { acquireLockWithin } from "../../lock.mjs";
+import { adRoot } from "agent-daemon-memory/src/ad-root.mjs";
+import { ulid } from "agent-daemon-memory/src/ids.mjs";
+import { acquireLockWithin } from "agent-daemon-memory/src/lock.mjs";
 import { writeFileAtomicSync, writeJsonAtomicSync } from "../../atomic-json.mjs";
 
 export const REGISTRY_SCHEMA_VERSION = 1;

@@ -8,7 +8,7 @@
 // is inline.
 
 import { terminalName } from "./terminal/detect.mjs";
-import { resolveCommand } from "../safe-spawn.mjs";
+import { resolveCommand } from "agent-daemon-memory/src/safe-spawn.mjs";
 
 export const FULLSCREEN_DEFAULT = false;
 

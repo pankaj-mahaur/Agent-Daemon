@@ -19,13 +19,13 @@ process.env.USERPROFILE = ROOT;
 process.env.AD_ROOT = path.join(ROOT, ".agent-daemon");
 for (const k of ["AD_MEMORY_DB", "AD_MEMORY_PROJECT", "CLAUDE_PROJECT_DIR", "AD_TOOL_SHELL", "CLAUDE_CONFIG_DIR", "CODEX_HOME"]) delete process.env[k];
 
-const { open } = await import("../src/memory/sqlite.mjs");
-const svc = await import("../src/memory/review-service.mjs");
-const policy = await import("../src/memory/starter-policy.mjs");
-const offer = await import("../src/memory/safety-offer.mjs");
-const { safetyMain } = await import("../src/memory/safety-cli.mjs");
-const preview = await import("../src/memory/rule-preview.mjs");
-const { reviewChecklist } = await import("../src/memory/review-checklist.mjs");
+const { open } = await import("agent-daemon-memory/src/memory/sqlite.mjs");
+const svc = await import("agent-daemon-memory/src/memory/review-service.mjs");
+const policy = await import("agent-daemon-memory/src/memory/starter-policy.mjs");
+const offer = await import("agent-daemon-memory/src/memory/safety-offer.mjs");
+const { safetyMain } = await import("agent-daemon-memory/src/memory/safety-cli.mjs");
+const preview = await import("agent-daemon-memory/src/memory/rule-preview.mjs");
+const { reviewChecklist } = await import("agent-daemon-memory/src/memory/review-checklist.mjs");
 const { testReviewToken } = await import("../testkit/memory-trust.mjs");
 
 const RUNTIME = fileURLToPath(new URL("..", import.meta.url));
@@ -38,7 +38,7 @@ after(async () => {
       // closed already
     }
   }
-  (await import("../src/memory/episodic.mjs")).closeDb();
+  (await import("agent-daemon-memory/src/memory/episodic.mjs")).closeDb();
   fs.rmSync(ROOT, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 });
 
@@ -83,10 +83,10 @@ async function ask(h, root, answers, extra = {}) {
 }
 
 test("the hook's notice names the policy's commands as the install route types them", async () => {
-  const { makeContext, verbBase } = await import("../src/memory-install/install.mjs");
-  const { PRODUCT } = await import("../src/product.mjs");
-  const { loadGuards } = await import("../src/hooks/guards.mjs");
-  const { toolBefore } = await import("../src/hooks/tool-before.mjs");
+  const { makeContext, verbBase } = await import("agent-daemon-memory/src/memory-install/install.mjs");
+  const { PRODUCT } = await import("agent-daemon-memory/src/product.mjs");
+  const { loadGuards } = await import("agent-daemon-memory/src/hooks/guards.mjs");
+  const { toolBefore } = await import("agent-daemon-memory/src/hooks/tool-before.mjs");
   // A clone (`ad memory setup`): `ad safety off` (there is no `ad memory safety`); the launcher: the npx package.
   for (const [viaLauncher, base] of [[false, "ad"], [true, `npx -y ${PRODUCT.package}`]]) {
     const { h, root } = await store();
@@ -174,7 +174,7 @@ test("already on: not asked, recorded; the guard copy not ready: nothing turns o
 
   // A launcher whose guard copy is missing: the hook that would run can't know the policy.
   const { h: h2, root: root2 } = await store();
-  const { launcherFile } = await import("../src/memory/launch/dists.mjs");
+  const { launcherFile } = await import("agent-daemon-memory/src/memory/launch/dists.mjs");
   fs.mkdirSync(path.dirname(launcherFile(root2)), { recursive: true });
   fs.writeFileSync(launcherFile(root2), "// launcher\n");
   const b = await ask(h2, root2, ["y"]);
@@ -237,7 +237,7 @@ test("review --accept-all never offers", async () => {
 });
 
 test("setup and both review entry points pass the offer", () => {
-  const cli = fs.readFileSync(path.join(RUNTIME, "src", "memory-install", "cli.mjs"), "utf8");
+  const cli = fs.readFileSync(fileURLToPath(import.meta.resolve("agent-daemon-memory/src/memory-install/cli.mjs")), "utf8");
   assert.match(cli, /case "setup": \{[\s\S]*?setupOffer\([\s\S]*?return code;/);
   assert.match(cli, /runInteractiveReview\(\{[^\n]*afterRuleStep: reviewOffer\(/);
   const full = fs.readFileSync(path.join(RUNTIME, "src", "cli-full.mjs"), "utf8");

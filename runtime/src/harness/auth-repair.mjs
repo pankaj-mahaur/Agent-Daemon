@@ -6,7 +6,7 @@ import readline from "node:readline/promises";
 import { stdin as input, stdout as output } from "node:process";
 import { createSecretStore } from "../auth/secrets.mjs";
 import { inspectAccounts, repairAccounts } from "../auth/accounts/reconcile.mjs";
-import { adRoot } from "../ad-root.mjs";
+import { adRoot } from "agent-daemon-memory/src/ad-root.mjs";
 import { AUTH_TEXTS } from "./auth-texts.mjs";
 
 export async function cmdAuthRepair({ root = adRoot(), store = createSecretStore(), out = process.stdout, err = process.stderr, yes = false, isTTY = () => Boolean(input.isTTY && output.isTTY), ask, env = process.env } = {}) {

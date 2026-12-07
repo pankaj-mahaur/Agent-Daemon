@@ -15,11 +15,11 @@ process.env.HOME = ROOT;
 process.env.USERPROFILE = ROOT;
 for (const k of ["AD_ROOT", "AD_MEMORY_DB", "AD_MEMORY_PROJECT", "CLAUDE_PROJECT_DIR", "AD_TOOL_SHELL"]) delete process.env[k];
 
-const { open } = await import("../src/memory/sqlite.mjs");
-const { recordEvent } = await import("../src/memory/l5-tables.mjs");
-const W = await import("../src/memory/weekly.mjs");
+const { open } = await import("agent-daemon-memory/src/memory/sqlite.mjs");
+const { recordEvent } = await import("agent-daemon-memory/src/memory/l5-tables.mjs");
+const W = await import("agent-daemon-memory/src/memory/weekly.mjs");
 const { testReviewToken } = await import("../testkit/memory-trust.mjs");
-const svc = await import("../src/memory/review-service.mjs");
+const svc = await import("agent-daemon-memory/src/memory/review-service.mjs");
 
 const opened = [];
 after(() => {
@@ -114,7 +114,7 @@ test("captured: new notes from every writer by creation time, and purged notes b
   // Said twice more while it waited: re-captures, not new notes.
   recordEvent(h, { kind: "captured", learningId: gone, projectId: PID, actor: "user", at: at("2026-11-17T10:00:00Z") });
   recordEvent(h, { kind: "captured", learningId: gone, projectId: PID, actor: "user", at: at("2026-11-17T11:00:00Z") });
-  const { purgeLearnings } = await import("../src/memory/purge.mjs");
+  const { purgeLearnings } = await import("agent-daemon-memory/src/memory/purge.mjs");
   purgeLearnings(h, [gone]);
   // Another project's purged capture never counts here.
   recordEvent(h, { kind: "captured", learningId: null, projectId: OTHER, actor: "user", at: at("2026-11-17T09:00:00Z") });
@@ -125,7 +125,7 @@ test("captured: new notes from every writer by creation time, and purged notes b
 test("repeat detection: a capture of an accepted note counts once per capture; an unaccepted one never", async () => {
   // Through the real capture core (captureNote): the same words again.
   const h = await store();
-  const { captureNote } = await import("../src/memory/capture-prompt.mjs");
+  const { captureNote } = await import("agent-daemon-memory/src/memory/capture-prompt.mjs");
   const cap = (text, iso) => captureNote({ handle: h, text, kind: "correction", source: { typed: true }, projectSlug: SLUG, projectId: PID, now: at(iso) });
   const first = await cap("always run the migrations before the tests", "2026-11-16T09:00:00Z");
   assert.ok(first.id, `captured: ${JSON.stringify(first)}`);
@@ -210,7 +210,7 @@ test("the weekly line shows once per ISO week per project, counting last week", 
 });
 
 test("report --share-link prints only counts from a store full of canaries; report --json carries the weeks", async () => {
-  const { reportCommand } = await import("../src/memory/report.mjs");
+  const { reportCommand } = await import("agent-daemon-memory/src/memory/report.mjs");
   const h = await store();
   const CANARY = "otter-canary-31";
   const id = note(h, `${CANARY} use pnpm in /home/${CANARY}/shop`, { slug: SLUG, created: "2026-11-17 08:00:00" });
@@ -230,10 +230,10 @@ test("report --share-link prints only counts from a store full of canaries; repo
 });
 
 test("report --purge: refused outside your own terminal; with the token and a typed y it removes the history rows", async () => {
-  const { reportPurgeMain } = await import("../src/memory/report-purge.mjs");
+  const { reportPurgeMain } = await import("agent-daemon-memory/src/memory/report-purge.mjs");
   const reportCommand = (o) => reportPurgeMain(["--purge"], o);
   const h = await store();
-  const { ensureProposalTables } = await import("../src/memory/proposal-tables.mjs");
+  const { ensureProposalTables } = await import("agent-daemon-memory/src/memory/proposal-tables.mjs");
   ensureProposalTables(h);
   h.run("INSERT INTO history_clusters (project_id, project_slug, cluster_id, member_hashes, count, sessions, hosts, first_ts, last_ts, imported_at) VALUES (?, ?, 'c1', '[]', 2, 2, '[]', '2026-11-01', '2026-11-02', '2026-11-03')", [PID, SLUG]);
   const pend = Number(h.run("INSERT INTO learnings (project_slug, project_id, category, text, confidence, status, content_hash, provenance) VALUES (?, ?, 'correction', 'from history', 0.5, 'pending', 'hh1', 'transcript')", [SLUG, PID]).lastInsertRowid);
@@ -252,7 +252,7 @@ test("report --purge: refused outside your own terminal; with the token and a ty
 });
 
 test("weeks before the rule-events log's first line show – for asked and stopped, never 0", async () => {
-  const { memoryReport, renderReport } = await import("../src/memory/report.mjs");
+  const { memoryReport, renderReport } = await import("agent-daemon-memory/src/memory/report.mjs");
   const h = await store();
   const ruleEvents = [{ at: "2026-11-17T09:00:00.000Z", project: PID, decision: "asked" }];
   const r = memoryReport(h, { keys: KEYS, weeks: 2, ruleEvents, now: NOW });
@@ -275,12 +275,12 @@ test("the weekly line reads the rule-events log only when it may show", async ()
 });
 
 test("the doctor nudge: day 6 nothing, day 7 the feedback thread; epoch dates and no ledger ignored", async () => {
-  const { feedbackNudge } = await import("../src/memory-install/feedback-nudge.mjs");
+  const { feedbackNudge } = await import("agent-daemon-memory/src/memory-install/feedback-nudge.mjs");
   const { writeFileSync } = await import("node:fs");
   const root = path.join(ROOT, "adroot");
   mkdirSync(path.join(root, "memory"), { recursive: true });
   assert.equal(feedbackNudge(root, { now: NOW }), null, "no ledger");
-  const { ledgerPath } = await import("../src/memory-install/ledger.mjs");
+  const { ledgerPath } = await import("agent-daemon-memory/src/memory-install/ledger.mjs");
   const write = (hosts) => writeFileSync(ledgerPath(root), JSON.stringify({ schemaVersion: 1, hosts }));
   write({ cursor: { driver: "cli", installedAt: "1970-01-01T00:00:00.000Z" } });
   assert.equal(feedbackNudge(root, { now: NOW }), null, "an epoch date is not an install");
@@ -290,8 +290,8 @@ test("the doctor nudge: day 6 nothing, day 7 the feedback thread; epoch dates an
 });
 
 test("with rules present: report --json carries both the rules section and the weeks, and their asked/stopped agree; the share link stays counts only", async () => {
-  const { reportCommand } = await import("../src/memory/report.mjs");
-  const { addRule } = await import("../src/memory/rules-service.mjs");
+  const { reportCommand } = await import("agent-daemon-memory/src/memory/report.mjs");
+  const { addRule } = await import("agent-daemon-memory/src/memory/rules-service.mjs");
   const h = await store();
   const id = note(h, "never run npm install here");
   svc.acceptLearning(h, testReviewToken(), id, { now: at("2026-11-16T08:00:00Z") });
@@ -319,7 +319,7 @@ test("with rules present: report --json carries both the rules section and the w
   assert.match(body, /rules asked 1\b[\s\S]*rules stopped 1\b/);
   assert.doesNotMatch(decodeURIComponent(link.join(" ")), /CANARY|npm install/);
   // --purge with rules present: the rule and its accepted note stay.
-  const { reportPurgeMain } = await import("../src/memory/report-purge.mjs");
+  const { reportPurgeMain } = await import("agent-daemon-memory/src/memory/report-purge.mjs");
   assert.equal(await reportPurgeMain(["--purge"], { handle: h, keys: KEYS, token: async () => ({ token: testReviewToken() }), ask: async () => "y", out: () => {} }), 0);
   assert.ok(h.get("SELECT 1 AS x FROM rules WHERE learning_id = ?", [id]));
 });

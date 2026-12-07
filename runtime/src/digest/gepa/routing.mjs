@@ -12,7 +12,7 @@
 
 import fs from "node:fs/promises";
 import path from "node:path";
-import { routeAdviceStats, db } from "../../memory/episodic.mjs";
+import { routeAdviceStats, db } from "agent-daemon-memory/src/memory/episodic.mjs";
 
 const MIN_SAMPLES = 5;
 const LOW_FOLLOW_RATE = 0.25;
@@ -87,7 +87,7 @@ export async function analyzeRouting({ days = 30 } = {}) {
  */
 export async function writeRoutingProposal(analysis, { cwd, days, dryRun }) {
   if (analysis.findings.length === 0) return null;
-  const proposedDir = path.join((await import("../../memory/project-dir.mjs")).projectDataDir(cwd), "proposed");
+  const proposedDir = path.join((await import("agent-daemon-memory/src/memory/project-dir.mjs")).projectDataDir(cwd), "proposed");
   const stamp = new Date().toISOString().replace(/[:.]/g, "-");
   const p = path.join(proposedDir, `routing-edit-${stamp}.md`);
 

@@ -53,7 +53,7 @@ export async function makeStateFixture({ root, keyish = true }) {
   // The memory DB, through ad's own open() (schema and migrations), then rows for A and B.
   const saved = process.env.AD_ROOT;
   process.env.AD_ROOT = ad;
-  const { open } = await import("../src/memory/sqlite.mjs");
+  const { open } = await import("agent-daemon-memory/src/memory/sqlite.mjs");
   const db = await open({ dbPath: path.join(ad, "episodic.db") });
   process.env.AD_ROOT = saved;
   if (saved === undefined) delete process.env.AD_ROOT;

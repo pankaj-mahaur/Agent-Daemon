@@ -8,8 +8,8 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import * as TS from "../src/hooks/tmux-sessions.mjs";
-import * as SP from "../src/hooks/self-protect.mjs";
+import * as TS from "agent-daemon-memory/src/hooks/tmux-sessions.mjs";
+import * as SP from "agent-daemon-memory/src/hooks/self-protect.mjs";
 
 // Every temp folder this file makes goes when its tests are done (FINAL-PLAN W7).
 const madeTemp = [];

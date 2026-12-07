@@ -19,12 +19,12 @@ process.env.USERPROFILE = TMP;
 for (const k of ["AD_ROOT", "AD_MEMORY_DB", "AD_MEMORY_PROJECT", "CLAUDE_PROJECT_DIR", "AD_TOOL_SHELL", "AD_SQLITE_DRIVER", "AD_HOOK_HOST"]) delete process.env[k];
 
 const RUNTIME = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const D = await import("../src/memory/launch/dists.mjs");
-const { installLauncher, makeContext } = await import("../src/memory-install/install.mjs");
+const D = await import("agent-daemon-memory/src/memory/launch/dists.mjs");
+const { installLauncher, makeContext } = await import("agent-daemon-memory/src/memory-install/install.mjs");
 const { build, closure, specifiers } = await import("../scripts/build-memory-package.mjs");
-const { writeGuards, activePath, guardsPath, lastGoodPath, loadGuards } = await import("../src/hooks/guards.mjs");
-const { startGuardsRefresh, REFRESH_WINDOW_MS } = await import("../src/hooks/guards-refresh-start.mjs");
-const { betterSqliteInTree: betterSqliteInTreeOf } = await import("../src/memory/driver.mjs");
+const { writeGuards, activePath, guardsPath, lastGoodPath, loadGuards } = await import("agent-daemon-memory/src/hooks/guards.mjs");
+const { startGuardsRefresh, REFRESH_WINDOW_MS } = await import("agent-daemon-memory/src/hooks/guards-refresh-start.mjs");
+const { betterSqliteInTree: betterSqliteInTreeOf } = await import("agent-daemon-memory/src/memory/driver.mjs");
 
 const opened = [];
 after(async () => {
@@ -235,7 +235,7 @@ test("install records the copy it made; a changed copy is copied again; an intac
 });
 
 test("S2: hooks never write the guard record or a copy (only setup, install and repair do)", async () => {
-  const { treeHashes } = await import("../src/memory-install/guard-copy.mjs");
+  const { treeHashes } = await import("agent-daemon-memory/src/memory-install/guard-copy.mjs");
   const t = installed({ plugin: false });
   const distDir = path.join(t.root, "memory", "dist");
   const listed = fs.readdirSync(distDir).sort();
@@ -278,9 +278,9 @@ test("the refresh job runs from the guard copy on node:sqlite: a planted better-
   const t = installed({ rules: [], plugin: false });
   fs.rmSync(guardsPath(t.root), { force: true });
   // ad's store with a rule the snapshot doesn't have yet (rules_rev ahead).
-  const { open } = await import("../src/memory/sqlite.mjs");
-  const rules = await import("../src/memory/rules-service.mjs");
-  const svc = await import("../src/memory/review-service.mjs");
+  const { open } = await import("agent-daemon-memory/src/memory/sqlite.mjs");
+  const rules = await import("agent-daemon-memory/src/memory/rules-service.mjs");
+  const svc = await import("agent-daemon-memory/src/memory/review-service.mjs");
   const { testReviewToken } = await import("../testkit/memory-trust.mjs");
   const PID = "prj_0000000000000000000000SHP1";
   fs.writeFileSync(path.join(t.root, "projects.json"), JSON.stringify({ schemaVersion: 1, revision: 1, projects: [{ id: PID, name: PID, paths: [{ path: t.project }], aliases: { episodic: [], handoff: [] } }] }));
@@ -444,7 +444,7 @@ export async function resolve(spec, ctx, next) {
   assert.equal(JSON.parse(deny.stdout).hookSpecificOutput.permissionDecision, "deny", deny.stdout + deny.stderr);
   for (const host of ["claude-code", "codex"]) assert.equal(run(["hook", "tool.before", "--host", host], bash("ls", t.project)).status, 0);
   // The job, with a store to open (node:sqlite: no better-sqlite3 lookup).
-  const { open } = await import("../src/memory/sqlite.mjs");
+  const { open } = await import("agent-daemon-memory/src/memory/sqlite.mjs");
   const h = await open({ dbPath: path.join(t.root, "episodic.db") });
   h.close();
   const job = run(["job", "guards-refresh"]);
@@ -453,7 +453,7 @@ export async function resolve(spec, ctx, next) {
 });
 
 test("repair copies again a copy whose files and manifest were rewritten together; from the copy itself it refuses an unverified tree", async () => {
-  const { writeManifest } = await import("../src/memory-install/guard-copy.mjs");
+  const { writeManifest } = await import("agent-daemon-memory/src/memory-install/guard-copy.mjs");
   const t = installed({ plugin: false });
   const tb = path.join(t.entry.path, "src", "hooks", "tool-before.mjs");
   const original = fs.readFileSync(path.join(PKG, "src", "hooks", "tool-before.mjs"), "utf8");
@@ -497,7 +497,7 @@ test("while rules exist an older package keeps the newer launcher and guard reco
 });
 
 test("better-sqlite3 loads only from inside the running tree: a plant above the plugin cache never loads in a hook", async () => {
-  const { betterSqliteInTree } = await import("../src/memory/driver.mjs");
+  const { betterSqliteInTree } = await import("agent-daemon-memory/src/memory/driver.mjs");
   const tree = path.join(TMP, "tree");
   const inside = path.join(tree, "node_modules");
   const outside = path.join(TMP, "node_modules");
@@ -538,7 +538,7 @@ test("better-sqlite3 loads only from inside the running tree: a plant above the 
 });
 
 test("run from a copy that can't be checked, no launcher file is written — also behind a linked root", async () => {
-  const { writeManifest } = await import("../src/memory-install/guard-copy.mjs");
+  const { writeManifest } = await import("agent-daemon-memory/src/memory-install/guard-copy.mjs");
   const t = installed({ plugin: false });
   // The same home reached through a link: ctx.root isn't a real path, the copy's path is.
   const link = path.join(TMP, `link-${n++}`);
@@ -581,8 +581,8 @@ test("rules pause --all is a working recovery: every rule paused (matching the s
 });
 
 test("repair on the Claude Code plugin route checks the guard copy and copies it again", async () => {
-  const { install } = await import("../src/memory-install/install.mjs");
-  const { PRODUCT } = await import("../src/product.mjs");
+  const { install } = await import("agent-daemon-memory/src/memory-install/install.mjs");
+  const { PRODUCT } = await import("agent-daemon-memory/src/product.mjs");
   const t = installed({ plugin: false });
   fs.mkdirSync(path.join(t.home, ".claude"), { recursive: true });
   fs.writeFileSync(path.join(t.home, ".claude", "settings.json"), JSON.stringify({ enabledPlugins: { [`${PRODUCT.plugin}@${PRODUCT.marketplace}`]: true } }));
@@ -595,7 +595,7 @@ test("repair on the Claude Code plugin route checks the guard copy and copies it
 });
 
 test("a better-sqlite3 hoisted beside the package (npx, a global install) is the package's own", async () => {
-  const { betterSqliteInTree } = await import("../src/memory/driver.mjs");
+  const { betterSqliteInTree } = await import("agent-daemon-memory/src/memory/driver.mjs");
   const nm = path.join(TMP, "npx", "node_modules");
   const tree = path.join(nm, "agent-daemon");
   const has = (dirs) => (p) => dirs.some((d) => p === path.join(d, "better-sqlite3"));
@@ -605,7 +605,7 @@ test("a better-sqlite3 hoisted beside the package (npx, a global install) is the
 });
 
 test("pruning never takes the copy the guard record names (a kept newer guard, an even newer folder beside it)", async () => {
-  const { manifestSha } = await import("../src/memory-install/guard-copy.mjs");
+  const { manifestSha } = await import("agent-daemon-memory/src/memory-install/guard-copy.mjs");
   const t = installed({ plugin: false });
   const distDir = path.join(t.root, "memory", "dist");
   const kept = path.join(distDir, "50.0.0");
@@ -619,7 +619,7 @@ test("pruning never takes the copy the guard record names (a kept newer guard, a
 });
 
 test("the failure path judges 'no active rules' only by a current snapshot the sentinel vouches for", async () => {
-  const { failSnapshot } = await import("../src/hooks/tool-before.mjs");
+  const { failSnapshot } = await import("agent-daemon-memory/src/hooks/tool-before.mjs");
   const s = { ruleCount: 2, store_id: "a".repeat(32) };
   const cur = { source: "current", snapshot: s };
   assert.equal(failSnapshot(cur, null), s);
@@ -681,9 +681,9 @@ test("on ad's clone route with a root outside the home folder, the refresh job r
   const home = fresh("cloneroot");
   const root = path.join(home, "custom-root");
   installLauncher(makeContext({ env: { ...runEnv(home), AD_ROOT: root }, home, root, packageRoot: RUNTIME, viaLauncher: false, out: () => {} }));
-  const { open } = await import("../src/memory/sqlite.mjs");
-  const rules = await import("../src/memory/rules-service.mjs");
-  const svc = await import("../src/memory/review-service.mjs");
+  const { open } = await import("agent-daemon-memory/src/memory/sqlite.mjs");
+  const rules = await import("agent-daemon-memory/src/memory/rules-service.mjs");
+  const svc = await import("agent-daemon-memory/src/memory/review-service.mjs");
   const { testReviewToken } = await import("../testkit/memory-trust.mjs");
   const PID = "prj_0000000000000000000000SHP2";
   const project = path.join(home, "work", "app");
@@ -770,8 +770,8 @@ test("ad init's gate: the setup marker, no terminal, or an agent ancestor each m
 });
 
 test("setup adopts only ad's own rules-check handler from a group the user shares; ad init replaces a dead launcher entry as before", async () => {
-  const S = await import("../src/memory-install/setup.mjs");
-  const R = await import("../src/hooks/routes.mjs");
+  const S = await import("agent-daemon-memory/src/memory-install/setup.mjs");
+  const R = await import("agent-daemon-memory/src/hooks/routes.mjs");
   const home = fresh("adopt");
   const launcher = path.join(home, ".agent-daemon", "memory", "launch", "run.mjs");
   const mine = { type: "command", command: "my-own-check" };

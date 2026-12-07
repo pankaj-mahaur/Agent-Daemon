@@ -10,12 +10,12 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-const T = await import("../src/memory/typed-code.mjs");
-const svc = await import("../src/memory/review-service.mjs");
+const T = await import("agent-daemon-memory/src/memory/typed-code.mjs");
+const svc = await import("agent-daemon-memory/src/memory/review-service.mjs");
 const IG = await import("../src/init-gate.mjs");
-const { cliToken, memoryVerbMain } = await import("../src/memory/memory-cli.mjs");
+const { cliToken, memoryVerbMain } = await import("agent-daemon-memory/src/memory/memory-cli.mjs");
 const { testReviewToken } = await import("../testkit/memory-trust.mjs");
-const { writeGuards, activePath } = await import("../src/hooks/guards.mjs");
+const { writeGuards, activePath } = await import("agent-daemon-memory/src/hooks/guards.mjs");
 
 const made = [];
 after(() => {
@@ -112,8 +112,8 @@ test("reviewToken says when the run proved itself with the dialog code; cliToken
 });
 
 test("config review auto: from strict it takes the typed code (not when the dialog proved the run); already auto asks nothing", async () => {
-  const { open } = await import("../src/memory/sqlite.mjs");
-  const { setReviewStrict, reviewMode } = await import("../src/memory/review-mode.mjs");
+  const { open } = await import("agent-daemon-memory/src/memory/sqlite.mjs");
+  const { setReviewStrict, reviewMode } = await import("agent-daemon-memory/src/memory/review-mode.mjs");
   const dir = tmp();
   const h = await open({ dbPath: path.join(dir, "episodic.db") });
   try {
@@ -143,7 +143,7 @@ test("config review auto: from strict it takes the typed code (not when the dial
 });
 
 test("ad init: rulesCheckChanged sees only its own tool.before entry changing or going", async () => {
-  const R = await import("../src/hooks/routes.mjs");
+  const R = await import("agent-daemon-memory/src/hooks/routes.mjs");
   const before = R.planClaudeHooks({}, { steps: ["rules-check", "session-start"] }).hooks;
   const clone = () => JSON.parse(JSON.stringify(before));
   const tb = (h) => h.PreToolUse.find((g) => g.hooks.some((x) => R.classifyHandler(x, { hostEvent: "PreToolUse", matcher: g.matcher })?.event === "tool.before"));

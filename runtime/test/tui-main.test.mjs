@@ -11,7 +11,7 @@ import { fileURLToPath } from "node:url";
 import { hookRows, preflight, sinceLastTime, splitArgs, splitUnifiedDiff } from "../src/tui/main.mjs";
 import { stockUiArgs as codexArgs, MIRROR_MARKER, MIRRORED_FLAG, runStockUi as runStockCodex, syncSkills } from "../src/engine/codex/stock-ui.mjs";
 import { skillRoots } from "../src/harness/setup.mjs";
-import { markOwnFolder } from "../src/memory/projects.mjs";
+import { markOwnFolder } from "agent-daemon-memory/src/memory/projects.mjs";
 
 const tty = { isTTY: true };
 

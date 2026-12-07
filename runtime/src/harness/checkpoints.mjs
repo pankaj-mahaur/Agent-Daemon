@@ -26,7 +26,7 @@
 // left out, or a directory standing where a file was, is a conflict, and
 // nothing is undone (force overrides only the "changed since…" kinds).
 
-import { resolveGit, spawnResolved } from "../safe-spawn.mjs";
+import { resolveGit, spawnResolved } from "agent-daemon-memory/src/safe-spawn.mjs";
 import { existsSync, lstatSync, rmSync } from "node:fs";
 import { stat } from "node:fs/promises";
 import path from "node:path";

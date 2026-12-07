@@ -20,12 +20,12 @@ process.env.AGENT_DAEMON_DISABLE_SWEEP = "1";
 for (const k of ["AD_MEMORY_DB", "AD_MEMORY_PROJECT", "CLAUDE_PROJECT_DIR", "AD_TOOL_SHELL", "AD_HOOK_HOST", "AD_WORKER"]) delete process.env[k];
 
 const CLI = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "src", "cli.mjs");
-const ep = await import("../src/memory/episodic.mjs");
-const { captureExplicit, createLimiter, writeHeartbeat, TEXTS } = await import("../src/memory/capture.mjs");
-const { projectFolderName, projectDataDir, outsideDir, IGNORE_LINES } = await import("../src/memory/project-dir.mjs");
-const { runMemoryMaintenance, backfillNormKeys, SCRUB_STEP } = await import("../src/memory/maintenance.mjs");
-const { hostId } = await import("../src/memory/host-ids.mjs");
-const { markOwnFolder } = await import("../src/memory/projects.mjs");
+const ep = await import("agent-daemon-memory/src/memory/episodic.mjs");
+const { captureExplicit, createLimiter, writeHeartbeat, TEXTS } = await import("agent-daemon-memory/src/memory/capture.mjs");
+const { projectFolderName, projectDataDir, outsideDir, IGNORE_LINES } = await import("agent-daemon-memory/src/memory/project-dir.mjs");
+const { runMemoryMaintenance, backfillNormKeys, SCRUB_STEP } = await import("agent-daemon-memory/src/memory/maintenance.mjs");
+const { hostId } = await import("agent-daemon-memory/src/memory/host-ids.mjs");
+const { markOwnFolder } = await import("agent-daemon-memory/src/memory/projects.mjs");
 
 let handle;
 before(async () => {
@@ -266,7 +266,7 @@ test("deduplication: same session twice, hook and tool in either order, other pr
   const s2 = await captureExplicit({ ...learning("vitest runs with the threads pool here", { session_id: "S" }), scope, mode: "tools", limiter: lim });
   assert.deepEqual([s1.status, s2.status], ["saved", "duplicate"]);
   // Hook first, then the tool: already known.
-  const { applyLearnings } = await import("../src/digest/apply.mjs");
+  const { applyLearnings } = await import("agent-daemon-memory/src/digest/apply.mjs");
   const hookNote = { learning: { type: "correction", text: "lint runs before every commit in this repo", evidence_quote: "lint first", evidence_speaker: "user", source_speaker: "user", confidence: 0.75, tags: [], capture_ref: "S" }, targets: ["memory:project"], routeReason: "test" };
   await applyLearnings({ classified: [hookNote], sessionId: null, sessionSummary: "t", cwd: dir });
   const afterHook = await captureExplicit({ ...learning("lint runs before every commit in this repo.", { session_id: "S" }), scope, mode: "tools", limiter: lim });
@@ -313,7 +313,7 @@ test("bad input is the tool's error", async () => {
 });
 
 test("runMemoryMaintenance runs once, and a fresh lock keeps a second process off", async () => {
-  const { takeLock } = await import("../src/memory/maintenance.mjs");
+  const { takeLock } = await import("agent-daemon-memory/src/memory/maintenance.mjs");
   await runMemoryMaintenance({ handle });
   assert.deepEqual(await runMemoryMaintenance({ handle }), {}, "nothing left the second time");
   assert.equal(takeLock(handle, "x-step"), true);
@@ -324,7 +324,7 @@ test("runMemoryMaintenance runs once, and a fresh lock keeps a second process of
 test("journal scrub keeps every line valid JSON; a scrub that died mid-way gives its lines back", async () => {
   const { dir } = await project(undefined, { init: true });
   await ep.upsertSession({ id: `scrub-json-${n}`, projectPath: dir, startedAt: new Date().toISOString() });
-  const { scrubJournals } = await import("../src/memory/maintenance.mjs");
+  const { scrubJournals } = await import("agent-daemon-memory/src/memory/maintenance.mjs");
   const own = path.join(dir, ".agent-daemon");
   const lines = [
     { type: "tool", text: "db is postgres://app:hunter2pw", tags: ["ops@corp"] },
@@ -384,13 +384,13 @@ test("control characters (escape codes) are refused in a recorded note", async (
 
 test("heartbeats match the server's keys when the hook sees the folder through a link; no --host means any host's hooks count", async () => {
   const { dir } = await project();
-  const { resolveMemoryScope, withAliasKeys } = await import("../src/memory/scope.mjs");
+  const { resolveMemoryScope, withAliasKeys } = await import("agent-daemon-memory/src/memory/scope.mjs");
   // The host opened the project through a junction (Windows) or symlink; the server is bound to the real folder.
   const link = path.join(WORK, `link-${n}`);
   await fs.symlink(dir, link, process.platform === "win32" ? "junction" : "dir");
   await prompt(link, "nothing to see");
   const server = withAliasKeys(resolveMemoryScope({ project: dir, env: {}, cwd: dir, host: "claude-code", note: () => {} }));
-  const { hooksActive } = await import("../src/memory/capture.mjs");
+  const { hooksActive } = await import("agent-daemon-memory/src/memory/capture.mjs");
   assert.equal(hooksActive(handle, "claude-code", server.keys), true);
   assert.equal(hooksActive(handle, null, server.keys), true, "a server without --host can't tell: any host's hooks count");
   assert.equal(hooksActive(handle, "cursor", server.keys), false);

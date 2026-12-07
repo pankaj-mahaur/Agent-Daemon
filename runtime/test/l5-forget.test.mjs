@@ -17,14 +17,14 @@ process.env.HOME = ROOT;
 process.env.USERPROFILE = ROOT;
 for (const k of ["AD_ROOT", "AD_MEMORY_DB", "AD_MEMORY_PROJECT", "CLAUDE_PROJECT_DIR", "AD_TOOL_SHELL"]) delete process.env[k];
 
-const { open } = await import("../src/memory/sqlite.mjs");
-const trust = await import("../src/memory/trust.mjs");
-const svc = await import("../src/memory/review-service.mjs");
-const mode = await import("../src/memory/review-mode.mjs");
-const F = await import("../src/memory/forget.mjs");
-const { recordEvent, latestEvent } = await import("../src/memory/l5-tables.mjs");
-const { retainNotes } = await import("../src/memory/purge.mjs");
-const { promptSource } = await import("../src/hooks/prompt-source.mjs");
+const { open } = await import("agent-daemon-memory/src/memory/sqlite.mjs");
+const trust = await import("agent-daemon-memory/src/memory/trust.mjs");
+const svc = await import("agent-daemon-memory/src/memory/review-service.mjs");
+const mode = await import("agent-daemon-memory/src/memory/review-mode.mjs");
+const F = await import("agent-daemon-memory/src/memory/forget.mjs");
+const { recordEvent, latestEvent } = await import("agent-daemon-memory/src/memory/l5-tables.mjs");
+const { retainNotes } = await import("agent-daemon-memory/src/memory/purge.mjs");
+const { promptSource } = await import("agent-daemon-memory/src/hooks/prompt-source.mjs");
 const { testReviewToken } = await import("../testkit/memory-trust.mjs");
 
 // Every store this file opens is closed before the folder goes: Windows can't delete an open database (EBUSY).
@@ -37,7 +37,7 @@ after(async () => {
       // a test closed it already
     }
   }
-  (await import("../src/memory/episodic.mjs")).closeDb();
+  (await import("agent-daemon-memory/src/memory/episodic.mjs")).closeDb();
   const left = await openFilesUnder(ROOT);
   rmSync(ROOT, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   assert.deepEqual(left, [], "every database is closed before the folder goes (Windows: EBUSY)");
@@ -342,7 +342,7 @@ test("receipts: every outcome has its line, neutralised and cut", () => {
 });
 
 test("writeProvisional's restore: only a minted first-party verdict naming the id brings a note back in use", async () => {
-  const { writeProvisional } = await import("../src/memory/provisional-write.mjs");
+  const { writeProvisional } = await import("agent-daemon-memory/src/memory/provisional-write.mjs");
   const h = await store();
   const mk = (text) => {
     const id = note(h, text, { origin: "user", provenance: "user-prompt", status: "provisional" });
@@ -391,7 +391,7 @@ test("folderPaths: a linked folder is named by its link, its real path and a she
   assert.deepEqual(F.folderPaths(real, { env: { PWD: ROOT } }), [real], "a PWD that is another folder doesn't count");
   // A note keyed by the link's slug is found from the physical path when PWD names the link.
   const h = await store();
-  const { projectSlug } = await import("../src/memory/episodic.mjs");
+  const { projectSlug } = await import("agent-daemon-memory/src/memory/episodic.mjs");
   const id = note(h, "linked note", { slug: projectSlug(link), pid: null });
   const keys = F.folderSlugs(real, { env: { PWD: link } });
   assert.equal((await F.forgetLearning(h, { ref: { id }, asker: "agent", keys })).status, "hidden");

@@ -3,7 +3,7 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { parseProposal, renderSkillProposal, skillSha, PROPOSAL_TEXTS } from "../src/skills/proposal.mjs";
+import { parseProposal, renderSkillProposal, skillSha, PROPOSAL_TEXTS } from "agent-daemon-memory/src/skills/proposal.mjs";
 
 const SKILL = ["---", "name: demo-skill", "description: Use when testing proposals.", "---", "", "# Demo", "", "Steps.", ""].join("\n");
 
@@ -67,8 +67,8 @@ test("the digest writes a skill lesson in the v1 format, naming the skill the cl
   const fs = await import("node:fs/promises");
   const os = await import("node:os");
   const path = await import("node:path");
-  const { classify } = await import("../src/digest/classify.mjs");
-  const { writeProposal } = await import("../src/digest/proposals.mjs");
+  const { classify } = await import("agent-daemon-memory/src/digest/classify.mjs");
+  const { writeProposal } = await import("agent-daemon-memory/src/digest/proposals.mjs");
   const learning = { type: "pattern", scope: "project", text: "Run the linter\nbefore committing.", evidence_quote: "we lint first", evidence_speaker: "user", confidence: 0.9, tags: ["ci", "skill:debug-triage"] };
   const [item] = classify([learning], { availableSkills: ["debug-triage"] });
   assert.ok(item.targets.includes("skill-edit"));

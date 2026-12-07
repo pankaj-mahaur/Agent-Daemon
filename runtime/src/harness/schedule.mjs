@@ -18,8 +18,8 @@
 // (missed runs are not replayed one by one).
 
 import { spawn } from "node:child_process";
-import { systemTool } from "../safe-spawn.mjs";
-import { acquireLock, liveLocks } from "../lock.mjs";
+import { systemTool } from "agent-daemon-memory/src/safe-spawn.mjs";
+import { acquireLock, liveLocks } from "agent-daemon-memory/src/lock.mjs";
 import { engineHome } from "../engine/index.mjs";
 import { homeFolderRefusal, homeJobNote } from "../engine/attribution.mjs";
 import { noteOnce } from "./notes.mjs";

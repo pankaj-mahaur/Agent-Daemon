@@ -2,8 +2,8 @@
 // the policy tests. A Codex `cmd` item stands for a command passed to cmd.exe /c (corpus
 // README): it is replayed as Codex's exec argv ["cmd.exe", "/c", <text>], as it arrives.
 
-import { matchRule } from "../../src/rules/match.mjs";
-import { FAMILIES } from "../../src/rules/policy.mjs";
+import { matchRule } from "agent-daemon-memory/src/rules/match.mjs";
+import { FAMILIES } from "agent-daemon-memory/src/rules/policy.mjs";
 
 /** A corpus item as the matcher's call (what tool-before builds from a payload). */
 export function callFor(item) {

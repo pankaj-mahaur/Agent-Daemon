@@ -12,10 +12,10 @@ import { spawn, spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
 const RUNTIME = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const D = await import("../src/memory/launch/dists.mjs");
-const { installLauncher, makeContext } = await import("../src/memory-install/install.mjs");
+const D = await import("agent-daemon-memory/src/memory/launch/dists.mjs");
+const { installLauncher, makeContext } = await import("agent-daemon-memory/src/memory-install/install.mjs");
 const { build } = await import("../scripts/build-memory-package.mjs");
-const { PRODUCT } = await import("../src/product.mjs");
+const { PRODUCT } = await import("agent-daemon-memory/src/product.mjs");
 
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), "ad-launcher-"));
 after(() => fs.rmSync(TMP, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }));

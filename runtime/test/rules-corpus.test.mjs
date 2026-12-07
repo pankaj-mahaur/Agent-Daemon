@@ -10,8 +10,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { deriveRule } from "../src/rules/derive.mjs";
-import { matchRule } from "../src/rules/match.mjs";
+import { deriveRule } from "agent-daemon-memory/src/rules/derive.mjs";
+import { matchRule } from "agent-daemon-memory/src/rules/match.mjs";
 import { derivationCorrect, guardCase } from "../testkit/rule-examples.mjs";
 
 const read = (rel) =>

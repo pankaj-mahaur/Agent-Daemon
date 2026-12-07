@@ -11,10 +11,10 @@ import { gzipSync } from "node:zlib";
 import { makeStateFixture } from "../testkit/state-fixture.mjs";
 import { runExport } from "../src/portability/export.mjs";
 import { readArchive, writeArchive } from "../src/portability/archive.mjs";
-import { handoffSlug } from "../src/memory/projects.mjs";
+import { handoffSlug } from "agent-daemon-memory/src/memory/projects.mjs";
 import { planImport, planText, runImport, resumeImport, rollbackImport, listImports, verifyImport, reviewImport, IMPORT_TEXTS, MERGE_ORDER, NOT_MERGED } from "../src/portability/import.mjs";
-import { openDatabase } from "../src/memory/driver.mjs";
-import { TABLES } from "../src/memory/tables.mjs";
+import { openDatabase } from "agent-daemon-memory/src/memory/driver.mjs";
+import { TABLES } from "agent-daemon-memory/src/memory/tables.mjs";
 
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), "ad-state-import-"));
 after(() => fs.rmSync(TMP, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }));

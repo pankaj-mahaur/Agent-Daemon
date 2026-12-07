@@ -16,7 +16,7 @@
 // <private>…</private> content the user marked is gone before the digest block
 // (or the LLM-fallback transcript render) ever sees it (see sanitize.mjs).
 
-import { stripPrivate } from "./sanitize.mjs";
+import { stripPrivate } from "agent-daemon-memory/src/digest/sanitize.mjs";
 
 /**
  * @typedef {Object} Learning

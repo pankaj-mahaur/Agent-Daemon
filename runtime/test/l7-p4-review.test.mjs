@@ -25,14 +25,14 @@ process.env.USERPROFILE = ROOT;
 process.env.AD_ROOT = path.join(ROOT, ".agent-daemon");
 for (const k of ["AD_MEMORY_DB", "AD_MEMORY_PROJECT", "CLAUDE_PROJECT_DIR", "AD_TOOL_SHELL", "CLAUDE_CONFIG_DIR", "CODEX_HOME"]) delete process.env[k];
 
-const { open } = await import("../src/memory/sqlite.mjs");
-const svc = await import("../src/memory/review-service.mjs");
-const rules = await import("../src/memory/rules-service.mjs");
-const { ruleOffers, parsePatternText, patternText, proposalFor } = await import("../src/memory/rule-proposals.mjs");
-const { ruleStep } = await import("../src/memory/rule-step.mjs");
-const preview = await import("../src/memory/rule-preview.mjs");
-const { reviewChecklist } = await import("../src/memory/review-checklist.mjs");
-const { recordEvent } = await import("../src/memory/l5-tables.mjs");
+const { open } = await import("agent-daemon-memory/src/memory/sqlite.mjs");
+const svc = await import("agent-daemon-memory/src/memory/review-service.mjs");
+const rules = await import("agent-daemon-memory/src/memory/rules-service.mjs");
+const { ruleOffers, parsePatternText, patternText, proposalFor } = await import("agent-daemon-memory/src/memory/rule-proposals.mjs");
+const { ruleStep } = await import("agent-daemon-memory/src/memory/rule-step.mjs");
+const preview = await import("agent-daemon-memory/src/memory/rule-preview.mjs");
+const { reviewChecklist } = await import("agent-daemon-memory/src/memory/review-checklist.mjs");
+const { recordEvent } = await import("agent-daemon-memory/src/memory/l5-tables.mjs");
 const { testReviewToken } = await import("../testkit/memory-trust.mjs");
 
 const opened = [];
@@ -44,7 +44,7 @@ after(async () => {
       // closed already
     }
   }
-  (await import("../src/memory/episodic.mjs")).closeDb();
+  (await import("agent-daemon-memory/src/memory/episodic.mjs")).closeDb();
   const left = await openFilesUnder(ROOT);
   fs.rmSync(ROOT, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   assert.deepEqual(left, []);
@@ -227,7 +227,7 @@ async function fixtureHistory(name = `home-${++n}`) {
   fs.mkdirSync(path.join(proj, ".git"), { recursive: true });
   // Claude Code's own folder name for a project: every character but letters and digits → "-"
   // (a Windows temp folder like C:\Users\RUNNER~1\… has a "~").
-  const slug = (await import("../src/mistakes/history.mjs")).claudeProjectSlug(proj);
+  const slug = (await import("agent-daemon-memory/src/mistakes/history.mjs")).claudeProjectSlug(proj);
   const dir = path.join(home, ".claude", "projects", slug);
   fs.mkdirSync(dir, { recursive: true });
   const now = Date.now();
@@ -246,7 +246,7 @@ test("preview: exact counts over this project's last 30 days, files filtered by 
   const env = { HOME: home, USERPROFILE: home };
   const r = await preview.readPreviewCalls({ cwd: proj, env, home });
   const npm = proposalFor("use pnpm, not npm").pattern;
-  const { previewCounts } = await import("../src/memory/rule-proposals.mjs");
+  const { previewCounts } = await import("agent-daemon-memory/src/memory/rule-proposals.mjs");
   const c = previewCounts(npm, r.calls, { rootOf: () => r.root });
   assert.equal(c.count, 3, "two npm installs and an npm ci in the window; not the 40-day one, the other project's or the old file's");
   assert.deepEqual(c.examples, ["npm install lodash", "npm ci"]);
@@ -295,7 +295,7 @@ test("preview consent: asked once in the step and kept; no read without it; the 
 test("preview: a home folder with ~, spaces and dots (a Windows temp folder's short name) still finds the project's transcripts", async () => {
   const { home, proj } = await fixtureHistory(`RUNNER~1 x.y-${++n}`);
   const r = await preview.readPreviewCalls({ cwd: proj, env: { HOME: home, USERPROFILE: home }, home });
-  const { previewCounts } = await import("../src/memory/rule-proposals.mjs");
+  const { previewCounts } = await import("agent-daemon-memory/src/memory/rule-proposals.mjs");
   assert.equal(previewCounts(proposalFor("use pnpm, not npm").pattern, r.calls, { rootOf: () => r.root }).count, 3);
 });
 

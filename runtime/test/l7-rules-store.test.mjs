@@ -20,11 +20,11 @@ process.env.HOME = ROOT;
 process.env.USERPROFILE = ROOT;
 for (const k of ["AD_ROOT", "AD_MEMORY_DB", "AD_MEMORY_PROJECT", "CLAUDE_PROJECT_DIR", "AD_TOOL_SHELL"]) delete process.env[k];
 
-const { open } = await import("../src/memory/sqlite.mjs");
-const svc = await import("../src/memory/review-service.mjs");
-const rules = await import("../src/memory/rules-service.mjs");
-const { buildSnapshot, rebuildGuards } = await import("../src/memory/guards-build.mjs");
-const { loadGuards, writeGuards, guardsPath, lastGoodPath, ACTIVE_FILE } = await import("../src/hooks/guards.mjs");
+const { open } = await import("agent-daemon-memory/src/memory/sqlite.mjs");
+const svc = await import("agent-daemon-memory/src/memory/review-service.mjs");
+const rules = await import("agent-daemon-memory/src/memory/rules-service.mjs");
+const { buildSnapshot, rebuildGuards } = await import("agent-daemon-memory/src/memory/guards-build.mjs");
+const { loadGuards, writeGuards, guardsPath, lastGoodPath, ACTIVE_FILE } = await import("agent-daemon-memory/src/hooks/guards.mjs");
 const { testReviewToken } = await import("../testkit/memory-trust.mjs");
 
 const opened = [];
@@ -36,7 +36,7 @@ after(async () => {
       // closed already
     }
   }
-  (await import("../src/memory/episodic.mjs")).closeDb();
+  (await import("agent-daemon-memory/src/memory/episodic.mjs")).closeDb();
   const left = await openFilesUnder(ROOT);
   rmSync(ROOT, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   assert.deepEqual(left, [], "every database is closed before the folder goes (Windows: EBUSY)");
@@ -321,7 +321,7 @@ test("two rebuilds at once both land, one after the other", async () => {
 });
 
 test("afterReview settles changed learnings' rules and rebuilds; nothing to do without rules", async () => {
-  const { afterReview } = await import("../src/memory/rules-finish.mjs");
+  const { afterReview } = await import("agent-daemon-memory/src/memory/rules-finish.mjs");
   const h = await store();
   const root = adRootDir();
   registry(root, [[PID, ["/work/shop/app"]]]);
@@ -356,7 +356,7 @@ test("the detached refresh job rebuilds the snapshot from the store without a to
   rules.addRule(h, testReviewToken(), { learningId: a, projectId: PID, kind: "command", pattern: NPM, reason: "use pnpm" });
   const other = await store(); // an empty store elsewhere: arguments and AD_MEMORY_DB never point the job at it
   const otherFile = other.get("PRAGMA database_list").file;
-  const job = fileURLToPath(new URL("../src/memory/guards-refresh-job.mjs", import.meta.url));
+  const job = fileURLToPath(new URL(import.meta.resolve("agent-daemon-memory/src/memory/guards-refresh-job.mjs")));
   // AD_ROOT, AD_MEMORY_DB and arguments all point elsewhere: the job uses the root it was installed for.
   const elsewhere = adRootDir();
   // AD_ROOT naming another root: the job does nothing there and nothing here.
@@ -458,9 +458,9 @@ test("maintainRules moves a rule only to a successor the user accepted", async (
   assert.equal(buildSnapshot(h, { root, token: t }).ruleCount, 1, "still enforced");
 });
 
-const { acquireLock } = await import("../src/lock.mjs");
-const { validSnapshot, activePath, readActive } = await import("../src/hooks/guards.mjs");
-const { ruleReason } = await import("../src/memory/rules-service.mjs");
+const { acquireLock } = await import("agent-daemon-memory/src/lock.mjs");
+const { validSnapshot, activePath, readActive } = await import("agent-daemon-memory/src/hooks/guards.mjs");
+const { ruleReason } = await import("agent-daemon-memory/src/memory/rules-service.mjs");
 
 test("rules_rev moves on rule updates and deletes, and on a rule's learning being superseded", async () => {
   const h = await store();

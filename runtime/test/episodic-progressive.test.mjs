@@ -31,7 +31,7 @@ async function withEpisodic(fn) {
   const prevUP = process.env.USERPROFILE;
   process.env.HOME = dir;
   process.env.USERPROFILE = dir;
-  const mod = await import(`../src/memory/episodic.mjs?cachebust=${Date.now()}-${Math.random()}`);
+  const mod = await import(`${import.meta.resolve("agent-daemon-memory/src/memory/episodic.mjs")}?cachebust=${Date.now()}-${Math.random()}`);
   try {
     return await fn(mod);
   } finally {

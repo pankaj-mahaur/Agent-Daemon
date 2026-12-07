@@ -18,14 +18,14 @@ process.env.HOME = ROOT;
 process.env.USERPROFILE = ROOT;
 for (const k of ["AD_ROOT", "AD_MEMORY_DB", "AD_MEMORY_PROJECT", "CLAUDE_PROJECT_DIR", "AD_TOOL_SHELL"]) delete process.env[k];
 
-const { open } = await import("../src/memory/sqlite.mjs");
-const trust = await import("../src/memory/trust.mjs");
-const svc = await import("../src/memory/review-service.mjs");
-const mode = await import("../src/memory/review-mode.mjs");
-const { writeProvisional } = await import("../src/memory/provisional-write.mjs");
-const { recordEvent, latestEvent, EVENT_KINDS } = await import("../src/memory/l5-tables.mjs");
-const { retainNotes, pruneEvents, expiringSoon } = await import("../src/memory/purge.mjs");
-const { promptSource } = await import("../src/hooks/prompt-source.mjs");
+const { open } = await import("agent-daemon-memory/src/memory/sqlite.mjs");
+const trust = await import("agent-daemon-memory/src/memory/trust.mjs");
+const svc = await import("agent-daemon-memory/src/memory/review-service.mjs");
+const mode = await import("agent-daemon-memory/src/memory/review-mode.mjs");
+const { writeProvisional } = await import("agent-daemon-memory/src/memory/provisional-write.mjs");
+const { recordEvent, latestEvent, EVENT_KINDS } = await import("agent-daemon-memory/src/memory/l5-tables.mjs");
+const { retainNotes, pruneEvents, expiringSoon } = await import("agent-daemon-memory/src/memory/purge.mjs");
+const { promptSource } = await import("agent-daemon-memory/src/hooks/prompt-source.mjs");
 const { testReviewToken } = await import("../testkit/memory-trust.mjs");
 
 // Every store this file opens is closed before ROOT goes: Windows can't delete an open database (EBUSY).
@@ -38,7 +38,7 @@ after(async () => {
       // a test closed it already
     }
   }
-  (await import("../src/memory/episodic.mjs")).closeDb();
+  (await import("agent-daemon-memory/src/memory/episodic.mjs")).closeDb();
   const left = await openFilesUnder(ROOT);
   rmSync(ROOT, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   assert.deepEqual(left, [], "every database is closed before the folder goes (Windows: EBUSY)");
@@ -242,7 +242,7 @@ test("retention: expiry records an event; a hide nobody was shown (status_at NUL
 
 test("purge keeps counts but drops the link to the gone note", async () => {
   const h = await store();
-  const { purgeLearnings } = await import("../src/memory/purge.mjs");
+  const { purgeLearnings } = await import("agent-daemon-memory/src/memory/purge.mjs");
   const id = note(h, "gone soon");
   const ev = recordEvent(h, { kind: "captured", learningId: id, actor: "user" });
   purgeLearnings(h, [id], { compact: false });
@@ -254,7 +254,7 @@ test("provenance on new rows: the drained journal is buffered, the digest digest
   assert.match(src("hooks/journal-drain.mjs"), /provenance: "buffered"/);
   assert.match(src("memory/capture.mjs"), /provenance: "agent"/);
   const h = await store();
-  const { writeLearning } = await import("../src/memory/episodic.mjs");
+  const { writeLearning } = await import("agent-daemon-memory/src/memory/episodic.mjs");
   const id = Number(writeLearning(h, { ...newRow("forged"), provenance: "user-prompt-but-not-really" }));
   assert.equal(row(h, id).provenance, null, "an unknown value is stored as none");
 });
@@ -341,7 +341,7 @@ test("rememberAccepted: no project, nothing written; a hidden note it can't acce
   const h = await store();
   assert.equal(svc.rememberAccepted(h, testReviewToken(), newRow("x y z"), { keys: [] }).status, "no-project");
   assert.equal(h.get("SELECT COUNT(*) AS n FROM learnings").n, 0);
-  const { writeLearning } = await import("../src/memory/episodic.mjs");
+  const { writeLearning } = await import("agent-daemon-memory/src/memory/episodic.mjs");
   const hid = Number(writeLearning(h, { ...newRow("hidden here"), origin: "user" }));
   h.run("UPDATE learnings SET status = 'hidden', status_at = '2026-01-01T00:00:00.000Z' WHERE id = ?", [hid]);
   const r = svc.rememberAccepted(h, testReviewToken(), { ...newRow("hidden here"), projectSlug: SLUG }, { keys: ["-elsewhere", "prj_elsewhere00000000000000"] });

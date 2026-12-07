@@ -14,7 +14,7 @@
 
 import { spawn } from "node:child_process";
 import fs from "node:fs";
-import { resolveCommand } from "../../safe-spawn.mjs";
+import { resolveCommand } from "agent-daemon-memory/src/safe-spawn.mjs";
 
 export const TERMINAL_MAX = 100_000;
 

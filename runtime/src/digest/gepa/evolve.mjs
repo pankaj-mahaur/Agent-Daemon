@@ -22,7 +22,7 @@ import { reflectOnTraces } from "./reflect.mjs";
 import { generateVariants } from "./generate.mjs";
 import { evaluateVariants } from "./evaluate.mjs";
 import { paretoSelect } from "./select.mjs";
-import { renderSkillProposal, skillSha, withFrontmatterOf } from "../../skills/proposal.mjs";
+import { renderSkillProposal, skillSha, withFrontmatterOf } from "agent-daemon-memory/src/skills/proposal.mjs";
 
 /**
  * @typedef {Object} EvolveOptions
@@ -152,7 +152,7 @@ export async function evolveSkill(opts) {
     return { runId, skillName: opts.skillName, scored, winners, proposalPath: null, status: "proposed", reason: "[dry-run] no proposal written", totalCostUsd: totalCost };
   }
 
-  const proposedDir = opts.proposedDir || path.join((await import("../../memory/project-dir.mjs")).projectDataDir(process.cwd()), "proposed");
+  const proposedDir = opts.proposedDir || path.join((await import("agent-daemon-memory/src/memory/project-dir.mjs")).projectDataDir(process.cwd()), "proposed");
   await fs.mkdir(proposedDir, { recursive: true });
   const proposalPath = path.join(proposedDir, `skill-${opts.skillName}-${runId}.md`);
 

@@ -33,7 +33,7 @@ test("Codex loads the installer's entry and its memory_stats answers for the thr
   const codexHome = writeMockCodexHome(path.join(fake, ".codex"), { url: mock.url });
   const env = { HOME: fake, USERPROFILE: fake, CODEX_HOME: codexHome, AD_ROOT: path.join(fake, ".agent-daemon"), PATH: process.env.PATH, SystemRoot: process.env.SystemRoot };
   const lines = [];
-  const { makeContext, install } = await import("../src/memory-install/install.mjs");
+  const { makeContext, install } = await import("agent-daemon-memory/src/memory-install/install.mjs");
   const ctx = makeContext({ env, home: fake, root: env.AD_ROOT, resolve: () => null, out: (l) => lines.push(l), ask: async () => "" });
   assert.equal(await install({ ctx, hosts: ["codex"], yes: true, noSetup: true }), 0, lines.join("\n"));
   const server = new CodexAppServer({
@@ -95,8 +95,8 @@ test("golden: the trust doctor agrees with Codex's hooks/list; codex mcp add kee
   const before = fs.readFileSync(path.join(codexHome, "config.toml"), "utf8");
   const env = { HOME: fake, USERPROFILE: fake, CODEX_HOME: codexHome, AD_ROOT: path.join(fake, ".agent-daemon"), PATH: process.env.PATH, SystemRoot: process.env.SystemRoot };
   const lines = [];
-  const { makeContext, install, uninstall } = await import("../src/memory-install/install.mjs");
-  const S = await import("../src/memory-install/setup.mjs");
+  const { makeContext, install, uninstall } = await import("agent-daemon-memory/src/memory-install/install.mjs");
+  const S = await import("agent-daemon-memory/src/memory-install/setup.mjs");
   const ctx = makeContext({ env, home: fake, root: env.AD_ROOT, resolve: () => null, out: (l) => lines.push(l), ask: async () => "", isTTY: () => true });
   assert.equal(await install({ ctx, hosts: ["codex"], yes: true }), 0, lines.join("\n"));
   const list = async () => {
@@ -127,8 +127,8 @@ test("golden: the trust doctor agrees with Codex's hooks/list; codex mcp add kee
     assert.equal((await list()).find((r) => r.key === first.key).trustStatus, "trusted");
     assert.equal(S.codexTrust(ctx).find((x) => x.key === first.key).state, "trusted");
     // `codex mcp add` re-serialises table-form entries; ad's inline one stays as written.
-    const T = await import("../src/memory-install/edit-toml.mjs");
-    const entry = (await import("../src/memory-install/ledger.mjs")).readLedger(env.AD_ROOT).hosts.codex.entry;
+    const T = await import("agent-daemon-memory/src/memory-install/edit-toml.mjs");
+    const entry = (await import("agent-daemon-memory/src/memory-install/ledger.mjs")).readLedger(env.AD_ROOT).hosts.codex.entry;
     const add = spawnSync(PINNED.cmd, [...(PINNED.prefix ?? []), "mcp", "add", "other", "--", "echo", "hi"], { env: { ...env, PATH: process.env.PATH }, encoding: "utf8", timeout: 60_000 });
     assert.equal(add.status, 0, add.stderr);
     const after = fs.readFileSync(path.join(codexHome, "config.toml"), "utf8");

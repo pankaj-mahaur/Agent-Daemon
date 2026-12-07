@@ -12,7 +12,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { spawn } from "node:child_process";
-import { systemTool } from "../safe-spawn.mjs";
+import { systemTool } from "agent-daemon-memory/src/safe-spawn.mjs";
 import { fileURLToPath } from "node:url";
 
 const SERVICE_NAME = "agent-daemon-watch";

@@ -5,7 +5,7 @@
 
 import fs from "node:fs";
 import path from "node:path";
-import { claudeProjectSlug } from "../src/mistakes/history.mjs";
+import { claudeProjectSlug } from "agent-daemon-memory/src/mistakes/history.mjs";
 
 let seq = 0;
 const nextUuid = () => `00000000-0000-4000-8000-${String(++seq).padStart(12, "0")}`;

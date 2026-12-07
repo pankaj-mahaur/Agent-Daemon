@@ -12,9 +12,9 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { execFileSyncNoShell, resolveGit, resolvedArgv } from "../safe-spawn.mjs";
+import { execFileSyncNoShell, resolveGit, resolvedArgv } from "agent-daemon-memory/src/safe-spawn.mjs";
 import { redact, registerSecret } from "../auth/redact.mjs";
-import { adRoot } from "../ad-root.mjs";
+import { adRoot } from "agent-daemon-memory/src/ad-root.mjs";
 import { readRegistry } from "../auth/accounts/registry.mjs";
 import { accountName } from "../auth/accounts/target.mjs";
 import { resolveAccountRef } from "../harness/auth-accounts.mjs";

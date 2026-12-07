@@ -18,7 +18,7 @@ for (const k of ["AD_MEMORY_DB", "AD_MEMORY_PROJECT", "CLAUDE_PROJECT_DIR", "AD_
 after(async () => {
   // A context job the hooks started may still run git in a project folder, and a store
   // may be open: both block the delete on Windows (EBUSY). Wait for them, then delete.
-  (await import("../src/memory/episodic.mjs")).closeDb();
+  (await import("agent-daemon-memory/src/memory/episodic.mjs")).closeDb();
   assert.ok(await waitForRecallJobs(AD), "the context jobs ended");
   assert.deepEqual(cwdsUnder(ROOT), [], "no process works inside the temp folder");
   assert.deepEqual(await openFilesUnder(ROOT), [], "no file under the temp folder is still open");
@@ -29,9 +29,9 @@ const H = await import("../testkit/recall-hook.mjs");
 const { waitForRecallJobs, cwdsUnder } = await import("../testkit/recall-jobs.mjs");
 const { openFilesUnder } = await import("../testkit/open-files.mjs");
 
-const { recallChecks } = await import("../src/memory/recall-doctor.mjs");
-const { estimateTokens } = await import("../src/memory/recall-render.mjs");
-const { writeContext } = await import("../src/memory/recall-context.mjs");
+const { recallChecks } = await import("agent-daemon-memory/src/memory/recall-doctor.mjs");
+const { estimateTokens } = await import("agent-daemon-memory/src/memory/recall-render.mjs");
+const { writeContext } = await import("agent-daemon-memory/src/memory/recall-context.mjs");
 
 let P;
 let keys;

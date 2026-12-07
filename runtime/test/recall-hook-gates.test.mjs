@@ -27,7 +27,7 @@ for (const k of ["AD_MEMORY_DB", "AD_MEMORY_PROJECT", "CLAUDE_PROJECT_DIR", "AD_
 after(async () => {
   // A context job the hooks started may still run git in a project folder, and a store
   // may be open: both block the delete on Windows (EBUSY). Wait for them, then delete.
-  (await import("../src/memory/episodic.mjs")).closeDb();
+  (await import("agent-daemon-memory/src/memory/episodic.mjs")).closeDb();
   assert.ok(await waitForRecallJobs(AD), "the context jobs ended");
   assert.deepEqual(cwdsUnder(ROOT), [], "no process works inside the temp folder");
   assert.deepEqual(await openFilesUnder(ROOT), [], "no file under the temp folder is still open");
@@ -40,7 +40,7 @@ const { openFilesUnder } = await import("../testkit/open-files.mjs");
 
 const E = await import("../testkit/recall-eval.mjs");
 const HELDOUT = process.env.AD_HELDOUT === "1" || Boolean(process.env.AD_L6_BRIEF_DIR);
-const { writeContext } = await import("../src/memory/recall-context.mjs");
+const { writeContext } = await import("agent-daemon-memory/src/memory/recall-context.mjs");
 
 const CORPORA = process.env.AD_L6_BRIEF_DIR ? path.dirname(process.env.AD_L6_BRIEF_DIR) : fileURLToPath(new URL("./corpora/", import.meta.url));
 const BRIEFS = process.env.AD_L6_BRIEF_DIR ?? path.join(CORPORA, "brief-relevance");

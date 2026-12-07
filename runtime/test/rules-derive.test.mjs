@@ -6,9 +6,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { deriveRule } from "../src/rules/derive.mjs";
-import { matchRule } from "../src/rules/match.mjs";
-import { ruleForSentences, replayRule } from "../src/rules/replay.mjs";
+import { deriveRule } from "agent-daemon-memory/src/rules/derive.mjs";
+import { matchRule } from "agent-daemon-memory/src/rules/match.mjs";
+import { ruleForSentences, replayRule } from "agent-daemon-memory/src/rules/replay.mjs";
 import { derivationCorrect } from "../testkit/rule-examples.mjs";
 
 const dev = readFileSync(fileURLToPath(new URL("./fixtures/rules/dev-corrections.jsonl", import.meta.url)), "utf8")

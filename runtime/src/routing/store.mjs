@@ -10,8 +10,8 @@
 
 import fs from "node:fs";
 import path from "node:path";
-import { adRoot } from "../ad-root.mjs";
-import { acquireLockWithin } from "../lock.mjs";
+import { adRoot } from "agent-daemon-memory/src/ad-root.mjs";
+import { acquireLockWithin } from "agent-daemon-memory/src/lock.mjs";
 import { writeJsonAtomicSync } from "../atomic-json.mjs";
 import { accountName } from "../auth/accounts/target.mjs";
 import { consentHash, consentParts, DEFAULT_POLICY, targetKey, validatePolicy } from "./policy.mjs";

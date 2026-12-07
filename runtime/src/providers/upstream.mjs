@@ -9,7 +9,7 @@
 // probeKey(accountId) → that JSON or null (the caller reads the key from ad's secret store).
 // Records run one after another; a failure in one never reaches the gateway or the turn.
 
-import { adRoot } from "../ad-root.mjs";
+import { adRoot } from "agent-daemon-memory/src/ad-root.mjs";
 import { providerRequest } from "./http.mjs";
 import { classifyUpstream } from "./errors.mjs";
 import { benchKey, benchProvider, fromHeaders, fromOpenRouterKey, recordObservations } from "./quota.mjs";

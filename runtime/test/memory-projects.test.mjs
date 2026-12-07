@@ -17,12 +17,12 @@ process.env.USERPROFILE = HOME;
 process.env.AD_ROOT = path.join(HOME, ".agent-daemon");
 for (const k of ["AD_MEMORY_DB", "AD_MEMORY_PROJECT", "CLAUDE_PROJECT_DIR", "AD_TOOL_SHELL"]) delete process.env[k];
 
-const projects = await import("../src/memory/projects.mjs");
-const { TABLES, isShadowTable } = await import("../src/memory/tables.mjs");
-const { backfillProjectIds, unassignedCounts } = await import("../src/memory/project-db.mjs");
-const ep = await import("../src/memory/episodic.mjs");
+const projects = await import("agent-daemon-memory/src/memory/projects.mjs");
+const { TABLES, isShadowTable } = await import("agent-daemon-memory/src/memory/tables.mjs");
+const { backfillProjectIds, unassignedCounts } = await import("agent-daemon-memory/src/memory/project-db.mjs");
+const ep = await import("agent-daemon-memory/src/memory/episodic.mjs");
 const { acceptLearnings } = await import("../testkit/memory-trust.mjs");
-const { hookProjectKeys } = await import("../src/memory/scope.mjs");
+const { hookProjectKeys } = await import("agent-daemon-memory/src/memory/scope.mjs");
 
 let handle;
 before(async () => {
@@ -154,7 +154,7 @@ test("concurrent registry writes: 8 processes add a project each → 8 projects,
 });
 
 test("one state root: HOME and USERPROFILE differ (Git Bash), and state still lands in adRoot(); an older HOME-based file is still found", async () => {
-  const { adRoot, statePath } = await import("../src/ad-root.mjs");
+  const { adRoot, statePath } = await import("agent-daemon-memory/src/ad-root.mjs");
   const home = path.join(HOME, "msys-home");
   const profile = path.join(HOME, "profile");
   const env = { HOME: home, USERPROFILE: profile };
@@ -174,7 +174,7 @@ test("one state root: HOME and USERPROFILE differ (Git Bash), and state still la
 
 test("every table in the schema is in the table registry", async () => {
   // L4b's tables are made by its imports, not at open: make them here so they are checked too.
-  (await import("../src/memory/proposal-tables.mjs")).ensureProposalTables(handle);
+  (await import("agent-daemon-memory/src/memory/proposal-tables.mjs")).ensureProposalTables(handle);
   const names = handle.all("SELECT name FROM sqlite_schema WHERE type = 'table'").map((r) => r.name).filter((x) => !isShadowTable(x));
   const known = new Set(TABLES.map((t) => t.name));
   assert.deepEqual(names.filter((x) => !known.has(x)), []);
@@ -200,7 +200,7 @@ test("a row written by slug gets its project's id; a slug two folders share gets
 });
 
 test("capture folders outside a project: keyed by the project id; an older path-keyed one is used until the backfill moves it", async () => {
-  const { outsideDir, projectFolderName } = await import("../src/memory/project-dir.mjs");
+  const { outsideDir, projectFolderName } = await import("agent-daemon-memory/src/memory/project-dir.mjs");
   const fresh = folder();
   assert.equal(path.basename(outsideDir(fresh)), projects.resolveProject(fresh).id, "a new project: its id");
   const old = folder();

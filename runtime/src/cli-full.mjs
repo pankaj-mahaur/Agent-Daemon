@@ -10,13 +10,13 @@ import fs from "node:fs/promises";
 import { LEGACY } from "./engine/attribution.mjs";
 import { productValue } from "./product-values.mjs";
 
-import { runSessionStart } from "./session-start.mjs";
+import { runSessionStart } from "agent-daemon-memory/src/session-start.mjs";
 import { runDigest } from "./digest/digest.mjs";
-import { runInteractiveReview } from "./review.mjs";
+import { runInteractiveReview } from "agent-daemon-memory/src/review.mjs";
 import { evolveSkill } from "./digest/gepa/evolve.mjs";
 import { runWatcher } from "./daemon/watch.mjs";
 import { resolveProfile, listProfiles } from "./profiles.mjs";
-import { buildSkillIndex, resolveSkillSource } from "./skills-source.mjs";
+import { buildSkillIndex, resolveSkillSource } from "agent-daemon-memory/src/skills-source.mjs";
 import { detectStack, formatStacks, loadStackSkillMap, resolveSkillsForStacks } from "./stack-detect.mjs";
 import { renderManagedClaudeBlock, renderAdInstructions } from "./managed-claude-block.mjs";
 
@@ -254,7 +254,7 @@ async function cmdInit({ cwd = process.cwd(), dryRun = false, verbose = false, y
     await fs.access(target);
     // Set up before ad recorded which folders are the user's (or the mark is gone): an
     // ad init run here again records it, even when nothing else needs doing.
-    if (!(await import("./memory/projects.mjs")).ownFolderIsUsers(cwd)) actions.push("+ record this folder's .agent-daemon/ as yours (capture files go in it)");
+    if (!(await import("agent-daemon-memory/src/memory/projects.mjs")).ownFolderIsUsers(cwd)) actions.push("+ record this folder's .agent-daemon/ as yours (capture files go in it)");
   } catch {
     actions.push(`+ .agent-daemon/memory/       (new — ${await countTemplates(templatesDir)} memory templates)`);
     actions.push(`+ session-logs/                (new — gitignored local journal directory)`);
@@ -368,16 +368,17 @@ async function cmdInit({ cwd = process.cwd(), dryRun = false, verbose = false, y
   // The profile's hooks as dispatcher routes (hooks/routes.mjs): one exec-form
   // entry per host event and dispatcher event; ad's older `ad hook …` entries
   // are replaced, and a step already installed (a guard) is kept.
-  const { planClaudeHooks, HOOK_PATH, EXEC_FORM_MIN_VERSION } = await import("./hooks/routes.mjs");
-  const hookDoctor = await import("./hooks/hook-doctor.mjs");
-  const { cmpVersion } = await import("./hooks/host-capabilities.mjs");
+  const { planClaudeHooks, EXEC_FORM_MIN_VERSION } = await import("agent-daemon-memory/src/hooks/routes.mjs");
+  const { HOOK_PATH } = await import("./hook-path.mjs");
+  const hookDoctor = await import("agent-daemon-memory/src/hooks/hook-doctor.mjs");
+  const { cmpVersion } = await import("agent-daemon-memory/src/hooks/host-capabilities.mjs");
   // Exec form unless Claude Code is known to predate the version it was verified on.
   const ccVersion = await hookDoctor.claudeCodeVersion();
   const hookForm = ccVersion && cmpVersion(ccVersion, EXEC_FORM_MIN_VERSION) < 0 ? "string" : "exec";
   // A memory plugin from before the dispatcher only stands aside for ad's older command
   // words: the prompt and session-start routes then carry them (routes.mjs OLD_PLUGIN_TAGS).
   const memPlugin = hookDoctor.memoryPluginState({ home, cwd });
-  const hookPlan = planClaudeHooks(existingSettings.hooks, { steps: resolved.hooks.map((h) => h.id), form: hookForm, oldPluginTags: memPlugin?.outdated === true });
+  const hookPlan = planClaudeHooks(existingSettings.hooks, { hookPath: HOOK_PATH, steps: resolved.hooks.map((h) => h.id), form: hookForm, oldPluginTags: memPlugin?.outdated === true });
   // L7 (D10, S2): from the agent's shell (the marker setup puts in Claude Code's env, no
   // terminal, or an agent among this process's ancestors) ad init scaffolds only: no hook
   // entry is written or changed — the hooks are the user's to change, in their own terminal.
@@ -490,17 +491,17 @@ async function cmdInit({ cwd = process.cwd(), dryRun = false, verbose = false, y
   // The folder is the user's now: hooks may keep capture files in it (a mark in ad's own
   // registry; a repository's own .agent-daemon/ never gets one).
   try {
-    const { gitIgnores } = await import("./memory/git-tracked.mjs");
+    const { gitIgnores } = await import("agent-daemon-memory/src/memory/git-tracked.mjs");
     // ad's own ignore file first (never over one the folder has).
-    (await import("./memory/project-dir.mjs")).ensureIgnoreFile(path.join(cwd, ".agent-daemon"));
+    (await import("agent-daemon-memory/src/memory/project-dir.mjs")).ensureIgnoreFile(path.join(cwd, ".agent-daemon"));
     // A repository's own .agent-daemon/.gitignore can un-ignore everything ("!*"): capture
     // files (your prompts) would then go into the next commit. Not recorded until it's fixed.
     const leaks = ["learning-journal.jsonl", "learning-journal.archive.jsonl", "learning-journal.draining-1.jsonl", "proposed/x.md", "applied/x.md"].filter((f) => !gitIgnores(cwd, `.agent-daemon/${f}`));
     if (leaks.length) {
       console.error(`agent-daemon init: git wouldn't ignore .agent-daemon/${leaks[0]} here (the folder's .gitignore, or files the repository tracks there), so capture files stay outside this repository. Add these lines to .agent-daemon/.gitignore, then run ad init again:\n  ${["learning-journal*.jsonl", "*.draining-*.jsonl", "proposed/", "applied/"].join("\n  ")}`);
-    } else if ((await import("./memory/projects.mjs")).markOwnFolder(cwd)) {
+    } else if ((await import("agent-daemon-memory/src/memory/projects.mjs")).markOwnFolder(cwd)) {
       // Capture files kept outside it so far move in now (the user asked for this folder).
-      (await import("./memory/project-dir.mjs")).projectDataDir(cwd);
+      (await import("agent-daemon-memory/src/memory/project-dir.mjs")).projectDataDir(cwd);
     } else {
       console.error("agent-daemon init: this folder can't be recorded as a project (a home or filesystem root folder, or a newer ad's registry); capture files stay outside it");
     }
@@ -600,7 +601,7 @@ async function cmdInit({ cwd = process.cwd(), dryRun = false, verbose = false, y
   // covers every installed skill (not just the 5 builtin patterns).
   if (!dryRun) {
     try {
-      const { rebuildRouteMaps } = await import("./route-map.mjs");
+      const { rebuildRouteMaps } = await import("agent-daemon-memory/src/route-map.mjs");
       const counts = await rebuildRouteMaps({ home, cwd });
       console.log(`  ✓ Route map compiled: ${counts.global} global${counts.project !== null ? ` + ${counts.project} project` : ""} skill(s) with triggers`);
     } catch { /* routing degrades to builtin map — non-fatal */ }
@@ -647,7 +648,7 @@ async function cmdInit({ cwd = process.cwd(), dryRun = false, verbose = false, y
       existingSettings.hooks = hookPlan.hooks;
       await fs.mkdir(path.join(home, ".claude"), { recursive: true });
       // Atomic: Claude Code reads this file while it runs.
-      const { writeJsonAtomic } = await import("./atomic-write.mjs");
+      const { writeJsonAtomic } = await import("agent-daemon-memory/src/atomic-write.mjs");
       await writeJsonAtomic(globalSettingsPath, existingSettings);
       const replaced = hookPlan.removed.filter((o) => o.info.kind === "legacy").length;
       console.log(`  ✓ ${hookPlan.routes.length} hook route(s) in ~/.claude/settings.json go through the dispatcher${replaced ? ` (${replaced} older ad hook entr${replaced === 1 ? "y" : "ies"} replaced)` : ""}`);
@@ -657,9 +658,9 @@ async function cmdInit({ cwd = process.cwd(), dryRun = false, verbose = false, y
       const adopted = hookPlan.removed.filter((o) => o.info.launcher);
       if (adopted.length) {
         try {
-          const { adoptLauncherHooks } = await import("./memory-install/ledger2.mjs");
-          const { withLedgerLock } = await import("./memory-install/setup.mjs");
-          const { adRoot } = await import("./ad-root.mjs");
+          const { adoptLauncherHooks } = await import("agent-daemon-memory/src/memory-install/ledger2.mjs");
+          const { withLedgerLock } = await import("agent-daemon-memory/src/memory-install/setup.mjs");
+          const { adRoot } = await import("agent-daemon-memory/src/ad-root.mjs");
           const root = adRoot();
           await withLedgerLock({ root }, () => adoptLauncherHooks(root, { file: globalSettingsPath, handlers: adopted.map((o) => ({ hostEvent: o.hostEvent, event: o.info.event, script: o.info.script })) }));
         } catch (err) {
@@ -675,11 +676,11 @@ async function cmdInit({ cwd = process.cwd(), dryRun = false, verbose = false, y
   // onFailure "block" (the values before it in the ledger's orig): the rule switch puts
   // them back, with no token, and never raises. Nothing to do without such an item.
   try {
-    const { adRoot } = await import("./ad-root.mjs");
-    const { readLedger2 } = await import("./memory-install/ledger2.mjs");
+    const { adRoot } = await import("agent-daemon-memory/src/ad-root.mjs");
+    const { readLedger2 } = await import("agent-daemon-memory/src/memory-install/ledger2.mjs");
     const root = adRoot();
     if (readLedger2(root).items.some((i) => i.host === "claude-code" && i.locator?.event === "tool.before" && i.orig?.had && ("onFailure" in i.orig.had || "timeout" in i.orig.had))) {
-      const { applyRuleSwitch } = await import("./memory-install/rule-switch.mjs");
+      const { applyRuleSwitch } = await import("agent-daemon-memory/src/memory-install/rule-switch.mjs");
       const s = await applyRuleSwitch({ ctx: { root, lockWaitMs: 2000 } });
       if (s.restored) console.log("  ✓ ad's rules check fails open again: the onFailure and timeout it had before 3.2.0 raised them are back");
       if (s.why) console.log(`  ⚠ ${s.why}`);
@@ -787,7 +788,7 @@ async function cmdInit({ cwd = process.cwd(), dryRun = false, verbose = false, y
         cfg.mcpServers = cfg.mcpServers || {};
         if (!cfg.mcpServers.qmd) {
           cfg.mcpServers.qmd = { type: "stdio", command: "qmd", args: ["mcp"], env: {} };
-          const { writeJsonAtomic } = await import("./atomic-write.mjs");
+          const { writeJsonAtomic } = await import("agent-daemon-memory/src/atomic-write.mjs");
           await writeJsonAtomic(claudeJsonPath, cfg);
           console.log("  ✓ Registered QMD MCP server in ~/.claude.json (user scope)");
         }
@@ -940,9 +941,9 @@ ${memoryStatus}`);
 // ad init's last step (P5.3): offer ad's memory server for Claude Code through the
 // installer (claude mcp add, user scope). Asked only in a terminal; default yes.
 async function offerMemoryInstall({ yes }) {
-  const { resolveClaude } = await import("./safe-spawn.mjs");
-  const { readLedger } = await import("./memory-install/ledger.mjs");
-  const { adRoot } = await import("./ad-root.mjs");
+  const { resolveClaude } = await import("agent-daemon-memory/src/safe-spawn.mjs");
+  const { readLedger } = await import("agent-daemon-memory/src/memory-install/ledger.mjs");
+  const { adRoot } = await import("agent-daemon-memory/src/ad-root.mjs");
   if (!resolveClaude().resolved || readLedger(adRoot()).hosts["claude-code"]) return;
   // Scripts and CI (no terminal) only get the hint: nothing runs `claude` behind their back.
   if (!(process.stdin.isTTY && process.stdout.isTTY)) {
@@ -956,7 +957,7 @@ async function offerMemoryInstall({ yes }) {
     rl.close();
     if (a && a !== "y" && a !== "yes") return;
   }
-  await (await import("./memory-install/cli.mjs")).main(["install", "--host", "claude-code", "--yes"]);
+  await (await import("agent-daemon-memory/src/memory-install/cli.mjs")).main(["install", "--host", "claude-code", "--yes"]);
 }
 
 /**
@@ -1048,7 +1049,7 @@ async function countTemplates(dir) {
 
 async function cmdStatus({ cwd = process.cwd() }) {
   // The same queues ad review reads: this project's and ad's global folder.
-  const { listProposals } = await import("./review.mjs");
+  const { listProposals } = await import("agent-daemon-memory/src/review.mjs");
   const entries = await listProposals(cwd);
   if (entries.length === 0) {
     console.log("No queued proposals.");
@@ -1068,16 +1069,16 @@ async function cmdStatus({ cwd = process.cwd() }) {
 // "<n> memory notes are waiting or held back. Review: ad memory held" (ad status).
 async function printHeldLine(cwd) {
   try {
-    const { db, projectSlug } = await import("./memory/episodic.mjs");
+    const { db, projectSlug } = await import("agent-daemon-memory/src/memory/episodic.mjs");
     const { heldNotes, heldLine } = await import("./memory/held.mjs");
     const handle = await db();
     // L5: what waits for review, counted in the store (never from proposal files).
     if (handle) {
-      const { projectIdOf } = await import("./memory/projects.mjs");
-      const { reviewCounts } = await import("./memory/reminder.mjs");
+      const { projectIdOf } = await import("agent-daemon-memory/src/memory/projects.mjs");
+      const { reviewCounts } = await import("agent-daemon-memory/src/memory/reminder.mjs");
       const projectId = projectIdOf(cwd);
       // A slug another folder shares counts that folder's notes too: then the project id alone.
-      const { slugCollides } = await import("./memory/safety.mjs");
+      const { slugCollides } = await import("agent-daemon-memory/src/memory/safety.mjs");
       const keys = slugCollides(handle, projectSlug(cwd), cwd) ? [projectId].filter(Boolean) : [projectSlug(cwd), projectId].filter(Boolean);
       const c = reviewCounts(handle, { keys, projectId });
       if (c.waiting) console.log(`${c.waiting} learning${c.waiting === 1 ? "" : "s"} wait${c.waiting === 1 ? "s" : ""} for review here${c.ownNew ? ` (${c.ownNew} new from your prompts)` : ""}: ad review`);
@@ -1089,7 +1090,7 @@ async function printHeldLine(cwd) {
 
 async function cmdReview(opts) {
   // L7b: after the rule step, the starter safety policy is offered once (with this run's token).
-  const { reviewOffer } = await import("./memory/safety-offer.mjs");
+  const { reviewOffer } = await import("agent-daemon-memory/src/memory/safety-offer.mjs");
   return runInteractiveReview({ afterRuleStep: reviewOffer({ cmdName: "ad", command: (v) => `ad ${v}` }), ...opts });
 }
 
@@ -1141,8 +1142,8 @@ async function cmdDoctor({ cwd = process.cwd(), tokens, limit, model } = {}) {
     let isDir = false;
     try { isDir = statSync(own).isDirectory(); } catch { /* none here */ }
     if (isDir) {
-      const { ownFolderIsUsers } = await import("./memory/projects.mjs");
-      const { gitTracksAnyUnder } = await import("./memory/git-tracked.mjs");
+      const { ownFolderIsUsers } = await import("agent-daemon-memory/src/memory/projects.mjs");
+      const { gitTracksAnyUnder } = await import("agent-daemon-memory/src/memory/git-tracked.mjs");
       if (!ownFolderIsUsers(cwd)) {
         const note = gitTracksAnyUnder(cwd, ".agent-daemon")
           ? "this repository ships its own .agent-daemon/ (git tracks files in it), so ad keeps your capture files outside it"
@@ -1174,13 +1175,13 @@ async function cmdDoctor({ cwd = process.cwd(), tokens, limit, model } = {}) {
 
   // Check 2c: the SQLite driver (better-sqlite3, else node:sqlite) for episodic memory
   try {
-    const sqliteMod = await import("./memory/sqlite.mjs");
+    const sqliteMod = await import("agent-daemon-memory/src/memory/sqlite.mjs");
     const driver = await sqliteMod.checkDriver();
     if (driver.installed) {
       checks.push({ name: "SQLite driver (episodic memory)", ok: true, note: `${driver.driver}${driver.drivers.length > 1 ? ` (also: ${driver.drivers.filter((d) => d !== driver.driver).join(", ")})` : ""}` });
       // Quick stats if DB exists
       try {
-        const ep = await import("./memory/episodic.mjs");
+        const ep = await import("agent-daemon-memory/src/memory/episodic.mjs");
         const stats = await ep.stats();
         if (stats.driver) {
           const total = Object.values(stats.counts).reduce((a, b) => a + b, 0);
@@ -1207,7 +1208,7 @@ async function cmdDoctor({ cwd = process.cwd(), tokens, limit, model } = {}) {
   // Check 4: hooks wired (dispatcher routes, or ad's older entries; hooks/routes.mjs)
   try {
     const settings = JSON.parse(await fs.readFile(settingsPath, "utf8"));
-    const { ourHandlers, entryAlive } = await import("./hooks/routes.mjs");
+    const { ourHandlers, entryAlive } = await import("agent-daemon-memory/src/hooks/routes.mjs");
     const ours = ourHandlers(settings.hooks);
     // Wired = an entry that can run (a route whose script is gone is reported under "Hook script").
     const has = (step) => ours.some((o) => o.info.steps.includes(step) && entryAlive(o.info));
@@ -1229,13 +1230,13 @@ async function cmdDoctor({ cwd = process.cwd(), tokens, limit, model } = {}) {
   // Check 4a: the hook routes across Claude Code's settings files (plan L2, hooks/hook-doctor.mjs;
   // the package's doctor runs the same builder, L8b).
   {
-    const { hookRouteChecks } = await import("./hooks/hook-doctor.mjs");
+    const { hookRouteChecks } = await import("agent-daemon-memory/src/hooks/hook-doctor.mjs");
     checks.push(...(await hookRouteChecks({ home, cwd })));
   }
 
   // Check 4b: recall (plan L6) — what it sends from this folder, and other memory next to it.
   try {
-    const { recallDoctorRows } = await import("./memory/recall-doctor.mjs");
+    const { recallDoctorRows } = await import("agent-daemon-memory/src/memory/recall-doctor.mjs");
     for (const r of await recallDoctorRows({ cwd, home, command: (v) => `ad ${v}` })) checks.push({ name: r.code, ok: r.ok, note: r.note });
   } catch (e) {
     checks.push({ name: "recall.tokens", ok: true, note: `not checked (${e.message})` });
@@ -1297,12 +1298,12 @@ async function cmdDoctor({ cwd = process.cwd(), tokens, limit, model } = {}) {
       note: placeholders === 0 ? "no template placeholders" : `${placeholders} file(s) contain placeholders — bootstrap daemon memory`
     });
     try {
-      const { runSafetyScanOnce, findSlugCollisions } = await import("./memory/safety.mjs");
+      const { runSafetyScanOnce, findSlugCollisions } = await import("agent-daemon-memory/src/memory/safety.mjs");
       const { heldNotes } = await import("./memory/held.mjs");
-      const { db, projectSlug } = await import("./memory/episodic.mjs");
+      const { db, projectSlug } = await import("agent-daemon-memory/src/memory/episodic.mjs");
       await runSafetyScanOnce();
       // The one-time memory upkeep (P5.2): long-lived commands run it, hooks never do.
-      await (await import("./memory/maintenance.mjs")).runMemoryMaintenance();
+      await (await import("agent-daemon-memory/src/memory/maintenance.mjs")).runMemoryMaintenance();
       const handle = await db();
       if (handle) {
         const held = heldNotes(handle, [projectSlug(cwd)]).length;
@@ -1310,7 +1311,7 @@ async function cmdDoctor({ cwd = process.cwd(), tokens, limit, model } = {}) {
         const collisions = findSlugCollisions(handle);
         // P7.1a: projects have ids; only notes written before, that nothing ties to one
         // of the folders, stay out of both.
-        const { unassignedCounts } = await import("./memory/project-db.mjs");
+        const { unassignedCounts } = await import("agent-daemon-memory/src/memory/project-db.mjs");
         const left = collisions.length ? unassignedCounts(handle) : {};
         const nLeft = Object.values(left).reduce((s, x) => s + x, 0);
         checks.push({
@@ -1340,7 +1341,7 @@ async function cmdDoctor({ cwd = process.cwd(), tokens, limit, model } = {}) {
   }
   // P7.1a: MCP audit logs go to ad's state root; AGENT_DAEMON_HOME is the runtime folder.
   if (process.env.AGENT_DAEMON_HOME && (await fs.stat(path.join(process.env.AGENT_DAEMON_HOME, "audit")).catch(() => null))) {
-    const { adRoot } = await import("./ad-root.mjs");
+    const { adRoot } = await import("agent-daemon-memory/src/ad-root.mjs");
     checks.push({ name: "MCP audit logs", ok: true, note: `Old MCP audit logs are in ${path.join(process.env.AGENT_DAEMON_HOME, "audit")}; new ones go to ${path.join(adRoot(), "audit")}.` });
   }
 
@@ -1368,7 +1369,7 @@ async function cmdDoctor({ cwd = process.cwd(), tokens, limit, model } = {}) {
   // A widening gap means SessionEnd isn't firing (VS Code extension) AND the
   // session-start sweep hasn't run for this project recently.
   try {
-    const ep = await import("./memory/episodic.mjs");
+    const ep = await import("agent-daemon-memory/src/memory/episodic.mjs");
     const projectsDir = path.join(home, ".claude", "projects");
     const encoded = encodePath(path.resolve(cwd));
     let newestMs = 0;
@@ -1405,7 +1406,7 @@ async function cmdDoctor({ cwd = process.cwd(), tokens, limit, model } = {}) {
 
   // Check 4b2: retrieval telemetry — high truncation means memory is being cut
   try {
-    const ep = await import("./memory/episodic.mjs");
+    const ep = await import("agent-daemon-memory/src/memory/episodic.mjs");
     const s = await ep.stats();
     if (s.retrieval && s.retrieval.events >= 5) {
       const rate = s.retrieval.truncationRate;
@@ -1483,7 +1484,7 @@ async function cmdDoctor({ cwd = process.cwd(), tokens, limit, model } = {}) {
 // qmd without a shell, by full path from PATH (an npm qmd.cmd runs its script
 // with our node). → {ok, stdout, stderr}; a missing qmd is ok:false.
 async function runQmd(args, { background = false } = {}) {
-  const { resolveCommand, spawnResolved } = await import("./safe-spawn.mjs");
+  const { resolveCommand, spawnResolved } = await import("agent-daemon-memory/src/safe-spawn.mjs");
   const r = resolveCommand("qmd");
   if (!r.cmd) return { ok: false, stdout: "", stderr: "qmd isn't on PATH" };
   return new Promise((resolve) => {
@@ -1511,7 +1512,7 @@ async function runQmd(args, { background = false } = {}) {
 
 async function checkBinary(name, purpose) {
   // The same lookup ad uses to start it (PATH only, never the current folder).
-  const { resolveCommand } = await import("./safe-spawn.mjs");
+  const { resolveCommand } = await import("agent-daemon-memory/src/safe-spawn.mjs");
   const { statSync } = await import("node:fs");
   if (process.platform !== "win32") {
     const dirs = String(process.env.PATH || "").split(path.delimiter).filter((d) => path.isAbsolute(d));
@@ -1549,7 +1550,7 @@ async function cmdCheckpoint({ transcript, sessionId }) {
 }
 
 async function cmdQueryRetrieve(opts) {
-  const { runQueryRetrieve } = await import("./query-retrieve.mjs");
+  const { runQueryRetrieve } = await import("agent-daemon-memory/src/query-retrieve.mjs");
   return runQueryRetrieve(opts);
 }
 
@@ -1661,7 +1662,7 @@ async function cmdRoute(sub, opts) {
   const home = process.env.HOME || process.env.USERPROFILE || ".";
   switch (sub) {
     case "stats": {
-      const ep = await import("./memory/episodic.mjs");
+      const ep = await import("agent-daemon-memory/src/memory/episodic.mjs");
       const days = opts.days ? parseInt(opts.days, 10) : 30;
       const s = await ep.routeAdviceStats({ days });
       if (opts.outputJson || opts.json) {
@@ -1689,7 +1690,7 @@ async function cmdRoute(sub, opts) {
       return 0;
     }
     case "rebuild": {
-      const { rebuildRouteMaps } = await import("./route-map.mjs");
+      const { rebuildRouteMaps } = await import("agent-daemon-memory/src/route-map.mjs");
       const counts = await rebuildRouteMaps({ home, cwd: opts.cwd });
       console.log(`✓ Global route map: ${counts.global} skill(s) with triggers`);
       if (counts.project !== null) {
@@ -1698,7 +1699,7 @@ async function cmdRoute(sub, opts) {
       return 0;
     }
     case "show": {
-      const { loadRouteMaps } = await import("./route-map.mjs");
+      const { loadRouteMaps } = await import("agent-daemon-memory/src/route-map.mjs");
       const entries = await loadRouteMaps({ cwd: opts.cwd, home });
       if (opts.outputJson || opts.json) {
         console.log(JSON.stringify(entries.map(({ _re, ...e }) => e), null, 2));
@@ -1743,8 +1744,8 @@ async function cmdMemory(sub, opts) {
   switch (sub) {
     case "held": {
       // What memory keeps back; accept / release / drop only from your own terminal.
-      const ep = await import("./memory/episodic.mjs");
-      const { hookProjectKeys } = await import("./memory/scope.mjs");
+      const ep = await import("agent-daemon-memory/src/memory/episodic.mjs");
+      const { hookProjectKeys } = await import("agent-daemon-memory/src/memory/scope.mjs");
       const { memoryHeld } = await import("./memory/held.mjs");
       const handle = await ep.db();
       if (!handle) {
@@ -1764,8 +1765,8 @@ async function cmdMemory(sub, opts) {
     }
     case "promote": {
       // A user fact made cross-project: only from your own terminal, typed.
-      const ep = await import("./memory/episodic.mjs");
-      const { promoteFact } = await import("./review.mjs");
+      const ep = await import("agent-daemon-memory/src/memory/episodic.mjs");
+      const { promoteFact } = await import("agent-daemon-memory/src/review.mjs");
       const handle = await ep.db();
       if (!handle) {
         console.error("agent-daemon: better-sqlite3 not installed — no episodic store");
@@ -1783,7 +1784,7 @@ async function cmdMemory(sub, opts) {
     case "migrate": {
       // The one-time upkeep after an upgrade (note keys, the journal secret scrub),
       // all of it now. ad also runs it from long-lived commands; hooks never do.
-      const { runMemoryMaintenance } = await import("./memory/maintenance.mjs");
+      const { runMemoryMaintenance } = await import("agent-daemon-memory/src/memory/maintenance.mjs");
       const r = await runMemoryMaintenance({ budgetMs: 10 * 60 * 1000, compact: true });
       if (!r) {
         console.error("agent-daemon: the memory store is unavailable (run ad doctor)");
@@ -1795,11 +1796,11 @@ async function cmdMemory(sub, opts) {
       }
       console.log(Object.keys(r).length ? `Memory upkeep: ${Object.entries(r).map(([k, v]) => `${k} ${JSON.stringify(v)}`).join("; ")}` : "Memory upkeep: nothing left to do.");
       // P7.1a: project ids for any row still without one, and what is left to place by hand.
-      const handle = await (await import("./memory/episodic.mjs")).db();
+      const handle = await (await import("agent-daemon-memory/src/memory/episodic.mjs")).db();
       return handle ? (await import("./memory/assign.mjs")).memoryMigrate({ handle }) : 0;
     }
     case "assign": {
-      const ep = await import("./memory/episodic.mjs");
+      const ep = await import("agent-daemon-memory/src/memory/episodic.mjs");
       const handle = await ep.db();
       if (!handle) {
         console.error("agent-daemon: better-sqlite3 not installed — no episodic store");
@@ -1818,8 +1819,8 @@ async function cmdMemory(sub, opts) {
     case "scan": {
       // One-time check of notes stored before the secret filter (runs once;
       // later runs say so). Hooks never run it.
-      const ep = await import("./memory/episodic.mjs");
-      const { runSafetyScan } = await import("./memory/safety.mjs");
+      const ep = await import("agent-daemon-memory/src/memory/episodic.mjs");
+      const { runSafetyScan } = await import("agent-daemon-memory/src/memory/safety.mjs");
       const handle = await ep.db();
       if (!handle) {
         console.error("agent-daemon: better-sqlite3 not installed — no episodic store to check");
@@ -1843,11 +1844,11 @@ async function cmdMemory(sub, opts) {
     }
     case "report": {
       // Is memory working here? Repeated corrections, what was shown, feedback (P5.5).
-      const { reportCommand } = await import("./memory/report.mjs");
+      const { reportCommand } = await import("agent-daemon-memory/src/memory/report.mjs");
       return reportCommand({ cwd: opts.cwd, days: opts.days, allProjects: opts.allProjects, json: opts.json || opts.outputJson, share: opts.share });
     }
     case "stats": {
-      const ep = await import("./memory/episodic.mjs");
+      const ep = await import("agent-daemon-memory/src/memory/episodic.mjs");
       const s = await ep.stats();
       if (!s.driver) {
         console.error("agent-daemon: better-sqlite3 not installed — no episodic stats available");
@@ -1877,7 +1878,7 @@ async function cmdMemory(sub, opts) {
     }
     case "consolidate": {
       const con = await import("./memory/consolidate.mjs");
-      const ep = await import("./memory/episodic.mjs");
+      const ep = await import("agent-daemon-memory/src/memory/episodic.mjs");
       const slug = opts.allProjects ? null : ep.projectSlug(path.resolve(opts.cwd));
       const analysis = await con.analyzeConsolidation({ projectSlug: slug });
       if (!analysis.driver) {
@@ -1892,7 +1893,7 @@ async function cmdMemory(sub, opts) {
       if (opts.applyMerges || opts.applyStale) {
         // Explicit apply — the user reviewed the prior proposal. Retiring accepted notes needs
         // the review token, in the user's own terminal (memory/review-service.mjs).
-        const { reviewToken } = await import("./memory/review-service.mjs");
+        const { reviewToken } = await import("agent-daemon-memory/src/memory/review-service.mjs");
         const { createInterface } = await import("node:readline/promises");
         const rl = process.stdin.isTTY ? createInterface({ input: process.stdin, output: process.stdout }) : null;
         const gate = await reviewToken({ ask: rl ? (q) => rl.question(q) : undefined }).finally(() => rl?.close());
@@ -1911,8 +1912,8 @@ async function cmdMemory(sub, opts) {
         }
         // L7 D2: a merge moves its rules to the learning that replaced it; the snapshot follows.
         try {
-          const handle = await (await import("./memory/episodic.mjs")).db();
-          const r = handle ? await (await import("./memory/rules-finish.mjs")).afterReview(handle, token, { cmd: "ad" }) : null;
+          const handle = await (await import("agent-daemon-memory/src/memory/episodic.mjs")).db();
+          const r = handle ? await (await import("agent-daemon-memory/src/memory/rules-finish.mjs")).afterReview(handle, token, { cmd: "ad" }) : null;
           if (r?.switch?.why) console.log(`  ${r.switch.why}`);
           for (const l of r?.switch?.codex ?? []) console.log(`  ${l.trim()}`);
         } catch (e) {
@@ -2073,7 +2074,7 @@ async function cmdDigestSweep(opts) {
   const matches = entries.filter(name => name.toLowerCase() === encoded.toLowerCase());
   if (matches.length === 0) return 0;
 
-  const { sessionDigestInfo, SETTLED_DIGEST_STATUSES } = await import("./memory/episodic.mjs");
+  const { sessionDigestInfo, SETTLED_DIGEST_STATUSES } = await import("agent-daemon-memory/src/memory/episodic.mjs");
   const REGROWTH_MS = 5 * 60 * 1000;  // transcript grew after digest → resumed session
 
   const candidates = [];
@@ -2392,7 +2393,7 @@ async function cmdSpawn(opts) {
     return 1;
   }
   {
-    const { checkModel, checkName } = await import("./safe-spawn.mjs");
+    const { checkModel, checkName } = await import("agent-daemon-memory/src/safe-spawn.mjs");
     try {
       checkName(opts.team, "--team");
       checkName(opts.role, "--role");
@@ -2495,7 +2496,7 @@ async function main(argv) {
   // (hooks and background jobs use a trusted git only, L7 D12b).
   // (Only a command typed in a terminal: never serve, watch or a scheduled job, which run in the background.)
   if (process.stdin.isTTY && process.stdout.isTTY && !["serve", "watch"].includes(argv[0]) && !process.env.AD_SCHEDULE_JOB) try {
-    const [{ setGitFinder }, { resolveGit }] = await Promise.all([import("./memory/git-tracked.mjs"), import("./safe-spawn.mjs")]);
+    const [{ setGitFinder }, { resolveGit }] = await Promise.all([import("agent-daemon-memory/src/memory/git-tracked.mjs"), import("agent-daemon-memory/src/safe-spawn.mjs")]);
     setGitFinder(() => {
       try {
         return resolveGit();
@@ -2708,7 +2709,7 @@ async function main(argv) {
     case "init":           return cmdInit({ ...opts, profile: parsed.values.profile, plan: parsed.values.plan, skillsMode: parsed.values["skills-mode"] });
     case "status":         return cmdStatus(opts);
     // L7b: the starter safety policy (on and off only in your own terminal).
-    case "safety":         return (await import("./memory/safety-cli.mjs")).safetyMain(parsed.positionals ?? [], { command: (v) => `ad ${v}`, cmdName: "ad" });
+    case "safety":         return (await import("agent-daemon-memory/src/memory/safety-cli.mjs")).safetyMain(parsed.positionals ?? [], { command: (v) => `ad ${v}`, cmdName: "ad" });
     // ad review --import <id> (P7.3): imported lessons and facts, under the same gate.
     case "review":         if (parsed.values.import) return (await import("./portability/state-cli.mjs")).cmdReviewImport(parsed.values.import, { acceptAll: Boolean(parsed.values["accept-all"]) });
                            return cmdReview({ ...opts, accept: parsed.values.accept, acceptAll: parsed.values["accept-all"] || false, global: parsed.values.global || false, yes: parsed.values.yes || false, reject: parsed.values.reject, list: parsed.values.list || false, plain: parsed.values.plain || false, proposals: parsed.values.proposals || false, withAgent: parsed.values["with-agent"] || false });
@@ -2729,7 +2730,7 @@ async function main(argv) {
       // The memory installer for other hosts (same code as npx agent-daemon-memory; P5.3).
       if (["install", "setup", "doctor", "accept", "repair", "status", "uninstall"].includes(parsed.positionals?.[0])) {
         const sub = parsed.positionals[0];
-        return (await import("./memory-install/cli.mjs")).main([sub, ...rest.slice(rest.indexOf(sub) + 1)]);
+        return (await import("agent-daemon-memory/src/memory-install/cli.mjs")).main([sub, ...rest.slice(rest.indexOf(sub) + 1)]);
       }
       return cmdMemory(parsed.positionals?.[0], {
       ...opts,
@@ -2874,8 +2875,8 @@ async function main(argv) {
     case "tui": {
       if (!parsed.values.preview) {
         // The one-time check of older memory notes (never from a hook).
-        await (await import("./memory/safety.mjs")).runSafetyScanOnce();
-        await (await import("./memory/maintenance.mjs")).runMemoryMaintenance();
+        await (await import("agent-daemon-memory/src/memory/safety.mjs")).runSafetyScanOnce();
+        await (await import("agent-daemon-memory/src/memory/maintenance.mjs")).runMemoryMaintenance();
         const { cmdTui } = await import("./tui/main.mjs");
         return cmdTui({
           cwd: parsed.values.cwd || process.cwd(),
@@ -2945,7 +2946,7 @@ async function cmdEvolve(opts) {
   // Mode 1: --list-candidates — emit skills needing evolution. No LLM, no auth needed.
   // Used by the gepa-evolve-inline skill to pick a target.
   if (opts.listCandidates) {
-    const { findSkillsNeedingEvolution } = await import("./memory/episodic.mjs");
+    const { findSkillsNeedingEvolution } = await import("agent-daemon-memory/src/memory/episodic.mjs");
     const candidates = await findSkillsNeedingEvolution({ minFailures: 3, dayWindow: 30 });
     if (opts.json) {
       console.log(JSON.stringify({ candidates }, null, 2));
@@ -3004,8 +3005,8 @@ async function cmdEvolve(opts) {
   // applies it there (P5.7).
   const skillsSrc = path.join(opts.projectRoot, "skills");
   const bundledDir = await resolveSkillSource(skillsSrc, opts.skillName);
-  const { loadedCopy } = await import("./skills/library.mjs");
-  const { isSkillName } = await import("./skills/proposal.mjs");
+  const { loadedCopy } = await import("agent-daemon-memory/src/skills/library.mjs");
+  const { isSkillName } = await import("agent-daemon-memory/src/skills/proposal.mjs");
   if (!isSkillName(opts.skillName)) {
     console.error(`agent-daemon evolve: "${opts.skillName}" isn't a skill name (kebab-case)`);
     return 1;
@@ -3022,7 +3023,7 @@ async function cmdEvolve(opts) {
     skillName: opts.skillName,
     dryRun: opts.dryRun,
     verbose: opts.verbose,
-    proposedDir: path.join((await import("./memory/project-dir.mjs")).projectDataDir(opts.cwd), "proposed")
+    proposedDir: path.join((await import("agent-daemon-memory/src/memory/project-dir.mjs")).projectDataDir(opts.cwd), "proposed")
   });
 
   // Auth-fallback messaging: if GEPA failed because of missing auth, surface
@@ -3050,13 +3051,13 @@ async function cmdEvolve(opts) {
 
 async function cmdHook(name) {
   switch (name) {
-    case "bash-pre":            return (await import("./hooks/bash-pre.mjs")).bashPre();
-    case "bash-post":           return (await import("./hooks/bash-post.mjs")).bashPost();
-    case "edit-post":           return (await import("./hooks/edit-post.mjs")).editPost();
-    case "mcp-pre":             return (await import("./hooks/mcp-audit.mjs")).mcpAudit();
-    case "user-prompt-extract":     return (await import("./hooks/user-prompt-extract.mjs")).userPromptExtract();
-    case "capability-route-advice": return (await import("./hooks/capability-route-advice.mjs")).capabilityRouteAdvice();
-    case "skill-use":               return (await import("./hooks/skill-use.mjs")).skillUse();
+    case "bash-pre":            return (await import("agent-daemon-memory/src/hooks/bash-pre.mjs")).bashPre();
+    case "bash-post":           return (await import("agent-daemon-memory/src/hooks/bash-post.mjs")).bashPost();
+    case "edit-post":           return (await import("agent-daemon-memory/src/hooks/edit-post.mjs")).editPost();
+    case "mcp-pre":             return (await import("agent-daemon-memory/src/hooks/mcp-audit.mjs")).mcpAudit();
+    case "user-prompt-extract":     return (await import("agent-daemon-memory/src/hooks/user-prompt-extract.mjs")).userPromptExtract();
+    case "capability-route-advice": return (await import("agent-daemon-memory/src/hooks/capability-route-advice.mjs")).capabilityRouteAdvice();
+    case "skill-use":               return (await import("agent-daemon-memory/src/hooks/skill-use.mjs")).skillUse();
     case "session-end-digest":      return (await import("./hooks/session-end-digest.mjs")).sessionEndDigest();
     default:
       console.error(`agent-daemon hook: unknown handler "${name}". Known: bash-pre, bash-post, edit-post, mcp-pre, user-prompt-extract, capability-route-advice, skill-use, session-end-digest`);

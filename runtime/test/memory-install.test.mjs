@@ -24,10 +24,10 @@ after(() => {
   for (const d of made) fs.rmSync(d, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 });
 
-const { makeContext, install, uninstall, status } = await import("../src/memory-install/install.mjs");
-const { doctor } = await import("../src/memory-install/doctor.mjs");
-const { readLedger } = await import("../src/memory-install/ledger.mjs");
-const { BEGIN } = await import("../src/memory-install/edit-toml.mjs");
+const { makeContext, install, uninstall, status } = await import("agent-daemon-memory/src/memory-install/install.mjs");
+const { doctor } = await import("agent-daemon-memory/src/memory-install/doctor.mjs");
+const { readLedger } = await import("agent-daemon-memory/src/memory-install/ledger.mjs");
+const { BEGIN } = await import("agent-daemon-memory/src/memory-install/edit-toml.mjs");
 
 /** A fake home with the hosts asked for; ctx with the fake claude when `claude` is on. */
 function home({ claude = true, claudeDir = true, codex = true, cursor = true, files = {} } = {}) {
@@ -190,7 +190,7 @@ test("uninstall restores untouched configs byte for byte, and keeps hand edits",
 });
 
 test("ledger v2 mirrors every install; uninstall empties it and prints Removed, Kept and Left on disk", async () => {
-  const { readItems } = await import("../src/memory/ledger-read.mjs");
+  const { readItems } = await import("agent-daemon-memory/src/memory/ledger-read.mjs");
   const a = home();
   assert.equal(await install({ ctx: a.ctx, yes: true }), 0, a.text());
   const items = readItems(a.env.AD_ROOT);
@@ -362,7 +362,7 @@ test("review H2: an npx upgrade registers the new copy for the launcher even whe
     return d;
   };
   const npx = (v) => makeContext({ env: t.env, home: t.h, root: t.env.AD_ROOT, resolve: () => null, out: (l) => t.lines.push(l), ask: async () => "", packageRoot: pkg(v) });
-  const { currentDist } = await import("../src/memory-install/install.mjs");
+  const { currentDist } = await import("agent-daemon-memory/src/memory-install/install.mjs");
   assert.equal(await install({ ctx: npx("3.2.0"), yes: true }), 0, t.text());
   assert.equal(currentDist(t.env.AD_ROOT), "3.2.0");
   // The entry starts the stable launcher, whatever the version.
