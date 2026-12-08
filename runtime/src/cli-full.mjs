@@ -1073,14 +1073,8 @@ async function printHeldLine(cwd) {
     const handle = await db();
     // L5: what waits for review, counted in the store (never from proposal files).
     if (handle) {
-      const { projectIdOf } = await import("./memory/projects.mjs");
-      const { reviewCounts } = await import("./memory/reminder.mjs");
-      const projectId = projectIdOf(cwd);
-      // A slug another folder shares counts that folder's notes too: then the project id alone.
-      const { slugCollides } = await import("./memory/safety.mjs");
-      const keys = slugCollides(handle, projectSlug(cwd), cwd) ? [projectId].filter(Boolean) : [projectSlug(cwd), projectId].filter(Boolean);
-      const c = reviewCounts(handle, { keys, projectId });
-      if (c.waiting) console.log(`${c.waiting} learning${c.waiting === 1 ? "" : "s"} wait${c.waiting === 1 ? "s" : ""} for review here${c.ownNew ? ` (${c.ownNew} new from your prompts)` : ""}: ad review`);
+      const c = await (await import("./memory-ops.mjs")).reviewCounts(cwd);
+      if (c?.waiting) console.log(`${c.waiting} learning${c.waiting === 1 ? "" : "s"} wait${c.waiting === 1 ? "s" : ""} for review here${c.ownNew ? ` (${c.ownNew} new from your prompts)` : ""}: ad review`);
     }
     const n = handle ? heldNotes(handle, [projectSlug(cwd)]).length : 0;
     if (n) console.log(heldLine(n));
@@ -1297,12 +1291,13 @@ async function cmdDoctor({ cwd = process.cwd(), tokens, limit, model } = {}) {
       note: placeholders === 0 ? "no template placeholders" : `${placeholders} file(s) contain placeholders — bootstrap daemon memory`
     });
     try {
-      const { runSafetyScanOnce, findSlugCollisions } = await import("./memory/safety.mjs");
+      const { findSlugCollisions } = await import("./memory/safety.mjs");
       const { heldNotes } = await import("./memory/held.mjs");
       const { db, projectSlug } = await import("./memory/episodic.mjs");
-      await runSafetyScanOnce();
+      const ops = await import("./memory-ops.mjs");
+      await ops.safetyScanOnce();
       // The one-time memory upkeep (P5.2): long-lived commands run it, hooks never do.
-      await (await import("./memory/maintenance.mjs")).runMemoryMaintenance();
+      await ops.maintenanceRun();
       const handle = await db();
       if (handle) {
         const held = heldNotes(handle, [projectSlug(cwd)]).length;
@@ -1742,35 +1737,15 @@ async function cmdRoute(sub, opts) {
 async function cmdMemory(sub, opts) {
   switch (sub) {
     case "held": {
-      // What memory keeps back; accept / release / drop only from your own terminal.
-      const ep = await import("./memory/episodic.mjs");
-      const { hookProjectKeys } = await import("./memory/scope.mjs");
-      const { memoryHeld } = await import("./memory/held.mjs");
-      const handle = await ep.db();
-      if (!handle) {
-        console.error("agent-daemon: better-sqlite3 not installed — no episodic store");
-        return 1;
-      }
-      const keys = opts.allProjects ? null : await hookProjectKeys(opts.cwd);
+      // What memory keeps back; accept / release / drop only from your own terminal (the package's verb).
       const [action, ref] = opts.rest ?? [];
-      const readline = await import("node:readline/promises");
-      const io = {
-        ask: async (q) => {
-          const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
-          try { return await rl.question(q); } finally { rl.close(); }
-        },
-      };
-      return memoryHeld(action, { ref, keys, handle, json: opts.json, io });
+      const argv = [action, ref].filter((v) => v !== undefined);
+      if (opts.allProjects) argv.push("--all-projects");
+      if (opts.json) argv.push("--json");
+      return (await import("./memory-ops.mjs")).memoryVerb("held", argv, { cwd: opts.cwd });
     }
     case "promote": {
       // A user fact made cross-project: only from your own terminal, typed.
-      const ep = await import("./memory/episodic.mjs");
-      const { promoteFact } = await import("./review.mjs");
-      const handle = await ep.db();
-      if (!handle) {
-        console.error("agent-daemon: better-sqlite3 not installed — no episodic store");
-        return 1;
-      }
       const readline = await import("node:readline/promises");
       const io = {
         ask: async (q) => {
@@ -1778,13 +1753,12 @@ async function cmdMemory(sub, opts) {
           try { return await rl.question(q); } finally { rl.close(); }
         },
       };
-      return promoteFact({ ref: opts.rest?.[0], handle, io });
+      return (await import("./memory-ops.mjs")).promote(opts.rest?.[0], io);
     }
     case "migrate": {
       // The one-time upkeep after an upgrade (note keys, the journal secret scrub),
       // all of it now. ad also runs it from long-lived commands; hooks never do.
-      const { runMemoryMaintenance } = await import("./memory/maintenance.mjs");
-      const r = await runMemoryMaintenance({ budgetMs: 10 * 60 * 1000, compact: true });
+      const r = await (await import("./memory-ops.mjs")).maintenanceRun({ budgetMs: 10 * 60 * 1000, compact: true });
       if (!r) {
         console.error("agent-daemon: the memory store is unavailable (run ad doctor)");
         return 1;
@@ -1799,33 +1773,20 @@ async function cmdMemory(sub, opts) {
       return handle ? (await import("./memory/assign.mjs")).memoryMigrate({ handle }) : 0;
     }
     case "assign": {
-      const ep = await import("./memory/episodic.mjs");
-      const handle = await ep.db();
-      if (!handle) {
-        console.error("agent-daemon: better-sqlite3 not installed — no episodic store");
-        return 1;
-      }
-      const readline = await import("node:readline/promises");
-      const io = {
-        ask: async (q) => {
-          const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
-          try { return await rl.question(q); } finally { rl.close(); }
-        },
-      };
       const [ref] = opts.rest ?? [];
-      return (await import("./memory/assign.mjs")).memoryAssign({ ref, project: opts.projectDir, list: opts.list || false, handle, io });
+      const argv = ref === undefined ? [] : [ref];
+      if (opts.projectDir !== undefined) argv.push("--project", opts.projectDir);
+      if (opts.list) argv.push("--list");
+      return (await import("./memory-ops.mjs")).memoryVerb("assign", argv, { cwd: opts.cwd });
     }
     case "scan": {
       // One-time check of notes stored before the secret filter (runs once;
       // later runs say so). Hooks never run it.
-      const ep = await import("./memory/episodic.mjs");
-      const { runSafetyScan } = await import("./memory/safety.mjs");
-      const handle = await ep.db();
-      if (!handle) {
+      const r = await (await import("./memory-ops.mjs")).safetyScanNow();
+      if (!r) {
         console.error("agent-daemon: better-sqlite3 not installed — no episodic store to check");
         return 1;
       }
-      const r = runSafetyScan(handle);
       if (opts.outputJson) {
         console.log(JSON.stringify(r));
         return 0;
@@ -1876,62 +1837,14 @@ async function cmdMemory(sub, opts) {
       return 0;
     }
     case "consolidate": {
-      const con = await import("./memory/consolidate.mjs");
-      const ep = await import("./memory/episodic.mjs");
-      const slug = opts.allProjects ? null : ep.projectSlug(path.resolve(opts.cwd));
-      const analysis = await con.analyzeConsolidation({ projectSlug: slug });
-      if (!analysis.driver) {
-        console.error("agent-daemon: better-sqlite3 not installed — consolidation unavailable");
-        return 1;
-      }
-      console.log(`Scanned ${analysis.scanned} active learning(s)${slug ? ` for ${slug}` : ""}:`);
-      console.log(`  merge clusters:   ${analysis.mergeClusters.length}`);
-      console.log(`  stale candidates: ${analysis.staleCandidates.length}`);
-      console.log(`  contradictions:   ${analysis.contradictions.length}`);
-
-      if (opts.applyMerges || opts.applyStale) {
-        // Explicit apply — the user reviewed the prior proposal. Retiring accepted notes needs
-        // the review token, in the user's own terminal (memory/review-service.mjs).
-        const { reviewToken } = await import("./memory/review-service.mjs");
-        const { createInterface } = await import("node:readline/promises");
-        const rl = process.stdin.isTTY ? createInterface({ input: process.stdin, output: process.stdout }) : null;
-        const gate = await reviewToken({ ask: rl ? (q) => rl.question(q) : undefined }).finally(() => rl?.close());
-        if (gate.refused) {
-          console.error(`ad memory consolidate: ${gate.refused}`);
-          return 2;
-        }
-        const token = gate.token;
-        if (opts.applyMerges) {
-          const n = await con.applyMerges(analysis, token);
-          console.log(`  ✓ superseded ${n} duplicate(s)`);
-        }
-        if (opts.applyStale) {
-          const n = await con.applyStaleArchive(analysis, token);
-          console.log(`  ✓ archived ${n} stale learning(s)`);
-        }
-        // L7 D2: a merge moves its rules to the learning that replaced it; the snapshot follows.
-        try {
-          const handle = await (await import("./memory/episodic.mjs")).db();
-          const r = handle ? await (await import("./memory/rules-finish.mjs")).afterReview(handle, token, { cmd: "ad" }) : null;
-          if (r?.switch?.why) console.log(`  ${r.switch.why}`);
-          for (const l of r?.switch?.codex ?? []) console.log(`  ${l.trim()}`);
-        } catch (e) {
-          console.error(`  the rules file wasn't rebuilt (${e?.message ?? e}); it keeps the rules it had until the next review`);
-        }
-        return 0;
-      }
-
-      const total = analysis.mergeClusters.length + analysis.staleCandidates.length + analysis.contradictions.length;
-      if (total === 0) {
-        console.log("\nNothing to consolidate — memory is clean.");
-        return 0;
-      }
-      const paths = await con.writeConsolidationProposals(analysis, { cwd: opts.cwd, dryRun: opts.dryRun });
-      for (const p of paths) {
-        console.log(`  ${opts.dryRun ? "(dry-run) would write" : "→"} ${p}`);
-      }
-      console.log("\nReview the proposal(s), then apply with --apply-merges / --apply-stale, or delete to reject.");
-      return 0;
+      // The package's verb: a proposal to review, then --apply-merges / --apply-stale applies
+      // what that reviewed file names, with the review token from your own terminal.
+      const argv = [];
+      if (opts.allProjects) argv.push("--all-projects");
+      if (opts.dryRun) argv.push("--dry-run");
+      if (opts.applyMerges) argv.push("--apply-merges");
+      if (opts.applyStale) argv.push("--apply-stale");
+      return (await import("./memory-ops.mjs")).memoryVerb("consolidate", argv, { cwd: opts.cwd });
     }
     default:
       console.error(`agent-daemon memory: unknown subcommand "${sub || ""}" (use stats | consolidate)`);
@@ -2874,8 +2787,9 @@ async function main(argv) {
     case "tui": {
       if (!parsed.values.preview) {
         // The one-time check of older memory notes (never from a hook).
-        await (await import("./memory/safety.mjs")).runSafetyScanOnce();
-        await (await import("./memory/maintenance.mjs")).runMemoryMaintenance();
+        const ops = await import("./memory-ops.mjs");
+        await ops.safetyScanOnce();
+        await ops.maintenanceRun();
         const { cmdTui } = await import("./tui/main.mjs");
         return cmdTui({
           cwd: parsed.values.cwd || process.cwd(),
