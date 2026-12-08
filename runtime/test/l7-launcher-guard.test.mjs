@@ -375,7 +375,7 @@ test("session.start through the launcher starts the job (its single-flight marke
 
 test("the tool.before branch's import graph is relative and node: only (no node_modules lookup an agent could plant)", () => {
   // CRLF on a Windows checkout: one line ending for the slicing below.
-  const src = fs.readFileSync(path.join(RUNTIME, "bin", "hook.mjs"), "utf8").replace(/\r\n/g, "\n");
+  const src = fs.readFileSync(path.join(RUNTIME, "bin", "hook-memory.mjs"), "utf8").replace(/\r\n/g, "\n");
   const body = (name) => {
     const at = src.indexOf(`function ${name}(`);
     assert.ok(at >= 0, name);
@@ -396,7 +396,7 @@ test("a dispatcher run directly whose modules fail to load lets the call run whi
   // ad's own route (`node <checkout>/runtime/bin/hook.mjs tool.before`): a copy of the
   // dispatcher's tree with its stdin module broken.
   const tree = fresh("tree");
-  for (const rel of closure(["bin/hook.mjs"]).files) {
+  for (const rel of closure(["bin/hook-memory.mjs"]).files) {
     fs.mkdirSync(path.dirname(path.join(tree, rel)), { recursive: true });
     fs.copyFileSync(path.join(RUNTIME, rel), path.join(tree, rel));
   }
@@ -405,7 +405,7 @@ test("a dispatcher run directly whose modules fail to load lets the call run whi
   const home = fresh("direct");
   const root = path.join(home, ".agent-daemon");
   rulesIn(root, [pushRule]);
-  const run = (input) => spawnSync(process.execPath, [path.join(tree, "bin", "hook.mjs"), "tool.before"], { input, env: runEnv(home, { AD_ROOT: root }), encoding: "utf8", windowsHide: true });
+  const run = (input) => spawnSync(process.execPath, [path.join(tree, "bin", "hook-memory.mjs"), "tool.before"], { input, env: runEnv(home, { AD_ROOT: root }), encoding: "utf8", windowsHide: true });
   for (const mode of ["default", "bypassPermissions"]) {
     const r = run(bash("ls", home, { permission_mode: mode }));
     assert.equal(r.status, 0, r.stderr);

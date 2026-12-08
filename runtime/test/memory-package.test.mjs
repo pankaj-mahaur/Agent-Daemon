@@ -31,7 +31,7 @@ test("the closure reaches no engine, harness or TUI code, and only allowed packa
   assert.deepEqual(c.problems, []);
   assert.ok(c.files.includes("src/mcp/memory-server.mjs") && c.files.includes("src/memory-install/install.mjs"));
   // The hook dispatcher (the stable launcher runs it, L3) and L4a's `mistakes` ship too.
-  for (const f of ["bin/hook.mjs", "src/memory/migrate-job.mjs", "src/mistakes/cli.mjs", "src/rules/match.mjs"]) assert.ok(c.files.includes(f), f);
+  for (const f of ["bin/hook-memory.mjs", "src/memory/migrate-job.mjs", "src/mistakes/cli.mjs", "src/rules/match.mjs"]) assert.ok(c.files.includes(f), f);
   // All of engine/ is the brand zone, the adapter's names included (invariant 7).
   assert.ok(!c.files.some((f) => /^src\/(engine|harness|tui)\//.test(f)), c.files.join(","));
   assert.deepEqual(c.bare, ["better-sqlite3", "jsonc-parser", "smol-toml"]);
@@ -121,6 +121,8 @@ test("the product's names live in one module: no name literal in runtime/src or 
         const rel = path.relative(RUNTIME, p).split(path.sep).join("/");
         fs.readFileSync(p, "utf8").split("\n").forEach((line, i) => {
           if (/^\s*(\/\/|\*|\/\*)/.test(line) || !/\bagent-daemon-memory\b/.test(line)) return;
+          // The dependency's own specifier (B1): a literal, so the import lint can read it.
+          if (!/\bagent-daemon-memory\b/.test(line.replace(/import\("agent-daemon-memory\/[a-z]+"\)/g, ""))) return;
           const name = /^export const (\w+) =/.exec(line)?.[1];
           if (!KEEP.has(`${rel}:${name}`)) hits.push(`${rel}:${i + 1}`);
         });

@@ -50,6 +50,13 @@ export const ROUTES = Object.freeze([
  * - scheduled-hashes, subagent-hashes: CronCreate/ScheduleWakeup inputs and
  *   SubagentStop messages come back as prompts that look typed (02 §2.1)
  */
+/**
+ * ad's own steps (agent-daemon-memory's routes.mjs AD_STEPS): ad's dispatcher runs them
+ * itself; every other step is a memory step, which it forwards to the package (B1 stage 2).
+ * An entry carrying --ad-only runs these and nothing else.
+ */
+export const AD_STEPS = Object.freeze(["session-end", "capability-route-advice", "bash-pre-guard", "bash-post-log", "edit-post-lint", "mcp-pre-audit", "skill-use", "slash-command-use"]);
+
 export const ALWAYS_STEPS = Object.freeze({ claude: ["rules-check", "scheduled-hashes", "subagent-hashes"], codex: ["rules-check"] });
 
 // Codex's tool names (apply_patch also matches Edit and Write); a name it never sends is dropped.
@@ -183,6 +190,9 @@ export function classifyHandler(handler, { hostEvent = null, matcher = null } = 
     const i = words.findIndex((w, k) => isScript(w) && EVENTS.includes(words[k + 1]));
     if (i >= 0) [script, event] = [words[i], words[i + 1]];
   }
+  // --ad-only: ad's steps only (the package's launcher entries serve the memory ones).
+  const adOnly = !plugin && (Boolean(args?.includes("--ad-only")) || /\s--ad-only(?=\s|$|["'])/.test(command));
+  if (event && adOnly) return { kind: "dispatcher", event, steps: stepsOfRoute(event, hostEvent, matcher).filter((st) => AD_STEPS.includes(st)), plugin, script, adOnly: true };
   if (event) return { kind: "dispatcher", event, steps: stepsOfRoute(event, hostEvent, matcher), plugin, script };
   const lm = command.match(LEGACY_RE);
   if (!lm) return null;
@@ -359,6 +369,33 @@ export function duplicateSteps(sources) {
     }
   }
   return [...by].filter(([, e]) => e.length > 1).map(([step, entries]) => ({ step, entries }));
+}
+
+// A launcher command line in a Codex config.toml hook array: the launcher, then `hook <event>`.
+const launcherLine = (event) => new RegExp(String.raw`memory[\\/]launch[\\/]run\.mjs['"]*\s+hook\s+` + event.replace(/\./g, String.raw`\.`) + String.raw`(?=[\s'"]|$)`);
+
+/**
+ * A live entry of agent-daemon-memory's launcher (`memory/launch/run.mjs hook <event>`)
+ * runs `event` on this host already, so ad's dispatcher forwards nothing for it (B1 stage
+ * 2: nothing runs twice). Claude Code: its settings files; Codex: $CODEX_HOME's hooks.json
+ * and the hook arrays of its config.toml. An entry with an `if` condition doesn't count.
+ * @param {string} event  a dispatcher event
+ * @param {"claude"|"codex"} host
+ */
+export function launcherServes(event, host, { env = process.env, home = os.homedir(), cwd } = {}) {
+  const serves = (hooks) => ourHandlers(hooks).some((o) => o.info.launcher && o.info.event === event && o.handler.if === undefined && entryAlive(o.info));
+  if (host === "claude") return claudeSettingsFiles({ env, home, ...(cwd ? { cwd } : {}) }).some((file) => serves(readHooks(file)));
+  if (host !== "codex") return false;
+  const codexHome = env.CODEX_HOME && path.isAbsolute(env.CODEX_HOME) ? env.CODEX_HOME : path.join(home, ".codex");
+  if (serves(readHooks(path.join(codexHome, "hooks.json")))) return true;
+  let toml;
+  try {
+    toml = fs.readFileSync(path.join(codexHome, "config.toml"), "utf8");
+  } catch {
+    return false;
+  }
+  const re = launcherLine(event);
+  return toml.split(/\r?\n/).some((line) => !/^\s*#/.test(line) && re.test(line));
 }
 
 /** Claude Code's hooks from each settings file that exists and parses, for doctor. */

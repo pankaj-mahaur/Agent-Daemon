@@ -27,7 +27,10 @@ const TEMPLATE = path.join(REPO, "packages", PRODUCT.package);
 // The detached jobs a hook starts by file path (no import reaches them): the migration,
 // recall's repo-context job (plan L6) and the rules snapshot's refresh (L7, run by the
 // launcher from the guard copy).
-export const HOOK_ENTRIES = ["bin/hook.mjs", "src/memory/migrate-job.mjs", "src/memory/recall-context-job.mjs", "src/memory/guards-refresh-job.mjs"];
+// ad's own bin/hook.mjs forwards memory steps to the agent-daemon-memory dependency (B1 stage
+// 2); a build of ad's copy ships that copy's dispatcher, bin/hook-memory.mjs, as bin/hook.mjs.
+export const distRel = (rel) => (rel.replace(/\\/g, "/") === "bin/hook-memory.mjs" ? path.join("bin", "hook.mjs") : rel);
+export const HOOK_ENTRIES = ["bin/hook-memory.mjs", "src/memory/migrate-job.mjs", "src/memory/recall-context-job.mjs", "src/memory/guards-refresh-job.mjs"];
 // The stable launcher is copied out of the dist by install (memory/launch/), not imported.
 export const ENTRIES = ["src/memory-install/cli.mjs", "src/mcp/memory-server.mjs", ...HOOK_ENTRIES, "src/memory/launch/run.mjs"];
 export const ALLOWED_BARE = new Set(["jsonc-parser", "smol-toml", "better-sqlite3"]);
@@ -101,7 +104,7 @@ export function build({ out = TEMPLATE } = {}) {
   const dist = path.join(out, "dist");
   fs.rmSync(dist, { recursive: true, force: true });
   for (const rel of c.files) {
-    const dest = path.join(dist, rel);
+    const dest = path.join(dist, distRel(rel));
     fs.mkdirSync(path.dirname(dest), { recursive: true });
     fs.copyFileSync(path.join(RUNTIME, rel), dest);
   }
