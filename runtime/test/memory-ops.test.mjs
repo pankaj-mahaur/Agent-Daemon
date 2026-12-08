@@ -15,8 +15,13 @@ const WORK = await fs.mkdtemp(path.join(os.tmpdir(), "ad-memops-work-"));
 const CLI = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "src", "cli.mjs");
 const env = { ...process.env, HOME, USERPROFILE: HOME, AD_ROOT: path.join(HOME, ".agent-daemon"), AGENT_DAEMON_DISABLE_SWEEP: "1" };
 for (const k of ["AD_MEMORY_DB", "AD_MEMORY_PROJECT", "CLAUDE_PROJECT_DIR", "AD_TOOL_SHELL", "AD_HOOK_HOST", "AD_WORKER"]) delete env[k];
+// This process reads the same temp store (to plant a note and check nothing changed).
+Object.assign(process.env, { HOME, USERPROFILE: HOME, AD_ROOT: env.AD_ROOT });
+for (const k of ["AD_MEMORY_DB", "AD_MEMORY_PROJECT"]) delete process.env[k];
+const ep = await import("../src/memory/episodic.mjs");
 
 after(async () => {
+  ep.closeDb();
   for (const d of [HOME, WORK]) await fs.rm(d, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 });
 
@@ -63,4 +68,26 @@ test("ad memory scan runs once, then says so; promote refuses without a terminal
   assert.match(again.out, /Older memory notes were already checked\./);
   const promote = await cli(["memory", "promote", "fact:1"]);
   assert.notEqual(promote.code, 0);
+});
+
+test("the moved token verbs refuse from the agent's shell and without a terminal, through the package's gates", async () => {
+  const h = await ep.db();
+  const id = Number(h.run("INSERT INTO learnings (project_slug, category, text, confidence, status, content_hash) VALUES (?, 'gotcha', 'a held note', 0.8, 'pending', 'h-memops-1')", [ep.projectSlug(WORK)]).lastInsertRowid);
+  const verbs = [
+    ["memory", "held", "accept", `learnings:${id}`],
+    ["memory", "held", "drop", `learnings:${id}`],
+    ["memory", "assign", `learnings:${id}`, "--project", WORK],
+    ["memory", "promote", "fact:1"],
+    ["memory", "consolidate", "--apply-merges"],
+    ["memory", "consolidate", "--apply-stale"],
+  ];
+  for (const extra of [{}, { AD_TOOL_SHELL: "1" }]) {
+    for (const args of verbs) {
+      const r = await cli(args, extra);
+      assert.notEqual(r.code, 0, `${args.join(" ")} ${JSON.stringify(extra)}: ${r.out}`);
+    }
+  }
+  const row = h.get("SELECT status, text FROM learnings WHERE id = ?", [id]);
+  assert.equal(row.status, "pending");
+  assert.equal(row.text, "a held note");
 });
