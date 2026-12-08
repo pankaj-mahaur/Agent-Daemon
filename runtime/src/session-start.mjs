@@ -12,16 +12,14 @@ import { existsSync } from "node:fs";
 import path from "node:path";
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { buildUserRepresentation, representationToMarkdown } from "./memory/episodic.mjs";
-import { hookProjectKeys } from "./memory/scope.mjs";
-import { drainJournal } from "./hooks/journal-drain.mjs";
 import { neutralizeMemoryFile } from "./digest/sanitize.mjs";
-import { safeNoteText } from "./memory/render-safe.mjs";
-import { projectDataDir } from "./memory/project-dir.mjs";
-import { PRODUCT } from "./product.mjs";
+import { memory } from "./memory-api.mjs";
 import { UNTRUSTED_LINE, estimateTokens, BRIEF_BUDGET } from "./memory/recall-render.mjs";
 import { memoryFolder, withoutLessons } from "./memory/recall-files.mjs";
 import { stripManaged } from "./memory/managed-blocks.mjs";
+
+// Where the project's capture files go (the memory package's answer).
+const projectDataDir = (cwd) => memory().projects.dataDir(cwd);
 
 const MAX_OUTPUT_BYTES = 9000;
 // Plan L6 (01 §7): the memory product's whole session-start injection; the brief's own
@@ -60,34 +58,6 @@ export async function runSessionStart(opts) {
   try {
     // The memory product has no activeContext.md, and must not touch a repo's folder (plan L6).
     if (full) await rotateActiveContextIfNeeded(opts.cwd, opts.verbose);
-  } catch { /* fail-safe — never block session-start */ }
-
-  // 0. Drain the learning-journal (continuous-extraction buffer from
-  //    UserPromptSubmit hooks in prior sessions) into memory + episodic
-  //    SQLite. Idempotent + fail-safe — never blocks session start.
-  //    Surface a brief note when learnings were drained so the next session
-  //    knows what landed.
-  try {
-    const drain = adOnly ? { ok: false } : await drainJournal({
-      cwd: opts.cwd,
-      projectRoot: opts.projectRoot,
-      verbose: opts.verbose
-    });
-    if (drain.ok && drain.drained > 0 && drain.applied) {
-      const a = drain.applied;
-      const parts = [];
-      if (a.memoryProjectAppended) parts.push(`${a.memoryProjectAppended} → activeContext.md`);
-      if (a.memoryGlobalAppended)  parts.push(`${a.memoryGlobalAppended} → ~/.agent-daemon/user.md`);
-      if (a.proposalsQueued)       parts.push(`${a.proposalsQueued} queued for review`);
-      const detail = parts.length > 0 ? parts.join(", ") : "episodic only";
-      sections.push([
-        `<!-- continuous-extraction drain -->`,
-        `## Carried over from prior session(s)`,
-        ``,
-        `${drain.drained} learning(s) captured by UserPromptSubmit hooks were applied: ${detail}.`,
-        full ? `Run \`ad status\` to review anything queued.` : a.proposalsQueued ? `Some wait for your review: npx ${PRODUCT.package} review.` : null
-      ].filter((l) => l !== null).join("\n"));
-    }
   } catch { /* fail-safe — never block session-start */ }
 
   // 0b. Spawn a detached digest-sweep for transcripts whose SessionEnd never
@@ -239,79 +209,10 @@ export async function runSessionStart(opts) {
     // team context is optional
   }
 
-  // 4c. The session brief (plan L6): this project's learnings, ranked against the
-  //     cached repo context, tagged, within its budget — the only channel for them.
-  //     Claimed once per session and event, so two entries never both send it.
-  const shownIds = [];
-  // The memory scope for this folder (memory/scope.mjs): [] for home, a root,
-  // a system folder or ad's own folders, and for a key two folders share.
-  const memKeys = adOnly ? [] : await hookProjectKeys(opts.cwd).catch(() => []);
-  // Hooks never run the safety scan; they only say when it hasn't run yet.
-  if (!adOnly) try {
-    const { db } = await import("./memory/episodic.mjs");
-    const { safetyScanDone } = await import("./memory/safety.mjs");
-    const handle = await db();
-    if (full && handle && !safetyScanDone(handle) && handle.get("SELECT 1 AS x FROM learnings LIMIT 1")) sections.push("<!-- memory-scan-hint -->\nad hasn't checked older memory notes for secrets yet. Run: ad memory scan");
-  } catch { /* no store: nothing to check */ }
-  let brief = null;
-  // Recall off for this project, or not a host that honours it: none of it here.
-  let deliver = false;
-  if (memKeys.length && opts.recall !== false) {
-    try {
-      const { db } = await import("./memory/episodic.mjs");
-      const { recallMode, briefAllowed } = await import("./memory/recall-mode.mjs");
-      const { isProjectId } = await import("./memory/projects.mjs");
-      const handle = await db();
-      deliver = Boolean(handle) && briefAllowed(recallMode(handle, memKeys.find(isProjectId) ?? null));
-    } catch {
-      deliver = false;
-    }
-  }
-  if (deliver) {
-    try {
-      const { db } = await import("./memory/episodic.mjs");
-      const { sessionBrief } = await import("./memory/session-recall.mjs");
-      const handle = await db();
-      brief = await sessionBrief(handle, {
-        cwd: opts.cwd,
-        keys: memKeys,
-        product: PRODUCT.displayName,
-        review: opts.review ?? null,
-        budget: full ? undefined : PRODUCT_BUDGET - 120,
-        now: opts.now ?? Date.now(),
-        ...(opts.spawnContextJob !== undefined ? { spawn: opts.spawnContextJob } : {}),
-      });
-      if (brief) shownIds.push(...brief.ids);
-    } catch {
-      // the store or the context is unreadable: no brief this time
-    }
-  }
-  // 5b. User representation — the deterministic "how this user works" rollup
-  //     (Honcho-inspired, no LLM): global facts and global notes, grouped (plan L6:
-  //     this project's learnings come only through the brief). Sent with the brief.
-  let profileText = null;
-  let profileItems = [];
-  if (deliver) {
-    try {
-      // Global facts and notes only: this project's learnings come through the brief, tagged.
-      const profile = await buildUserRepresentation({ projectKeys: memKeys, scope: "global" });
-      const md = representationToMarkdown(profile, { compact: true, neutralize: (t) => safeNoteText(t) });
-      if (md) {
-        profileText = `## How this user works\n\n${UNTRUSTED_LINE}\n\n${md}`;
-        profileItems = profile.items ?? [];
-      }
-    } catch {
-      // SQLite optional — silent skip
-    }
-  }
-  // Claimed just before printing (plan L6, decision 8): another entry of this same start
-  // already sent the learnings → none here.
-  if ((brief || profileText) && !(await import("./memory/recall-deliver.mjs")).claimDelivery({ session: opts.sessionId ?? null, event: "session.start", what: opts.source ?? "" })) {
-    brief = null;
-    profileText = null;
-    profileItems = [];
-    shownIds.length = 0;
-  }
+  // 4c-5b. The session brief and "how this user works" are agent-daemon-memory's: its half
+  // of session.start, joined with this one by ad's dispatcher (hooks/ad-dispatch.mjs).
+  const brief = null;
+  const profileText = null;
   // Preserve dynamic project context ahead of static guidance under the hook
   // cap. A large constitution must not hide active context or learnings. The brief
   // is its own group, first, never matched by a marker in some other text.
@@ -338,7 +239,9 @@ export async function runSessionStart(opts) {
       { label: "memory", sections: memorySections, cap: 4100 },
       { label: "recent-learnings", sections: profileSections, cap: 1700 },
       { label: "static", sections: staticSections, cap: MAX_OUTPUT_BYTES }
-    ]));
+    // The 9 KB cap is the whole block's: what the memory half already sends (`before`, joined
+    // ahead of this one by the dispatcher) comes off it.
+    ], Math.max(0, MAX_OUTPUT_BYTES - (opts.before ? Buffer.byteLength(opts.before, "utf8") + 2 : 0))));
     // The other host spills context above about 2,500 tokens: keep the whole block under it, brief first.
     // adOnly: what the memory half already sends (`before`) counts against the same limit.
     if (host && host !== "claude") combined = capTokens(combined, Math.max(0, SPILL_HOST_TOKENS - (opts.before ? estimateTokens(opts.before) + 2 : 0)));
@@ -351,33 +254,6 @@ export async function runSessionStart(opts) {
       { label: "recent-learnings", sections: profileSections },
     ], PRODUCT_BUDGET));
   }
-
-  // Local counters: only the learnings the output really holds (a cut can drop some;
-  // the profile shows 3 per bucket). Prompt recall's dedupe and /recall read these.
-  {
-    const sent = new Set();
-    for (const id of shownIds) if (combined.includes(`- #${id} `)) sent.add(id);
-    for (const it of profileItems) if (combined.includes(safeNoteText(it.text).replace(/\s+/g, " ").trim().slice(0, 40))) sent.add(it.id);
-    shownIds.length = 0;
-    shownIds.push(...sent);
-  }
-  if (shownIds.length) {
-    try {
-      const { db } = await import("./memory/episodic.mjs");
-      const { recordInjections } = await import("./memory/metrics.mjs");
-      const { hostId } = await import("./memory/host-ids.mjs");
-      const { hookHost } = await import("./hooks/io.mjs");
-      recordInjections(await db(), { captureRef: opts.sessionId || null, keys: memKeys, ids: [...new Set(shownIds)], surface: "session-start", host: hostId(hookHost()) });
-    } catch {
-      // local counters only
-    }
-  }
-
-  // Measurement-first retrieval telemetry: record what was considered vs
-  // injected vs truncated, to JSONL + SQLite. Best-effort — never blocks.
-  if (!adOnly) try {
-    await recordSessionStartTelemetry(opts, budgetStats);
-  } catch { /* telemetry must never block session start */ }
 
   const write = typeof opts.write === "function" ? opts.write : (t) => process.stdout.write(t);
   if (opts.outputJson) {
@@ -422,7 +298,7 @@ export async function spawnDigestSweep(opts) {
   try { await fs.access(daemonDir); } catch { return false; }  // not an ad project
   // A .agent-daemon/ a repository shipped isn't an ad project: nothing is written into it.
   try {
-    const { ownFolderIsUsers } = await import("./memory/projects.mjs");
+    const { ownFolderIsUsers } = memory().projects;
     if (!ownFolderIsUsers(opts.cwd)) return false;
   } catch { return false; }  // can't tell: no flag, no sweep
 
@@ -679,7 +555,7 @@ function renderTokenBudget(groups, budget) {
   return { output, stats };
 }
 
-function renderPrioritizedContext(groups) {
+function renderPrioritizedContext(groups, maxBytes = MAX_OUTPUT_BYTES) {
   const marker = "\n\n<!-- (agent-daemon: context truncated to fit 9KB hook cap) -->";
   const markerBytes = Buffer.byteLength(marker, "utf8");
   let output = "";
@@ -691,7 +567,7 @@ function renderPrioritizedContext(groups) {
     if (!text) continue;
     const bytesIn = Buffer.byteLength(text, "utf8");
     const separator = output ? "\n\n---\n\n" : "";
-    const remaining = MAX_OUTPUT_BYTES - markerBytes - Buffer.byteLength(output + separator, "utf8");
+    const remaining = maxBytes - markerBytes - Buffer.byteLength(output + separator, "utf8");
     if (remaining <= 0) {
       truncated = true;
       stats.push({ label: group.label || "?", bytesIn, bytesKept: 0, truncated: true });
@@ -706,56 +582,6 @@ function renderPrioritizedContext(groups) {
   }
 
   return { output: truncated ? output + marker : output, stats };
-}
-
-const TELEMETRY_ROTATE_BYTES = 256 * 1024;
-
-/**
- * Append one JSONL telemetry line + one SQLite retrieval_events row for this
- * session-start render. Exported for tests.
- *
- * @param {{ cwd: string, sessionId?: string }} opts
- * @param {Array<{label: string, bytesIn: number, bytesKept: number, truncated: boolean}>} budgetStats
- */
-export async function recordSessionStartTelemetry(opts, budgetStats) {
-  if (!opts.cwd || !budgetStats || budgetStats.length === 0) return;
-  const consideredBytes = budgetStats.reduce((a, g) => a + g.bytesIn, 0);
-  const injectedBytes = budgetStats.reduce((a, g) => a + g.bytesKept, 0);
-  const truncated = budgetStats.some(g => g.truncated);
-
-  // JSONL file (works even without better-sqlite3). Not for the memory product: it
-  // writes nothing under a repository (plan L6); the SQLite row below is its counter.
-  try {
-    if (opts.memoryOnly) throw new Error("no repo writes");
-    const telDir = path.join(projectDataDir(opts.cwd), "telemetry");
-    await fs.mkdir(telDir, { recursive: true });
-    const telFile = path.join(telDir, "session-start.jsonl");
-    try {
-      const st = await fs.stat(telFile);
-      if (st.size > TELEMETRY_ROTATE_BYTES) {
-        await fs.rename(telFile, `${telFile}.1`).catch(() => {});
-      }
-    } catch { /* no file yet */ }
-    const line = JSON.stringify({
-      ts: new Date().toISOString(),
-      sessionId: opts.sessionId || null,
-      consideredBytes, injectedBytes, truncated,
-      groups: budgetStats
-    });
-    await fs.appendFile(telFile, line + "\n", "utf8");
-  } catch { /* best-effort */ }
-
-  // SQLite row (graceful degradation when driver missing)
-  try {
-    const { recordRetrievalEvent } = await import("./memory/episodic.mjs");
-    await recordRetrievalEvent({
-      sessionId: opts.sessionId,
-      cwd: opts.cwd,
-      source: "session-start",
-      consideredBytes, injectedBytes, truncated,
-      groups: budgetStats
-    });
-  } catch { /* best-effort */ }
 }
 
 /* ------------------------------------------------------------------ */

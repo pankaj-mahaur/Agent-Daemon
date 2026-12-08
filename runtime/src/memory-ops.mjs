@@ -49,6 +49,57 @@ export async function promote(ref, io) {
   return memory().review.promote({ ref, io });
 }
 
+const counts = (o) => Object.entries(o ?? {}).filter(([, n]) => n);
+
+/**
+ * `ad memory migrate`'s project-id step (P7.1a): what is still without a project id, then,
+ * in the user's own terminal with a review token, every row that can be placed gets one.
+ * Elsewhere (an agent's shell, no terminal) it only reports. The exit code.
+ */
+export async function memoryMigrate({ cwd = process.cwd(), out = console.log, ask } = {}) {
+  if (!(await storeAvailable())) return 0;
+  const m = memory();
+  const report = await m.projects.migrateReport({ cwd });
+  const waiting = counts(report?.unassigned?.store);
+  if (!waiting.length) {
+    out(`Projects known: ${report?.projects ?? 0}. Every row that can be placed already has its project.`);
+    return 0;
+  }
+  const refused = m.review.guard();
+  let token = null;
+  if (!refused) {
+    let rl = null;
+    const question = ask ?? (async (q) => {
+      const readline = await import("node:readline/promises");
+      rl = readline.createInterface({ input: process.stdin, output: process.stdout });
+      try { return await rl.question(q); } finally { rl.close(); }
+    });
+    const g = await m.review.token({ ask: question, out });
+    token = g?.token ?? null;
+  }
+  if (!token) {
+    out(`Projects known: ${report.projects}. Rows without a project: ${waiting.map(([t, n]) => `${t} ${n}`).join(", ")}.`);
+    out("Placing them needs your own terminal: run ad memory migrate there.");
+    return 0;
+  }
+  const r = await m.projects.migrate(token);
+  const moved = counts(r?.updated);
+  out(`Projects known: ${r?.projects ?? report.projects}. ${moved.length ? `Rows given a project: ${moved.map(([t, n]) => `${t} ${n}`).join(", ")}.` : "Every row that can be placed already has its project."}`);
+  const left = counts(r?.unassigned);
+  if (left.length) {
+    out(`Rows two folders shared, with nothing to tell them apart (served to neither): ${left.map(([t, n]) => `${t} ${n}`).join(", ")}.`);
+    out("Place one by hand: ad memory assign learnings:<id> --project <folder>   (list them: ad memory assign --list)");
+  }
+  return 0;
+}
+
+/** A package CLI command named as ad's (`ad safety …`): runCli with appId "ad"; the exit code. */
+export async function memoryCli(argv, { cwd = process.cwd() } = {}) {
+  const { runCli } = await import(`${PRODUCT.package}/cli`);
+  const { code } = await runCli(argv, { root: adRoot(), home: os.homedir(), env: process.env, appId: "ad", cwd });
+  return code ?? 0;
+}
+
 const NO_STORE = {
   held: "agent-daemon: better-sqlite3 not installed — no episodic store",
   assign: "agent-daemon: better-sqlite3 not installed — no episodic store",

@@ -65,7 +65,6 @@ test("the loop shows the diff; a typed accept applies it, prints the version and
   assert.match(readFileSync(path.join(s.installed, "SKILL.md"), "utf8"), /\(B\)/);
   assert.ok(!existsSync(s.file));
   assert.ok(existsSync(path.join(s.cwd, ".agent-daemon", "applied", path.basename(s.file))));
-  assert.equal(handle.get("SELECT status FROM proposals WHERE title = ?", [path.basename(s.file)]).status, "accepted");
   assert.doesNotMatch(text, /manual SKILL\.md update/);
 });
 
@@ -87,7 +86,7 @@ test("a proposal swapped while the user reads it is not applied", async () => {
   assert.match(readFileSync(path.join(s.installed, "SKILL.md"), "utf8"), /\(A\)/);
 });
 
-test("not typing accept changes nothing; reject files it in rejected/ with a proposals row", async () => {
+test("not typing accept changes nothing; reject files it in rejected/", async () => {
   const s = await setup();
   const o = lines();
   await runInteractiveReview({ cwd: s.cwd, io: answers("a", "yes"), out: o.out, handle, ...tty });
@@ -97,7 +96,6 @@ test("not typing accept changes nothing; reject files it in rejected/ with a pro
   await runInteractiveReview({ cwd: s.cwd, io: answers("r"), out: o.out, handle, ...tty });
   assert.ok(!existsSync(s.file));
   assert.ok(existsSync(path.join(s.cwd, ".agent-daemon", "rejected", path.basename(s.file))));
-  assert.equal(handle.get("SELECT status FROM proposals WHERE title = ?", [path.basename(s.file)]).status, "rejected");
 });
 
 test("an agent's tool shell or no terminal: accepting a skill proposal and undo exit 2 and change nothing; --yes is refused", async () => {

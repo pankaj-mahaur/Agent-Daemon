@@ -10,11 +10,9 @@ import { summarize } from "../adapters/index.mjs";
 import { triage } from "./triage.mjs";
 import { extractLearnings } from "./extract.mjs";
 import { classify } from "./classify.mjs";
-import { applyLearnings } from "./apply.mjs";
 import { memory } from "../memory-api.mjs";
 import { appendSessionLog, buildEntry as buildSessionLogEntry } from "./session-log.mjs";
 import { patchPaths } from "../hooks/io.mjs";
-import { projectDataDir } from "../memory/project-dir.mjs";
 
 // File-bearing tools — their inputs name the files in play during the session.
 const FILE_TOOLS = new Set(["Edit", "Write", "NotebookEdit", "MultiEdit", "Read"]);
@@ -254,7 +252,8 @@ export async function runDigest(opts) {
   const sessionFiles = touchedFiles(summary, opts.cwd);
 
   // Step 5 — apply (write memory or queue proposals)
-  const applyResult = await applyLearnings({
+  // Through the memory package (ingest.apply): its store, its screens.
+  const applyResult = await memory().ingest.apply({
     classified,
     sessionId: opts.sessionId || summary.sessionId,
     sessionSummary: extractResult.sessionSummary,
@@ -343,7 +342,7 @@ async function loadEvolveConfig() {
 }
 
 async function writeFailureReport(opts, summary, t, extractResult) {
-  const reportDir = path.join(projectDataDir(opts.cwd), "logs");
+  const reportDir = path.join(memory().projects.dataDir(opts.cwd), "logs");
   await fs.mkdir(reportDir, { recursive: true });
   const stamp = new Date().toISOString().replace(/[:.]/g, "-");
   const reportPath = path.join(reportDir, `digest-failure-${stamp}.md`);

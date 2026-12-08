@@ -40,7 +40,7 @@ async function makeProject(root, activeContextBytes) {
   return project;
 }
 
-test("session-start output stays under 9KB and telemetry JSONL records truncation on a large memory", async () => {
+test("session-start output stays under 9KB and the truncation note shows on a large memory", async () => {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), "ad-telemetry-"));
   try {
     const project = await makeProject(root, 30 * 1024);  // 30KB — must truncate
@@ -50,20 +50,14 @@ test("session-start output stays under 9KB and telemetry JSONL records truncatio
     assert.ok(Buffer.byteLength(r.stdout, "utf8") <= 9100, `output ${Buffer.byteLength(r.stdout, "utf8")}B exceeds cap`);
     assert.match(r.stdout, /context truncated to fit 9KB hook cap/);
 
-    const telFile = path.join(project, ".agent-daemon", "telemetry", "session-start.jsonl");
-    const lines = (await fs.readFile(telFile, "utf8")).trim().split("\n");
-    const event = JSON.parse(lines[lines.length - 1]);
-    assert.equal(event.truncated, true);
-    assert.ok(event.consideredBytes > event.injectedBytes, "considered > injected when truncated");
-    const memGroup = event.groups.find(g => g.label === "memory");
-    assert.ok(memGroup, "memory group recorded");
-    assert.equal(memGroup.truncated, true, "memory group flagged as truncated");
+    // B1 5d: `ad session-start` runs as the dispatcher does (ad's half + the memory package's);
+    // the budget telemetry was the old in-process memory half's and is the package's now.
   } finally {
     try { await fs.rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); } catch { /* tmp */ }
   }
 });
 
-test("small memory project: no truncation recorded, output unchanged in shape", async () => {
+test("small memory project: no truncation, output unchanged in shape", async () => {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), "ad-telemetry-small-"));
   try {
     const project = await makeProject(root, 500);
@@ -77,9 +71,8 @@ test("small memory project: no truncation recorded, output unchanged in shape", 
     assert.doesNotMatch(r.stdout, /context truncated/);
     assert.match(r.stdout, /activeContext/);
 
-    const telFile = path.join(project, ".agent-daemon", "telemetry", "session-start.jsonl");
-    const event = JSON.parse((await fs.readFile(telFile, "utf8")).trim().split("\n").pop());
-    assert.equal(event.truncated, false);
+    // B1 5d: `ad session-start` runs as the dispatcher does (ad's half + the memory package's);
+    // the budget telemetry was the old in-process memory half's and is the package's now.
   } finally {
     try { await fs.rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); } catch { /* tmp */ }
   }

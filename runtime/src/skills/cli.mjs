@@ -56,7 +56,8 @@ export async function runSkillCommand(sub, opts = {}) {
       }
       const current = await fs.readFile(path.join(loaded.dir, "SKILL.md"), "utf8");
       const origin = ["gepa", "gepa-inline", "digest"].includes(opts.origin) ? opts.origin : "gepa-inline";
-      const { projectDataDir } = await import("../memory/project-dir.mjs");
+      const { memory } = await import("../memory-api.mjs");
+      const projectDataDir = (d) => memory().projects.dataDir(d);
       const dir = path.join(projectDataDir(cwd), "proposed");
       await fs.mkdir(dir, { recursive: true });
       const stamp = new Date().toISOString();
@@ -93,10 +94,13 @@ export async function runSkillCommand(sub, opts = {}) {
         err("ad skill undo: there is no --yes: undo always asks you to type the confirmation.");
         return 2;
       }
-      const { reviewGuard } = await import("../review.mjs");
-      const refused = reviewGuard({ env: opts.env ?? process.env, isTTY: opts.isTTY ?? realTTY });
+      // ad's own guard (D49): never from an agent's shell, only in an interactive terminal.
+      const env = opts.env ?? process.env;
+      const refused = env.AD_TOOL_SHELL === "1"
+        ? "ad skill undo: changing a skill can't run from the agent's own shell. Run it yourself in a terminal."
+        : !(opts.isTTY ?? realTTY)() ? "ad skill undo: changing a skill needs an interactive terminal." : null;
       if (refused) {
-        err(refused.replace(/^ad review: accepting notes/, "ad skill undo: changing a skill").replace(/^ad review/, "ad skill undo"));
+        err(refused);
         return 2;
       }
       const meta = lib.readMeta(name);
