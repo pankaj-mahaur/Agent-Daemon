@@ -37,7 +37,7 @@ export function rulesLeftBy(handle, before, ids) {
  */
 export async function confirmLowering(o) {
   if (typeof o.confirm === "function") return o.confirm({ what: o.what });
-  const { confirmTypedCode } = await import("./typed-code.mjs");
+  const { confirmTypedCode } = await import("../typed-code.mjs");
   return confirmTypedCode({ what: o.what, proven: o.proven === true, tty: o.tty, code: o.code });
 }
 

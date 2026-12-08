@@ -1,7 +1,6 @@
 // Claude-only skill invocation telemetry for local GEPA feedback.
 
 import { readStdinJson, passthrough } from "./io.mjs";
-import { recordSkillExecution, upsertSession, correlateRouteInvocation } from "../memory/episodic.mjs";
 
 /** @param {object} [given]  the payload, when the hook dispatcher already read stdin */
 export async function skillUse(given) {
@@ -15,13 +14,15 @@ export async function skillUse(given) {
     const skillName = readSkillName(input, source);
 
     if (sessionId && skillName) {
-      await upsertSession({
+      // agent-daemon-memory's public API (memory-api.mjs), loaded only when there is a run to record.
+      const m = (await import("../memory-api.mjs")).memory();
+      await m.store.sessions.upsert({
         id: sessionId,
         projectPath: cwd,
         startedAt: new Date().toISOString(),
         digestStatus: "pending"
       });
-      await recordSkillExecution({
+      await m.skills.recordExecution({
         sessionId,
         skillName,
         triggerText,
@@ -29,7 +30,7 @@ export async function skillUse(given) {
       });
       // Close the routing loop: link this invocation back to the route
       // advice that recommended it (followed vs diverged).
-      try { await correlateRouteInvocation({ sessionId, skillName }); } catch { /* best-effort */ }
+      try { await m.routeAdvice.correlate({ sessionId, skillName }); } catch { /* best-effort */ }
     }
   } catch {
     // Skill telemetry is best-effort and must never block Claude.

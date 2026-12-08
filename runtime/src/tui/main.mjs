@@ -633,7 +633,7 @@ export async function cmdTui(opts = {}) {
     for (const detail of setupDetails.slice(-50)) session.state.notices.push({ level: "info", code: "startup.details", message: "Engine startup details. Details: /warnings", detail, at: Date.now() });
     if (session.state.notices.length > 50) session.state.notices.splice(0, session.state.notices.length - 50);
 
-    const adMemory = opts.memory === false ? null : await import("../memory/episodic.mjs").catch(() => null);
+    const adMemory = opts.memory === false ? null : await import("../memory-api.mjs").then((m) => m.memory()).catch(() => null);
     let ad = createAdLayer({ cwd, home: opts.adHome ?? homedir(), memory: adMemory, cli: CLI });
     const overdue = await ad.schedulerWarning().catch(() => null);
     if (overdue) intro.push(truncate([{ text: `  ${overdue}`, style: T.warning }], Math.max(10, io.size().cols - 2)));
@@ -755,12 +755,16 @@ export async function cmdTui(opts = {}) {
         return (await session.engine.files.search(q, [cwd], { token: "ad-mention" })).map((f) => f.path);
       },
       gitDiff: () => gitDiff(cwd),
-      // The user's own words: stored active in this project (never global).
+      // The user's own words: stored and accepted in this project (never global), with the
+      // review token of the user's own terminal (agent-daemon-memory's review.remember).
       remember: opts.memory === false ? undefined : async (text) => {
-        const { insertLearning, projectSlug } = await import("../memory/episodic.mjs");
+        const { memory } = await import("../memory-api.mjs");
         const { redactSecrets } = await import("../security/secret-patterns.mjs");
         const r = redactSecrets(text);
-        await insertLearning({ category: "pattern", text: r.text, projectSlug: projectSlug(cwd), confidence: 0.9, evidence: "ad tui /remember", tags: ["remember"], origin: "user" });
+        const gate = await memory().review.token({ ask: async () => "", out: () => {} });
+        if (!gate?.token) throw new Error(`not saved: ${gate?.refused ?? "remembering needs your own terminal"}`);
+        const saved = await memory().review.remember(gate.token, r.text, { cwd });
+        if (!["accepted", "accepted-before", "quarantined"].includes(saved?.status)) throw new Error(`not saved (${saved?.status ?? "refused"})`);
         return r;
       },
       ad,

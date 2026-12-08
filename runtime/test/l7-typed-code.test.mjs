@@ -10,7 +10,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-const T = await import("../src/memory/typed-code.mjs");
+const T = await import("../src/typed-code.mjs");
 const svc = await import("../src/memory/review-service.mjs");
 const IG = await import("../src/init-gate.mjs");
 const { testReviewToken } = await import("../testkit/memory-trust.mjs");

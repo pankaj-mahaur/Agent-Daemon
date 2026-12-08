@@ -249,10 +249,7 @@ test("purge keeps counts but drops the link to the gone note", async () => {
   assert.equal(h.get("SELECT learning_id FROM events WHERE id = ?", [ev]).learning_id, null);
 });
 
-test("provenance on new rows: the drained journal is buffered, the digest digest, the MCP tool path agent", async () => {
-  const src = (f) => readFileSync(fileURLToPath(new URL(`../src/${f}`, import.meta.url)), "utf8");
-  assert.match(src("hooks/journal-drain.mjs"), /provenance: "buffered"/);
-  assert.match(src("memory/capture.mjs"), /provenance: "agent"/);
+test("provenance on new rows: an unknown value is stored as none (the journal drain and capture are the package's)", async () => {
   const h = await store();
   const { writeLearning } = await import("../src/memory/episodic.mjs");
   const id = Number(writeLearning(h, { ...newRow("forged"), provenance: "user-prompt-but-not-really" }));
@@ -346,8 +343,9 @@ test("rememberAccepted: no project, nothing written; a hidden note it can't acce
 });
 
 test("only the review service and the provisional writer write the user's proven provenance", () => {
-  const ALLOWED = new Set(["memory/provisional-write.mjs", "memory/review-service.mjs", "memory/trust.mjs", "memory/episodic.mjs", "memory/sqlite.mjs", "memory/capture-prompt.mjs", "memory/checklist-rows.mjs"]);
+  const ALLOWED = new Set(["memory/provisional-write.mjs", "memory/review-service.mjs", "memory/trust.mjs", "memory/episodic.mjs", "memory/sqlite.mjs", "memory/capture-prompt.mjs", "memory/checklist-rows.mjs", "tui/ad-layer.mjs"]);
   // checklist-rows.mjs only labels rows by provenance ("you typed", "you ran remember"); it writes none.
+  // tui/ad-layer.mjs only reads it: the learned row shows a prompt's own capture (the package writes it).
   for (const file of walk(SRC)) {
     const rel = path.relative(SRC, file).split(path.sep).join("/");
     if (ALLOWED.has(rel)) continue;

@@ -42,7 +42,7 @@ test("ad's store schema equals the pinned product's", async () => {
 
 test("import lint: only exports-map entry points pass", () => {
   const allowed = allowedSubpaths();
-  assert.deepEqual([...allowed].sort(), ["", "/api", "/cli", "/hooks", "/mcp", "/package.json"]);
+  assert.deepEqual([...allowed].sort(), ["", "/api", "/cli", "/hooks", "/mcp", "/package.json", "/text"]);
   assert.deepEqual(scanText(`import x from "agent-daemon-memory/api";`, allowed), []);
   assert.deepEqual(scanText(`await import('agent-daemon-memory')`, allowed), []);
   assert.deepEqual(

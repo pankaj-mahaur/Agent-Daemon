@@ -12,11 +12,8 @@ import { existsSync } from "node:fs";
 import path from "node:path";
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { neutralizeMemoryFile } from "./digest/sanitize.mjs";
 import { memory } from "./memory-api.mjs";
-import { UNTRUSTED_LINE, estimateTokens, BRIEF_BUDGET } from "./memory/recall-render.mjs";
-import { memoryFolder, withoutLessons } from "./memory/recall-files.mjs";
-import { stripManaged } from "./memory/managed-blocks.mjs";
+import { BRIEF_BUDGET, UNTRUSTED_LINE, estimateTokens, memoryFolder, neutralizeMemoryFile, stripManaged, withoutLessons } from "agent-daemon-memory/text";
 
 // Where the project's capture files go (the memory package's answer).
 const projectDataDir = (cwd) => memory().projects.dataDir(cwd);
@@ -89,7 +86,7 @@ export async function runSessionStart(opts) {
   //    of loading all memory files. Falls back to bulk-load if QMD isn't installed.
   const qmdAvailable = full && (await detectQmd(opts.cwd));
   if (qmdAvailable) {
-    const activeContext = await tryRead(path.join(memoryFolder(opts.cwd), "memory", "activeContext.md"));
+    const activeContext = await tryRead(path.join(await memoryFolder(opts.cwd), "memory", "activeContext.md"));
     if (activeContext) {
       sections.push(`<!-- memory: activeContext.md -->\n### activeContext.md\n\n${neutralizeMemoryFile(fitActiveContext(withoutLessons(activeContext)))}`);
     }
@@ -111,7 +108,7 @@ export async function runSessionStart(opts) {
     // those), read without adopting folders; Claude Code's own auto memory only on a
     // host that doesn't load it itself.
     const memoryLocations = full ? [
-      path.join(memoryFolder(opts.cwd), "memory"),
+      path.join(await memoryFolder(opts.cwd), "memory"),
       path.join(opts.cwd, ".claude", "memory"),
       ...(host === "claude" ? [] : [path.join(homeDir(), ".claude", "projects", encodeProjectPath(opts.cwd), "memory")]),
       path.join(homeDir(), ".agent-daemon", "memory")

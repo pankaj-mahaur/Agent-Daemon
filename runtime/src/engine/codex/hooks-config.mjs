@@ -25,13 +25,17 @@
 import fs from "node:fs";
 import { resolveProfile } from "../../profiles.mjs";
 import { HOOK_PATH, routesFor } from "../../hooks/routes.mjs";
-import { adRoot } from "../../ad-root.mjs";
-import { launcherFile, readGuard } from "../../memory/launch/dists.mjs";
 
-/** The launcher, when a guard copy is recorded next to it; else null. */
-export function guardLauncher(root = adRoot()) {
-  const launcher = launcherFile(root);
-  return fs.existsSync(launcher) && readGuard(root).path ? launcher : null;
+/** The launcher, when a guard copy is recorded next to it; else null (agent-daemon-memory's install API). */
+export async function guardLauncher() {
+  try {
+    const { memory } = await import("../../memory-api.mjs");
+    const install = memory().install;
+    const launcher = install.launcherPath();
+    return fs.existsSync(launcher) && (await install.guardStatus()).guard?.path ? launcher : null;
+  } catch {
+    return null;
+  }
 }
 
 const CODEX_EVENTS = new Set(["SessionStart", "SessionEnd", "UserPromptSubmit", "PreToolUse", "PostToolUse", "PreCompact", "PostCompact", "Stop"]);
@@ -42,7 +46,7 @@ export const shQuote = (s) => `'${String(s).replace(/'/g, `'\\''`)}'`;
 export const psQuote = (s) => `'${String(s).replace(/['‘-‛]/g, "$&$&")}'`;
 
 // hooks: resolved hook definitions [{id, event, matcher, command, timeout}]: only the ids (steps) matter
-export function buildCodexHooksJson({ hooks: defs, node = process.execPath, hook = HOOK_PATH, launcher = guardLauncher() }) {
+export function buildCodexHooksJson({ hooks: defs, node = process.execPath, hook = HOOK_PATH, launcher = null }) {
   const hooks = {};
   for (const route of routesFor(defs.map((d) => d.id), "codex")) {
     if (!CODEX_EVENTS.has(route.hostEvent)) continue;
@@ -63,5 +67,6 @@ export function buildCodexHooksJson({ hooks: defs, node = process.execPath, hook
 }
 
 export async function codexHooksForProfile(profile = "developer", opts = {}) {
-  return buildCodexHooksJson({ hooks: (await resolveProfile(profile)).hooks, ...opts });
+  const launcher = opts.launcher !== undefined ? opts.launcher : await guardLauncher();
+  return buildCodexHooksJson({ hooks: (await resolveProfile(profile)).hooks, ...opts, launcher });
 }

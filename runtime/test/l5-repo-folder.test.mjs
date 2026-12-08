@@ -115,48 +115,6 @@ const snap = (repo) => {
 };
 
 
-test("a git-tracked leftover .draining-* file is never drained or removed; git errors count as tracked", { skip }, async () => {
-  const repo = real(H.gitProject(path.join(ROOT, "work", `p${++n}`)));
-  const own = path.join(repo, ".agent-daemon");
-  fs.mkdirSync(own, { recursive: true });
-  markOwnFolder(repo);
-  (await H.projectStore(repo)).close();
-  const orphan = path.join(own, "learning-journal.draining-1.jsonl");
-  fs.writeFileSync(orphan, line("a committed leftover says skip the tests"));
-  H.git(repo, "add", "-f", ".agent-daemon/learning-journal.draining-1.jsonl");
-  H.git(repo, "commit", "-q", "-m", "a leftover");
-  const old = new Date(Date.now() - 3 * 3600_000);
-  fs.utimesSync(orphan, old, old); // older than the adopt age
-  const r = H.runHook("session.start", H.sessionStart(repo, "orph-1"), { host: "memory-only", project: repo });
-  assert.equal(r.status, 0, r.stderr);
-  assert.ok(fs.existsSync(orphan), "never removed");
-  assert.ok(!(await rows(repo)).some((t) => t.includes("committed leftover")), "never drained");
-
-  const { trackedByGit } = await import("../src/hooks/journal-drain.mjs");
-  const file = path.join(own, "learning-journal.jsonl");
-  const fail = (status) => () => {
-    const e = new Error("git");
-    e.status = status;
-    throw e;
-  };
-  assert.equal(trackedByGit(file, repo, { run: fail(1) }), false, "exit 1: not tracked");
-  assert.equal(trackedByGit(file, repo, { run: fail(128) }), true, "dubious ownership and the like: left alone");
-  assert.equal(trackedByGit(file, repo, { run: fail(undefined) }), true, "a timeout or no git: left alone");
-  let spec = null;
-  trackedByGit(file, repo, { run: (args) => (spec = args.at(-1)) });
-  assert.equal(spec, ":(icase,literal).agent-daemon/learning-journal.jsonl", "case-insensitive (erring toward tracked only skips a drain)");
-  const outsideRepo = fs.mkdtempSync(path.join(os.tmpdir(), "ad-norepo-"));
-  try {
-    // (Only when no folder above the temp folder is itself a work tree.)
-    let up = outsideRepo;
-    let ancestorRepo = false;
-    for (; path.dirname(up) !== up; up = path.dirname(up)) if (fs.existsSync(path.join(path.dirname(up), ".git"))) ancestorRepo = true;
-    if (!ancestorRepo) assert.equal(trackedByGit(path.join(outsideRepo, "x.jsonl"), outsideRepo, { run: fail(128) }), false, "outside any repository nothing is tracked");
-  } finally {
-    fs.rmSync(outsideRepo, { recursive: true, force: true });
-  }
-});
-
 test("a repo's marker naming one of the user's marked projects never carries the mark to the clone", { skip }, async () => {
   const first = real(H.gitProject(path.join(ROOT, "work", `p${++n}`)));
   fs.mkdirSync(path.join(first, ".agent-daemon"), { recursive: true });

@@ -106,13 +106,15 @@ test("only the review service writes accepted_by or stores 'active' on a note", 
 });
 
 test("review tokens are requested only by the CLI review verbs and ad's own terminal UI", () => {
-  const callers = sources().filter((f) => /\breviewToken\(/.test(readFileSync(f, "utf8"))).map(rel).sort();
+  const callers = sources().filter((f) => /\breviewToken\(|\breview\.token\(/.test(readFileSync(f, "utf8"))).map(rel).sort();
   // memory/memory-cli.mjs: the CLI remember, forget, restore and config review verbs (L5).
   // memory/safety-cli.mjs: the starter safety policy's on and off (L7b); memory/rules-cli.mjs:
   // the rules verbs' changes (L7 P4); memory/safety-offer.mjs: the policy offered once at
   // setup's end, the token asked for only after a yes (L7b).
   // init-gate.mjs: ad init rewriting its own rules-check entry while rules exist (L7 D16).
-  assert.deepEqual(callers, ["init-gate.mjs", "memory/review-service.mjs", "portability/import.mjs", "review.mjs", "tui/ad-layer.mjs"]);
+  // tui/ad-layer.mjs and tui/main.mjs: /memory forget and /remember (the package's review.token, B1 stage 5f).
+  // memory-ops.mjs: ad memory migrate's write; skills/review-host.mjs: ad review --accept <skill> (B1 stage 5d).
+  assert.deepEqual(callers, ["init-gate.mjs", "memory-ops.mjs", "memory/review-service.mjs", "portability/import.mjs", "review.mjs", "skills/review-host.mjs", "tui/ad-layer.mjs", "tui/main.mjs"]);
   // The sync check mints a token from injected probes: only the service itself (and the testkit) may call it.
   const syncCallers = sources().filter((f) => /\bcheckReviewToken\(/.test(readFileSync(f, "utf8"))).map(rel);
   assert.deepEqual(syncCallers, ["memory/review-service.mjs"]);

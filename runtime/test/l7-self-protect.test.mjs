@@ -162,7 +162,7 @@ test("tool.before: self-protection first, deny wins either way, an ask on Codex 
 });
 
 
-test("every reviewToken( call site maps to verbs self-protection keeps from the agent's shell", () => {
+test("every reviewToken( (or the package's review.token() call site maps to verbs self-protection keeps from the agent's shell", () => {
   // file → the verbs whose run it gates (token-only: denied bare; token-variant: denied wrapped)
   const SITES = {
     "src/review.mjs": { token: ["ad review", "teachonce review"] },
@@ -170,6 +170,11 @@ test("every reviewToken( call site maps to verbs self-protection keeps from the 
     "src/init-gate.mjs": { variant: ["ad init"] },
     "src/portability/import.mjs": { token: ["ad review --import x.json"] },
     "src/tui/ad-layer.mjs": { variant: ["ad tui"] },
+    // ad tui's /remember (agent-daemon-memory's review.remember, B1 stage 5f).
+    "src/tui/main.mjs": { variant: ["ad tui"] },
+    // ad memory migrate's write and ad review --accept <skill> (the package's review.token, B1 stage 5d).
+    "src/memory-ops.mjs": { token: ["ad memory migrate"] },
+    "src/skills/review-host.mjs": { token: ["ad review --accept debug-triage"] },
   };
   const DEFINITION = "src/memory/review-service.mjs";
   const files = [];
@@ -177,7 +182,7 @@ test("every reviewToken( call site maps to verbs self-protection keeps from the 
     for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
       const p = path.join(dir, e.name);
       if (e.isDirectory()) walk(p);
-      else if (e.name.endsWith(".mjs") && /\breviewToken\(/.test(fs.readFileSync(p, "utf8"))) files.push(path.relative(RUNTIME, p).split(path.sep).join("/"));
+      else if (e.name.endsWith(".mjs") && /\breviewToken\(|\breview\.token\(/.test(fs.readFileSync(p, "utf8"))) files.push(path.relative(RUNTIME, p).split(path.sep).join("/"));
     }
   };
   walk(path.join(RUNTIME, "src"));

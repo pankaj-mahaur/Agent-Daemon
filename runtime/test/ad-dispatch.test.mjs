@@ -186,12 +186,12 @@ test("Codex prompt.submit: the joined answer stays within the 2,400-token limit"
   await withHome(w.home, async () => {
     const advice = await routeAdviceContext(input);
     if (!advice) return; // no route advice in this checkout: nothing to cap
-    const { estimateTokens: est } = await import("../src/memory/recall-render.mjs");
+    const { estimateTokens: est } = await import("agent-daemon-memory/text");
     let big = "word ";
     while (est(big) < 2350) big += "word ";
     let out = "";
     await adDispatch("prompt.submit", JSON.stringify(input), { host: "codex", forward: async () => ({ output: { hookSpecificOutput: { hookEventName: "UserPromptSubmit", additionalContext: big } } }), write: (s) => (out += s) });
-    const { estimateTokens } = await import("../src/memory/recall-render.mjs");
+    const { estimateTokens } = await import("agent-daemon-memory/text");
     assert.ok(estimateTokens(JSON.parse(out).hookSpecificOutput.additionalContext) <= 2400);
   });
 });

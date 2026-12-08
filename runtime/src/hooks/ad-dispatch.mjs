@@ -191,7 +191,7 @@ async function dispatchOne(event, text, opts, write) {
       let advice = await quietly(async () => (await import("./capability-route-advice.mjs")).routeAdviceContext(input));
       // A host that spills long context: the whole answer within its 2,400 tokens; the advice goes first.
       if (advice && host !== "claude") {
-        const { estimateTokens } = await import("../memory/recall-render.mjs");
+        const { estimateTokens } = await import("agent-daemon-memory/text");
         const prev = out?.hookSpecificOutput?.additionalContext ?? "";
         if (estimateTokens(prev ? `${prev}\n\n${advice}` : advice) > SPILL_HOST_TOKENS) advice = null;
       }

@@ -42,5 +42,18 @@ async function run(event, hostEvent, opts) {
 /** `ad session-start [--output-json]`: ad's half and the memory package's, joined. */
 export const legacySessionStart = (opts) => run("session.start", "SessionStart", opts);
 
+/** `ad hook user-prompt-extract` (an older capture entry): the package's prompt.submit, its output dropped. */
+export async function legacyPromptCapture() {
+  try {
+    const input = await payload(process.env.CLAUDE_PROJECT_DIR || process.cwd());
+    const { dispatchHook } = await import("agent-daemon-memory/hooks");
+    await dispatchHook("prompt.submit", JSON.stringify(input), { host: "claude" });
+  } catch {
+    // capture is best-effort and never blocks the prompt
+  }
+  process.stdout.write("{}");
+  return 0;
+}
+
 /** `ad query-retrieve [--output-json]`: prompt-time recall, through the dispatcher's prompt.submit. */
 export const legacyQueryRetrieve = (opts) => run("prompt.submit", "UserPromptSubmit", opts);

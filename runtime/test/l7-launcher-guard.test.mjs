@@ -175,16 +175,18 @@ test("better-sqlite3's own lookups (its addon loader and helper) must stay in th
 
 
 
-test("ad init's gate: the setup marker, no terminal, or an agent ancestor each mean the agent's shell", async () => {
+test("ad init's gate: the setup marker, or the memory package's terminal proof (no terminal, an agent ancestor)", async () => {
   const { initFromAgentShell } = await import("../src/init-gate.mjs");
-  const tty = () => true;
-  const user = () => ({ verdict: "terminal", root: "kitty" });
-  assert.equal(initFromAgentShell({ env: {}, isTTY: tty, probe: user }), null);
-  assert.equal(initFromAgentShell({ env: { AD_TOOL_SHELL: "1" }, isTTY: tty, probe: user }), "AD_TOOL_SHELL");
-  assert.equal(initFromAgentShell({ env: {}, isTTY: () => false, probe: user }), "no terminal");
-  assert.equal(initFromAgentShell({ env: {}, isTTY: tty, probe: () => ({ verdict: "agent", agent: "claude" }) }), "claude runs it");
-  // An unknown chain (a wrapper, a probe that failed) isn't an agent by itself.
-  assert.equal(initFromAgentShell({ env: {}, isTTY: tty, probe: () => ({ verdict: "unknown", why: "tmux" }) }), null);
+  const ok = () => ({ ok: true, verdict: "terminal" });
+  assert.equal(await initFromAgentShell({ env: {}, proof: ok }), null);
+  const marker = ["AD", "TOOL", "SHELL"].join("_");
+  assert.equal(await initFromAgentShell({ env: { [marker]: "1" }, proof: ok }), marker);
+  assert.equal(await initFromAgentShell({ env: {}, proof: () => ({ ok: false, why: "no terminal" }) }), "no terminal");
+  assert.equal(await initFromAgentShell({ env: {}, proof: () => ({ ok: false, why: "claude runs it" }) }), "claude runs it");
+  // An unknown chain counts as ok in review.terminalProof, as it did here.
+  assert.equal(await initFromAgentShell({ env: {}, proof: () => ({ ok: true, verdict: "unknown" }) }), null);
+  // The real proof: this test runs without a terminal on stdin and stdout.
+  if (!(process.stdin.isTTY && process.stdout.isTTY)) assert.ok(await initFromAgentShell({ env: {} }));
 });
 
 test("setup adopts only ad's own rules-check handler from a group the user shares; ad init replaces a dead launcher entry as before", async () => {

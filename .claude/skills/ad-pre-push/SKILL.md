@@ -67,7 +67,7 @@ Map each change to the docs that describe it, and update every one that is now w
   - `skills/daemon/ad-harness` — how to hand work to the harness, when commands or safety defaults change.
   Skills ship to users' `~/.claude/skills/`: no personal names, paths, client projects or secrets in them.
 - **What was learned this session.** For each gotcha, decision or correction that cost time: one line in `.agent-daemon/memory/activeContext.md` (local project memory) and, if it changes how to work here, a line in the matching skill. Learnings are facts with the reason ("X happens because Y; do Z"), not a diary.
-- **In a worktree,** write learnings to shared notes, never to a new `.agent-daemon/` in the worktree root: the journal-drain and capture tests resolve the repo's folder and fail (ENOENT on `sessions.jsonl`).
+- **In a worktree,** write learnings to shared notes, never to a new `.agent-daemon/` in the worktree root: tests that resolve the repo's folder would pick it up and fail.
 
 ### 5. Hygiene: nothing personal, internal or generated reaches GitHub
 

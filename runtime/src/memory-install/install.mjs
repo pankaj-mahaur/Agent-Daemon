@@ -101,7 +101,7 @@ export function makeContext(o = {}) {
         const g = await (o.ownTerminal ?? confirmInOwnTerminal)({ ask: o.ask ?? (async () => ""), out: o.out ?? ((l) => console.log(l)), env, isTTY: o.isTTY ?? (() => Boolean(process.stdin.isTTY && process.stdout.isTTY)) });
         if (!g.ok) return false;
         // It lowers enforcement while rules exist: the typed code too (L7 D16).
-        const { confirmTypedCode } = await import("../memory/typed-code.mjs");
+        const { confirmTypedCode } = await import("../typed-code.mjs");
         const c = await confirmTypedCode({ what: "Remove or lower ad's rules check while rules exist", proven: g.dialogProven === true, tty: o.tty, code: o.code?.() });
         if (!c.ok) (o.out ?? ((l) => console.log(l)))(`· ${c.text}`);
         return c.ok;

@@ -11,7 +11,7 @@
 // transcript managed to smuggle into memory. See the escaping helpers below.
 
 import { memory, memoryStats, storeAvailable } from "./memory-api.mjs";
-import { neutralizeText } from "./digest/sanitize.mjs";
+import { neutralizeText } from "agent-daemon-memory/text";
 
 /**
  * Escape the five HTML-significant characters. Applied to EVERY value rendered

@@ -398,7 +398,7 @@ async function cmdInit({ cwd = process.cwd(), dryRun = false, verbose = false, y
   // terminal, or an agent among this process's ancestors) ad init scaffolds only: no hook
   // entry is written or changed — the hooks are the user's to change, in their own terminal.
   // A plan or dry run writes nothing: it shows the routes either way.
-  const fromAgentShell = hookPlan.changed && !dryRun ? (await import("./init-gate.mjs")).initFromAgentShell() : null;
+  const fromAgentShell = hookPlan.changed && !dryRun ? await (await import("./init-gate.mjs")).initFromAgentShell() : null;
   if (fromAgentShell) {
     hookPlan.changed = false;
     const gitBash = fromAgentShell === "no terminal" && process.platform === "win32" ? " (in Git Bash, through winpty; or use PowerShell or Windows Terminal)" : "";
@@ -673,11 +673,8 @@ async function cmdInit({ cwd = process.cwd(), dryRun = false, verbose = false, y
       const adopted = hookPlan.removed.filter((o) => o.info.launcher);
       if (adopted.length) {
         try {
-          const { adoptLauncherHooks } = await import("./memory-install/ledger2.mjs");
-          const { withLedgerLock } = await import("./memory-install/setup.mjs");
-          const { adRoot } = await import("./ad-root.mjs");
-          const root = adRoot();
-          await withLedgerLock({ root }, () => adoptLauncherHooks(root, { file: globalSettingsPath, handlers: adopted.map((o) => ({ hostEvent: o.hostEvent, event: o.info.event, script: o.info.script })) }));
+          const { memory } = await import("./memory-api.mjs");
+          await memory().install.adoptLauncher(adopted.map((o) => ({ hostEvent: o.hostEvent, event: o.info.event, script: o.info.script })), { file: globalSettingsPath });
         } catch (err) {
           console.log(`  ⚠ The memory ledger still lists the hooks ad just replaced (${err.message}); its uninstall finds them gone.`);
         }
@@ -689,16 +686,14 @@ async function cmdInit({ cwd = process.cwd(), dryRun = false, verbose = false, y
 
   // Fail-open (28 Nov 2026): a 3.2.0 memory install may hold its rules check raised to
   // onFailure "block" (the values before it in the ledger's orig): the rule switch puts
-  // them back, with no token, and never raises. Nothing to do without such an item.
+  // them back (agent-daemon-memory's install.restoreFailOpen), with no token, and never
+  // raises. Nothing to do without such an item.
   try {
-    const { adRoot } = await import("./ad-root.mjs");
     const { memory } = await import("./memory-api.mjs");
-    const root = adRoot();
     if (memory().install.ledger().items.some((i) => i.host === "claude-code" && i.locator?.event === "tool.before" && i.orig?.had && ("onFailure" in i.orig.had || "timeout" in i.orig.had))) {
-      const { applyRuleSwitch } = await import("./memory-install/rule-switch.mjs");
-      const s = await applyRuleSwitch({ ctx: { root, lockWaitMs: 2000 } });
-      if (s.restored) console.log("  ✓ ad's rules check fails open again: the onFailure and timeout it had before 3.2.0 raised them are back");
-      if (s.why) console.log(`  ⚠ ${s.why}`);
+      const s = await memory().install.restoreFailOpen();
+      if (s?.restored) console.log("  ✓ ad's rules check fails open again: the onFailure and timeout it had before 3.2.0 raised them are back");
+      if (s?.why) console.log(`  ⚠ ${s.why}`);
     }
   } catch (err) {
     console.log(`  ⚠ ad's rules check couldn't be put back to fail-open (${err?.message ?? err}); run: ad memory repair`);
@@ -978,7 +973,7 @@ async function adoptLegacyEntries({ settingsPath, hookPath, dryRun }) {
   const what = `${older.length} older ad hook entr${older.length === 1 ? "y" : "ies"} in ~/.claude/settings.json`;
   if (dryRun) return { action: `↻ ${what} → the memory package's launcher (memory steps) and --ad-only entries (ad's steps)` };
   const IG = await import("./init-gate.mjs");
-  const agentShell = IG.initFromAgentShell();
+  const agentShell = await IG.initFromAgentShell();
   if (agentShell) return { blocked: true, note: `${what} unchanged (${agentShell}): run \`ad init\` in your own terminal to adopt them` };
   if (older.some((e) => (e.info?.steps ?? []).includes("rules-check"))) {
     const gate = await IG.initRulesCheckGate();
@@ -1181,6 +1176,8 @@ async function cmdReview(opts) {
       cwd, accept, acceptAll, global, yes, reject, list, plain, proposals, withAgent,
       out, io: { ask: question }, command: (v) => `ad ${v}`,
       onSkillProposal: host.skillProposalHandler({ cwd, question, out, color }),
+      // The starter safety policy, offered once after the rule step (the package's own offer).
+      offerSafety: true,
     });
   } finally {
     rl?.close();
@@ -3095,7 +3092,9 @@ async function cmdHook(name) {
     case "bash-post":           return (await import("./hooks/bash-post.mjs")).bashPost();
     case "edit-post":           return (await import("./hooks/edit-post.mjs")).editPost();
     case "mcp-pre":             return (await import("./hooks/mcp-audit.mjs")).mcpAudit();
-    case "user-prompt-extract":     return (await import("./hooks/user-prompt-extract.mjs")).userPromptExtract();
+    // An older install's capture entry: the memory package's prompt.submit captures (its own
+    // dedup keeps a prompt once); its recall output is dropped, the query-retrieve entry sends it.
+    case "user-prompt-extract":     return (await import("./legacy-hook-cli.mjs")).legacyPromptCapture();
     case "capability-route-advice": return (await import("./hooks/capability-route-advice.mjs")).capabilityRouteAdvice();
     case "skill-use":               return (await import("./hooks/skill-use.mjs")).skillUse();
     case "session-end-digest":      return (await import("./hooks/session-end-digest.mjs")).sessionEndDigest();

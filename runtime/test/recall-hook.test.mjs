@@ -28,7 +28,7 @@ const H = await import("../testkit/recall-hook.mjs");
 const { waitForRecallJobs, cwdsUnder } = await import("../testkit/recall-jobs.mjs");
 const { openFilesUnder } = await import("../testkit/open-files.mjs");
 
-const { estimateTokens, UNTRUSTED_LINE } = await import("../src/memory/recall-render.mjs");
+const { estimateTokens, UNTRUSTED_LINE } = await import("agent-daemon-memory/text");
 const { writeContext } = await import("../node_modules/agent-daemon-memory/src/memory/recall-context.mjs");
 
 const DAY = 86_400_000;

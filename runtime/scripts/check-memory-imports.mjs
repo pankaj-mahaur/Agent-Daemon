@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Fails when ad code reaches into agent-daemon-memory by a path its exports map does not
 // list. ad may use only the product's public entry points (".", "./api", "./hooks",
-// "./mcp", "./cli", "./package.json"); a deep path would tie ad to the product's
+// "./mcp", "./cli", "./text", "./package.json"); a deep path would tie ad to the product's
 // internal file layout. Usage: node scripts/check-memory-imports.mjs [dir ...]
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
