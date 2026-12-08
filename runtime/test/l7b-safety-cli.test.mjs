@@ -11,7 +11,6 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
 const ROOT = fs.mkdtempSync(path.join(os.tmpdir(), "ad-l7b-cli-"));
@@ -27,7 +26,6 @@ const { checkClaims } = await import("../scripts/check-claims.mjs");
 const { testReviewToken } = await import("../testkit/memory-trust.mjs");
 
 const RUNTIME = fileURLToPath(new URL("..", import.meta.url));
-const CLI = path.join(RUNTIME, "src", "memory-install", "cli.mjs");
 const opened = [];
 after(async () => {
   for (const h of opened) {
@@ -57,35 +55,8 @@ async function run(argv, { h, root }, extra = {}) {
   return { code, text: lines.join("\n") };
 }
 
-function spawnCli(args, env) {
-  const e = { ...process.env, ...env };
-  for (const k of ["AD_ROOT", "AD_MEMORY_DB", "CLAUDE_PROJECT_DIR"]) delete e[k];
-  return spawnSync(process.execPath, [CLI, ...args], { env: e, encoding: "utf8", timeout: 60_000 });
-}
 
-test("spawned: on and off are refused from the agent's shell and without a terminal; nothing changes; no command is named", () => {
-  const home = fs.mkdtempSync(path.join(ROOT, "h-"));
-  for (const env of [{ HOME: home, USERPROFILE: home, AD_TOOL_SHELL: "1" }, { HOME: home, USERPROFILE: home }]) {
-    for (const sub of ["on", "off"]) {
-      const r = spawnCli(["safety", sub], env);
-      assert.equal(r.status, 1, `${sub} ${JSON.stringify(env)}: ${r.stdout}${r.stderr}`);
-      assert.match(r.stdout, /by the user, in their own terminal\. Nothing changed/);
-      assert.doesNotMatch(r.stdout, /safety (?:on|off)`|npx|rules /, "S4: no command from the agent's shell");
-    }
-  }
-  const st = spawnCli(["safety", "status"], { HOME: home, USERPROFILE: home, AD_TOOL_SHELL: "1" });
-  assert.equal(st.status, 0, st.stderr);
-  assert.match(st.stdout, /starter safety policy: off/);
-  assert.doesNotMatch(st.stdout, /safety off|safety on`/, "status from the agent's shell names no command");
-  // Nothing was written: a fresh status still says off.
-  assert.match(spawnCli(["safety", "status"], { HOME: home, USERPROFILE: home, AD_TOOL_SHELL: "1" }).stdout, /policy: off/);
-});
 
-test("the package's usage never lists the lowering verb", () => {
-  const r = spawnCli(["--help"], { HOME: ROOT, USERPROFILE: ROOT, AD_TOOL_SHELL: "1" });
-  assert.match(r.stdout, /safety \[on\|status\]/);
-  assert.doesNotMatch(r.stdout, /safety off|safety \[[^\]]*\boff\b/);
-});
 
 test("on needs the token; off needs the token and the typed code", async () => {
   const s = await store();

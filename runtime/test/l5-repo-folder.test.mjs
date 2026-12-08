@@ -114,22 +114,6 @@ const snap = (repo) => {
   return out.sort().join("\n") + `\nexclude:${fs.existsSync(path.join(repo, ".git", "info", "exclude")) ? fs.readFileSync(path.join(repo, ".git", "info", "exclude"), "utf8") : ""}`;
 };
 
-test("a command (not only a hook) never adopts into, or writes a marker into, a repo's .agent-daemon/: the memory CLI's review in a shipped repo", { skip }, async () => {
-  const repo = shippedRepo(`p${++n}`);
-  const outside = outsideDir(repo);
-  fs.mkdirSync(path.join(outside, "proposed"), { recursive: true });
-  fs.writeFileSync(path.join(outside, "learning-journal.jsonl"), line("the user's private captured prompt"));
-  const before = snap(repo);
-  const { spawnSync } = await import("node:child_process");
-  const env = { ...process.env };
-  for (const k of ["AD_HOOK_EVENT", "AD_TOOL_SHELL", "CLAUDE_CONFIG_DIR", "CODEX_HOME"]) delete env[k];
-  const cli = fileURLToPath(new URL("../src/memory-install/cli.mjs", import.meta.url));
-  const r = spawnSync(process.execPath, [cli, "review", "--list"], { cwd: repo, env, encoding: "utf8", timeout: 60_000, input: "" });
-  assert.equal(r.status, 0, r.stderr + r.stdout);
-  assert.equal(projectDataDir(repo), outside, "outside the repo in a command too");
-  assert.equal(snap(repo), before, "nothing adopted, no marker, no exclude line");
-  assert.ok(fs.existsSync(path.join(outside, "learning-journal.jsonl")), "the user's capture files stay outside");
-});
 
 test("a git-tracked leftover .draining-* file is never drained or removed; git errors count as tracked", { skip }, async () => {
   const repo = real(H.gitProject(path.join(ROOT, "work", `p${++n}`)));

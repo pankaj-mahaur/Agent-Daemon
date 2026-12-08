@@ -85,20 +85,6 @@ test("concurrent openers of the same version all succeed", async () => {
   for (const d of dbs) d.close();
 });
 
-test("doctor shows the store is newer than this ad", async () => {
-  const root = path.join(HOME, "doc-root");
-  fs.mkdirSync(root, { recursive: true });
-  await newerStore(path.join(root, "episodic.db"));
-  const { doctor } = await import("../src/memory-install/doctor.mjs");
-  const lines = [];
-  const code = await doctor({ root, home: HOME, env: { ...process.env, AD_ROOT: root }, cwd: HOME, json: true, out: (l) => lines.push(l) });
-  assert.equal(code, 1);
-  const checks = JSON.parse(lines.join(""));
-  const row = checks.find((c) => c.code === "db.schema");
-  assert.ok(row, "a db.schema row");
-  assert.equal(row.ok, false);
-  assert.match(row.note, /store is newer than this ad.*update ad/);
-});
 
 test("an MCP record on a newer store goes to the project's journal", async () => {
   const dbPath = path.join(HOME, "mcp", "episodic.db");

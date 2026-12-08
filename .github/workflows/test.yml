@@ -95,9 +95,10 @@ jobs:
           "
 
   memory-install:
-    # The agent-daemon-memory package (P5.3): memory on node:sqlite (no native
-    # build), the installer's config matrix (release gate a), the package build,
-    # and the real Codex binary loading the installed entry (gate b).
+    # ad's memory code on node:sqlite (no native build), and the real
+    # Codex binary loading the installed entry (gate b). The package itself, its
+    # installer matrix and its build are tested and released from
+    # pankaj-mahaur/agent-daemon-memory.
     name: memory install / ${{ matrix.os }} / node ${{ matrix.node }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
@@ -128,16 +129,6 @@ jobs:
         env:
           AD_SQLITE_DRIVER: "node:sqlite"
         run: node --test --test-force-exit test/memory-*.test.mjs test/mcp-*.test.mjs test/episodic-progressive.test.mjs test/review-guard.test.mjs
-
-      - name: Installer config matrix (gate a)
-        run: node runtime/scripts/memory-install-matrix.mjs
-
-      - name: Build and pack the package
-        shell: bash
-        run: |
-          set -e
-          node runtime/scripts/build-memory-package.mjs
-          cd packages/agent-daemon-memory && npm pack --dry-run
 
       - name: Codex loads the installed entry (gate b)
         working-directory: runtime

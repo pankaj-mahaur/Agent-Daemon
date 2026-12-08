@@ -1,7 +1,8 @@
 # Support matrix: where ad's memory is known to work
 
 This page is the evidence behind every host named in a listing or in
-marketing copy. `runtime/scripts/render-copy.mjs` names only the hosts with
+marketing copy. The listing copy (rendered in the agent-daemon-memory repo)
+names only the hosts with
 at least one route **tested live**: a real copy of the host started ad's
 memory server and its tools answered. A test against a fake host, or a
 package that builds and validates, is **built**, not tested live.
@@ -17,15 +18,15 @@ check, the date) and link it in the Evidence column.
 |---|---|---|---|
 | Codex | installer | tested live | CI: `runtime/test/memory-host-codex.test.mjs` starts the real Codex binary on the installed entry and calls its tools, with a mock model (release gate b), three OSes, on every PR |
 | Claude Code | installer | built | `runtime/test/memory-install.test.mjs` against a fake `claude`; owner acceptance pending |
-| Claude Code | plugin | built | `runtime/test/host-packages.test.mjs`; owner acceptance pending |
+| Claude Code | plugin | built | the agent-daemon-memory repo's host-packages test; owner acceptance pending |
 | Cursor | installer | built | `runtime/test/memory-install.test.mjs`, install matrix; owner acceptance pending |
-| Cursor | plugin | built | `runtime/test/host-packages.test.mjs`; owner acceptance pending |
+| Cursor | plugin | built | the agent-daemon-memory repo's host-packages test; owner acceptance pending |
 | VS Code (Copilot) | installer | built | `runtime/test/memory-install.test.mjs`, install matrix; owner acceptance pending |
-| VS Code (Copilot) | Agent Plugins | built | `runtime/test/host-packages.test.mjs` (unbound by design: see docs/memory/hosts.md) |
-| Kiro | Agent Plugins | built | `runtime/test/host-packages.test.mjs` (unbound by design) |
-| OpenHands | Agent Plugins | built | `runtime/test/host-packages.test.mjs` (unbound by design) |
+| VS Code (Copilot) | Agent Plugins | built | the agent-daemon-memory repo's host-packages test (unbound by design: see docs/memory/hosts.md) |
+| Kiro | Agent Plugins | built | the agent-daemon-memory repo's host-packages test (unbound by design) |
+| OpenHands | Agent Plugins | built | the agent-daemon-memory repo's host-packages test (unbound by design) |
 | Gemini CLI | installer | built | `runtime/test/memory-install.test.mjs`, install matrix; owner acceptance pending |
-| Gemini CLI | extension | built | `runtime/test/host-packages.test.mjs`; owner acceptance pending |
+| Gemini CLI | extension | built | the agent-daemon-memory repo's host-packages test; owner acceptance pending |
 
 ## Operating systems and Node
 

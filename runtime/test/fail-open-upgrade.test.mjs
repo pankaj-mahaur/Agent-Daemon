@@ -16,7 +16,6 @@ const W = await import("../src/memory-install/rule-switch.mjs");
 const { readLedger2, openLedger2ForWrite, writeLedger2 } = await import("../src/memory-install/ledger2.mjs");
 const { writeGuards } = await import("../src/hooks/guards.mjs");
 const { PRODUCT } = await import("../src/product.mjs");
-const { rulesChecks } = await import("../src/memory-install/doctor-rules.mjs");
 const { testReviewToken } = await import("../testkit/memory-trust.mjs");
 const TOKEN = testReviewToken();
 
@@ -150,18 +149,4 @@ test("uninstall from a 3.2.0-raised state (no setup since) leaves the user's fil
   await legacyRaise(t);
   assert.equal(await uninstall({ ctx: t.ctx }), 0, t.lines.join("\n"));
   assert.equal(t.text(), t.userText);
-});
-
-test("doctor: a 3.2.0-raised entry is a failing rules.switch row that names repair; once restored the row passes and says fail-open", async () => {
-  const t = await home();
-  snapshot(t.root, { projects: p1([RULE]) });
-  await legacyRaise(t);
-  const row = async () => (await rulesChecks(t.ctx, { openStore: async () => null })).find((r) => r.code === "rules.switch");
-  const before = await row();
-  assert.equal(before.ok, false, JSON.stringify(before));
-  assert.match(before.note, /repair/);
-  await S.setup({ ctx: t.ctx, hosts: ["claude-code"] });
-  const now = await row();
-  assert.equal(now.ok, true, JSON.stringify(now));
-  assert.match(now.note, /fails open/);
 });

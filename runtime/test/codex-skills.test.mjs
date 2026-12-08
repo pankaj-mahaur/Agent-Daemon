@@ -12,7 +12,6 @@ import path from "node:path";
 const { makeContext, uninstall } = await import("../src/memory-install/install.mjs");
 const S = await import("../src/memory-install/setup.mjs");
 const K = await import("../src/memory-install/codex-skills.mjs");
-const { productChecks } = await import("../src/memory-install/doctor-product.mjs");
 const { readLedger2, openLedger2ForWrite, upsertItem, writeLedger2 } = await import("../src/memory-install/ledger2.mjs");
 const { PRODUCT } = await import("../src/product.mjs");
 
@@ -150,14 +149,4 @@ test("no skills where setup refused the hooks (a root Codex's shell would misrea
   assert.equal(await S.setup({ ctx: t.ctx, hosts: ["codex"] }), 2, t.text());
   assert.match(t.text(), /no hooks:/);
   assert.ok(!fs.existsSync(t.skills), "no report skill with that root in its command line");
-});
-
-test("doctor: a command skill Codex finds twice (its folder and ~/.agents/skills) is flagged; none, no row", async () => {
-  const t = home();
-  assert.equal(await S.setup({ ctx: t.ctx, hosts: ["codex"] }), 0, t.text());
-  assert.deepEqual((await productChecks(t.ctx, { claudeVersion: async () => null })).filter((c) => c.code === "skills.duplicate"), []);
-  fs.cpSync(t.dir(NAMES[1]), path.join(t.h, ".agents", "skills", NAMES[1]), { recursive: true });
-  const [row] = (await productChecks(t.ctx, { claudeVersion: async () => null })).filter((c) => c.code === "skills.duplicate");
-  assert.equal(row.ok, false);
-  assert.match(row.note, /agent-daemon-memory-recall is in .*\.agents.skills too, so Codex lists it twice/);
 });

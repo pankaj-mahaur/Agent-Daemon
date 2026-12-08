@@ -34,19 +34,15 @@ after(async () => {
   assert.deepEqual(left, [], "every database is closed before the folder goes (Windows: EBUSY)");
 });
 
-const { build, NAME } = await import("../scripts/build-host-packages.mjs");
 const { open: openStore } = await import("../src/memory/sqlite.mjs");
 const { PRODUCT } = await import("../src/product.mjs");
 const { projectIdOf } = await import("../src/memory/projects.mjs");
 const { projectSlug } = await import("../src/memory/episodic.mjs");
 const { testReviewToken } = await import("../testkit/memory-trust.mjs");
 const { memoryVerbMain } = await import("../src/memory/memory-cli.mjs");
-const { reviewReminder, reviewCounts } = await import("../src/memory/reminder.mjs");
 const { recordEvent } = await import("../src/memory/l5-tables.mjs");
 const trust = await import("../src/memory/trust.mjs");
 
-const { built } = build({ out: path.join(TMP, "out"), targets: ["claude-code"] });
-const PLUGIN = path.join(built["claude-code"], "plugins", NAME);
 const CC = (verb) => `/${PRODUCT.plugin}:${verb}`;
 const CX = (verb) => `$${PRODUCT.package}-${verb}`;
 
@@ -56,7 +52,7 @@ async function world() {
   const repo = path.join(h, "work", "shop-app");
   fs.mkdirSync(path.join(repo, ".git"), { recursive: true });
   fs.mkdirSync(path.join(h, ".claude"), { recursive: true });
-  const env = { ...process.env, HOME: h, USERPROFILE: h, AD_ROOT: path.join(h, ".agent-daemon"), CLAUDE_PROJECT_DIR: "", AD_MEMORY_PROJECT: "", CLAUDE_PLUGIN_ROOT: PLUGIN };
+  const env = { ...process.env, HOME: h, USERPROFILE: h, AD_ROOT: path.join(h, ".agent-daemon"), CLAUDE_PROJECT_DIR: "", AD_MEMORY_PROJECT: "" };
   for (const k of ["CLAUDE_CONFIG_DIR", "CODEX_HOME", "AD_MEMORY_DB", "CLAUDE_ENV_FILE", "CLAUDE_CODE_CHILD_SESSION", "AD_WORKER", "CLAUDE_CODE_ENTRYPOINT", "CLAUDE_CODE_SESSION_ATTENDED", "AD_TOOL_SHELL"]) delete env[k];
   // A current store, as after any session: captures go straight to it.
   const dbPath = path.join(h, ".agent-daemon", "episodic.db");
@@ -64,8 +60,6 @@ async function world() {
   (await openStore({ dbPath, noMigrate: false })).close();
   return { h, repo, env, dbPath };
 }
-const pluginHook = (event, w, payload, extraEnv = {}) =>
-  spawnSync(process.execPath, [path.join(PLUGIN, "server", "hook.mjs"), event, "--host", "claude-code", "--plugin"], { env: { ...w.env, ...extraEnv }, cwd: w.repo, input: JSON.stringify({ cwd: w.repo, ...payload }), encoding: "utf8", timeout: 30000 });
 const codexHook = (event, w, payload) =>
   spawnSync(process.execPath, [path.join(RUNTIME, "bin", "hook.mjs"), event, "--host", "codex", "--memory-only"], { env: w.env, cwd: w.repo, input: JSON.stringify({ cwd: w.repo, ...payload }), encoding: "utf8", timeout: 30000 });
 // As a shell runs it: PWD names the folder as the user reached it (it may be a link, as
@@ -92,49 +86,8 @@ function addNote(s, w, text, { origin = "agent", provenance = "agent", status = 
   ).lastInsertRowid);
 }
 
-test("the plugin: a typed forget of the user's own note only marks it (no host can prove typing); forget last names its text", async () => {
-  const w = await world();
-  const said = "actually we use pnpm for installs, not npm";
-  const saved = out(pluginHook("prompt.submit", w, { session_id: "s1", prompt: `${CC("remember")} ${said}` }));
-  assert.match(saved.systemMessage ?? "", /Saved/);
-  const id = await withStore(w, (s) => s.get("SELECT id FROM learnings WHERE text = ?", [said]).id);
-  const r = out(pluginHook("prompt.submit", w, { session_id: "s1", prompt: `${CC("forget")} #${id}` }));
-  assert.match(r.systemMessage, new RegExp(`^${PRODUCT.displayName}: #${id} won't be used; delete it in your next review`));
-  assert.match(r.hookSpecificOutput?.additionalContext ?? "", /Don't call a memory tool/);
-  await withStore(w, (s) => {
-    assert.equal(s.get("SELECT status FROM learnings WHERE id = ?", [id]).status, "pending", "a non-first-party forget never hides the user's note");
-    assert.ok(s.get("SELECT 1 AS ok FROM events WHERE kind = 'marked' AND learning_id = ?", [id]));
-    assert.equal(s.get("SELECT COUNT(*) AS n FROM learnings").n, 1, "the forget prompt itself is never captured");
-  });
-  const last = out(pluginHook("prompt.submit", w, { session_id: "s1", prompt: `${CC("forget")} last` }));
-  assert.match(last.systemMessage, new RegExp(`#${id} "${said}" won't be used`), "forget last names its text");
-  const none = out(pluginHook("prompt.submit", w, { session_id: "s2", prompt: `${CC("forget")} last` }));
-  assert.match(none.systemMessage, /Nothing to forget: no learning saved from your prompts in this session/);
-  const bad = out(pluginHook("prompt.submit", w, { session_id: "s2", prompt: `${CC("forget")} everything` }));
-  assert.match(bad.systemMessage, /Nothing changed: type \/\S+:forget followed by a learning's number/);
-});
 
-test("the plugin: the agent's note is hidden by a typed forget and restored by a typed restore; unknown refs answered", async () => {
-  const w = await world();
-  const id = await withStore(w, (s) => addNote(s, w, "note about retries"));
-  const r = out(pluginHook("prompt.submit", w, { session_id: "s1", prompt: `${CC("forget")} ${id}` }));
-  assert.equal(r.systemMessage, `${PRODUCT.displayName}: Removed #${id} "note about retries" (restore within 7 days: ${CC("restore")} ${id})`);
-  const back = out(pluginHook("prompt.submit", w, { session_id: "s1", prompt: `${CC("restore")} #${id}` }));
-  assert.equal(back.systemMessage, `${PRODUCT.displayName}: Restored #${id} "note about retries" (waits for review)`);
-  await withStore(w, (s) => assert.equal(s.get("SELECT status FROM learnings WHERE id = ?", [id]).status, "pending"));
-  const unknown = out(pluginHook("prompt.submit", w, { session_id: "s1", prompt: `${CC("restore")} 98765` }));
-  assert.equal(unknown.systemMessage, `${PRODUCT.displayName}: No learning #98765 here`);
-});
 
-test("a forget nobody typed (a subagent's or headless prompt) changes nothing and shows nothing", async () => {
-  const w = await world();
-  const id = await withStore(w, (s) => addNote(s, w, "note about retries"));
-  const sub = out(pluginHook("prompt.submit", w, { session_id: "s1", agent_id: "a1", prompt: `${CC("forget")} ${id}` }));
-  assert.equal(sub.systemMessage, undefined);
-  const headless = out(pluginHook("prompt.submit", w, { session_id: "s1", prompt: `${CC("forget")} ${id}` }, { CLAUDE_CODE_ENTRYPOINT: "sdk-cli" }));
-  assert.equal(headless.systemMessage, undefined);
-  await withStore(w, (s) => assert.equal(s.get("SELECT status FROM learnings WHERE id = ?", [id]).status, "pending"));
-});
 
 test("Codex: $<package>-forget through the launcher's argv hides the agent's note", async () => {
   const w = await world();
@@ -144,63 +97,8 @@ test("Codex: $<package>-forget through the launcher's argv hides the agent's not
   await withStore(w, (s) => assert.equal(s.get("SELECT status FROM learnings WHERE id = ?", [id]).status, "hidden"));
 });
 
-test("the agent's shell: `ad forget` without the token hides only the agent's note; the next typed Claude Code prompt says so, once", async () => {
-  const w = await world();
-  const [agent, own] = await withStore(w, (s) => [addNote(s, w, "note about retries"), addNote(s, w, "use tabs in go", { origin: "user", provenance: "prompt" })]);
-  const a = adCli(w, ["forget", String(agent)], { AD_TOOL_SHELL: "1" });
-  assert.equal(a.status, 0, a.stderr + a.stdout);
-  assert.match(a.stdout, new RegExp(`Removed #${agent}`));
-  const b = adCli(w, ["forget", String(own)], { AD_TOOL_SHELL: "1" });
-  assert.equal(b.status, 1);
-  assert.match(b.stdout, /is the user's own learning/);
-  await withStore(w, (s) => assert.equal(s.get("SELECT status FROM learnings WHERE id = ?", [own]).status, "pending"));
-  const sub = out(pluginHook("prompt.submit", w, { session_id: "s1", agent_id: "a1", prompt: "a subagent's message" }));
-  assert.equal(sub.systemMessage, undefined, "a prompt nobody typed neither shows nor uses up the notice");
-  const next = out(pluginHook("prompt.submit", w, { session_id: "s1", prompt: "can you look at the build output" }));
-  assert.match(next.systemMessage ?? "", new RegExp(`The agent removed #${agent} "note about retries" · restore it in`));
-  const again = out(pluginHook("prompt.submit", w, { session_id: "s1", prompt: "and the css files too" }));
-  assert.equal(again.systemMessage, undefined, "told once");
-});
 
-test("session start: the reminder counts new learnings from the user's prompts, then waits a day", async () => {
-  const w = await world();
-  await withStore(w, (s) => {
-    addNote(s, w, "use tabs in go", { origin: "user", provenance: "prompt" });
-    addNote(s, w, "agent wrote this");
-  });
-  const first = out(pluginHook("session.start", w, { session_id: "s1", source: "startup" }));
-  assert.match(JSON.stringify(first), /1 new learning from your prompts waits for your OK/);
-  const second = out(pluginHook("session.start", w, { session_id: "s2", source: "startup" }));
-  assert.doesNotMatch(JSON.stringify(second), /from your prompts wait/, "not again the same day");
-});
 
-test("reviewReminder: only what's new since the last review; daily, then weekly after 3; Codex captures named; imports named once", async () => {
-  const w = await world();
-  const keys = [projectSlug(w.repo), projectIdOf(w.repo)].filter(Boolean);
-  const projectId = keys[1] ?? null;
-  await withStore(w, (s) => {
-    assert.equal(reviewReminder(s, { keys, projectId, review: "R" }), null, "nothing new: no line");
-    const a = addNote(s, w, "typed in codex", { origin: "user", provenance: "prompt" });
-    recordEvent(s, { kind: "captured", learningId: a, projectId, actor: "user", detail: { host: "codex" } });
-    addNote(s, w, "typed in claude", { origin: "user", provenance: "prompt" });
-    addNote(s, w, "from history", { provenance: "transcript" });
-    const t0 = new Date();
-    const line = reviewReminder(s, { keys, projectId, review: "R", product: "P", now: t0 });
-    assert.equal(line, "P: 2 new learnings from your prompts wait for your OK (1 from Codex) · also: 1 from your history · R");
-    assert.equal(reviewReminder(s, { keys, projectId, review: "R", now: new Date(t0.getTime() + 3600_000) }), null, "within a day");
-    let t = t0.getTime();
-    const day = 86_400_000;
-    const second = reviewReminder(s, { keys, projectId, review: "R", now: new Date((t += day + 1)) });
-    assert.ok(second && !/history/.test(second), "history named once");
-    assert.ok(reviewReminder(s, { keys, projectId, review: "R", now: new Date((t += day + 1)) }), "third, daily");
-    assert.equal(reviewReminder(s, { keys, projectId, review: "R", now: new Date((t += day + 1)) }), null, "after 3: weekly");
-    assert.ok(reviewReminder(s, { keys, projectId, review: "R", now: new Date((t += 7 * day)) }), "a week later");
-    // A review: nothing is new since it.
-    recordEvent(s, { kind: "reviewed", projectId, actor: "review", detail: { slug: keys[0] }, at: new Date(Date.now() + 60_000) });
-    assert.equal(reviewReminder(s, { keys, projectId, review: "R", now: new Date((t += 7 * day)) }), null);
-    assert.equal(reviewCounts(s, { keys, projectId }).waiting, 3, "the store counts what waits");
-  });
-});
 
 test("CLI remember: with the token accepted at once (user-cli); without it the agent's pending note; flagged and secret handled", async () => {
   const w = await world();
@@ -273,28 +171,7 @@ test("CLI config review: strict needs no token and demotes what's in use; auto n
   assert.equal(await run(["review"], null), 0, "no value: shows the mode");
 });
 
-test("both CLIs route the verbs: `ad remember` and the package's `remember` in the agent's shell save a pending note", async () => {
-  const w = await world();
-  const a = adCli(w, ["remember", "use", "pnpm", "in", "this", "repo"], { AD_TOOL_SHELL: "1" });
-  assert.equal(a.status, 0, a.stderr + a.stdout);
-  assert.match(a.stdout, /Saved for review as #\d+/);
-  const p = spawnSync(process.execPath, [path.join(RUNTIME, "src", "memory-install", "cli.mjs"), "remember", "prefer", "tabs"], { env: { ...w.env, PWD: w.repo, AD_TOOL_SHELL: "1" }, cwd: w.repo, encoding: "utf8", timeout: 30000, input: "" });
-  assert.equal(p.status, 0, p.stderr + p.stdout);
-  assert.match(p.stdout, /Saved for review as #\d+/);
-  const help = adCli(w, ["help"]);
-  assert.match(help.stdout + help.stderr, /remember <text>/);
-});
 
-test("the reminder is only for an attended Claude Code session: headless, worker and Codex session starts neither show nor use it up", async () => {
-  const w = await world();
-  await withStore(w, (s) => addNote(s, w, "use tabs in go", { origin: "user", provenance: "prompt" }));
-  for (const env of [{ CLAUDE_CODE_ENTRYPOINT: "sdk-cli" }, { CLAUDE_CODE_SESSION_ATTENDED: "0" }, { AD_WORKER: "1" }, { CLAUDE_CODE_CHILD_SESSION: "1" }]) {
-    const r = out(pluginHook("session.start", w, { session_id: "h", source: "startup" }, env));
-    assert.doesNotMatch(JSON.stringify(r), /from your prompts wait/, JSON.stringify(env));
-  }
-  assert.doesNotMatch(JSON.stringify(out(codexHook("session.start", w, { session_id: "c", hook_event_name: "SessionStart", source: "startup" }))), /from your prompts wait/, "not Codex");
-  assert.match(JSON.stringify(out(pluginHook("session.start", w, { session_id: "u", source: "startup" }))), /1 new learning from your prompts waits for your OK/, "the attended session still gets it");
-});
 
 test("a folder that shares its memory with another: the CLI verbs change nothing, the reminder and notice stay quiet", async () => {
   const w = await world();

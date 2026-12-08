@@ -236,13 +236,6 @@ test("review --accept-all never offers", async () => {
   assert.equal(offer.offerRecord(h), null);
 });
 
-test("setup and both review entry points pass the offer", () => {
-  const cli = fs.readFileSync(path.join(RUNTIME, "src", "memory-install", "cli.mjs"), "utf8");
-  assert.match(cli, /case "setup": \{[\s\S]*?setupOffer\([\s\S]*?return code;/);
-  assert.match(cli, /runInteractiveReview\(\{[^\n]*afterRuleStep: reviewOffer\(/);
-  const full = fs.readFileSync(path.join(RUNTIME, "src", "cli-full.mjs"), "utf8");
-  assert.match(full, /async function cmdReview\(opts\) \{[\s\S]{0,300}afterRuleStep: reviewOffer\(/);
-});
 
 test("setupOffer: not from the agent's shell; a no is kept", async () => {
   const { h, root } = await store();

@@ -12,7 +12,6 @@ const RR = await import("../src/memory/rules-read.mjs");
 const { renderReport, reportCommand } = await import("../src/memory/report.mjs");
 const { toolBefore } = await import("../src/hooks/tool-before.mjs");
 const { readRuleEvents, ruleEventsPath } = await import("../src/hooks/rule-events.mjs");
-const { rulesChecks } = await import("../src/memory-install/doctor-rules.mjs");
 const { ruleCount } = await import("../src/hooks/hook-doctor.mjs");
 const { writeGuards, activePath } = await import("../src/hooks/guards.mjs");
 const W = await import("../src/memory-install/rule-switch.mjs");
@@ -117,86 +116,7 @@ test("hook-doctor's rule count: global and paused rules count", () => {
   assert.equal(ruleCount(null), 0);
 });
 
-test("doctor's rules rows: count and pauses, the store, the sentinel, the switch, the guard copy, Codex on Windows; no lowering command", async () => {
-  const root = tmp();
-  const ctx = { root, home: root, env: {}, platform: "linux" };
-  const rows = async (o = {}) => Object.fromEntries((await rulesChecks(ctx, { now: NOW, openStore: async () => null, ...o })).map((r) => [r.code, r]));
-  assert.equal((await rows())["rules.count"].note, "no rules");
-  writeGuards({ projects: { p1: { roots: ["/w"], paused: { at: ago(1), until: new Date(NOW + 3_600_000).toISOString() }, rules: [{ id: 7, rule: { type: "literal", text: "x" } }] } }, global: { rules: [] }, ruleCount: 1 }, { root });
-  let r = await rows();
-  assert.match(r["rules.count"].note, /^1 rule, 0 in force; paused: 1 project \(until /);
-  assert.equal(r["rules.sentinel"].ok, false, "rules but no sentinel");
-  assert.equal(r["rules.guard"].ok, false, "rules but no guard copy");
-  fs.writeFileSync(activePath(root), "1\n");
-  // The store: rule 7 missing from it, then another store's id.
-  const fake = (ids, storeId = null) => async () => ({ all: () => ids.map((id) => ({ id, orphaned_at: null })), get: () => (storeId ? { value: storeId } : undefined) });
-  r = await rows({ openStore: fake([]) });
-  assert.equal(r["rules.sentinel"].ok, true);
-  assert.equal(r["rules.store"].ok, false);
-  assert.match(r["rules.store"].note, /holds 1 rule the store doesn't have/);
-  assert.equal((await rows({ openStore: fake([7]) }))["rules.store"].ok, true);
-  // The switch record against the rules (a Claude Code entry in the ledger).
-  const { openLedger2ForWrite, upsertItem, writeLedger2 } = await import("../src/memory-install/ledger2.mjs");
-  const led = openLedger2ForWrite(root).ledger;
-  upsertItem(led, { host: "claude-code", kind: "hook", file: path.join(root, "settings.json"), locator: { hostEvent: "PreToolUse", event: "tool.before", script: D.launcherFile(root) }, value: { command: "node" } });
-  upsertItem(led, { host: "codex", kind: "hook", file: path.join(root, ".codex", "hooks.json"), locator: { hostEvent: "SessionStart", event: "session.start", script: D.launcherFile(root) }, value: { command: "node" } });
-  await writeLedger2(root, led);
-  assert.equal((await rows())["rules.switch"].ok, true, "no record while rules exist: nothing to switch (fail-open, no .env rule)");
-  fs.mkdirSync(path.dirname(W.switchPath(root)), { recursive: true });
-  const rec = (o) => fs.writeFileSync(W.switchPath(root), JSON.stringify({ at: ago(1), active: true, readMatcher: false, pendingLower: false, ...o }));
-  rec({});
-  assert.match((await rows())["rules.switch"].note, /^fails open/);
-  rec({ failed: true });
-  assert.equal((await rows())["rules.switch"].ok, false);
-  rec({});
-  // A 3.2.0 install's raise still recorded (orig with onFailure/timeout): repair puts it back.
-  const led2 = openLedger2ForWrite(root).ledger;
-  const tb = led2.items.find((i) => i.locator?.event === "tool.before");
-  tb.orig = { onFailure: "continue", timeout: 5, matcher: "Bash", had: { onFailure: true, timeout: true, matcher: true } };
-  await writeLedger2(root, led2);
-  assert.equal((await rows())["rules.switch"].ok, false);
-  assert.match((await rows())["rules.switch"].note, /3\.2\.0.*run repair/);
-  delete tb.orig;
-  await writeLedger2(root, led2);
-  // No .env rule left, Read still in: fine, and it says the next review takes it out.
-  writeGuards({ projects: {}, global: { rules: [] }, ruleCount: 0 }, { root });
-  rec({ active: false, pendingLower: true });
-  r = await rows();
-  assert.equal(r["rules.switch"].ok, true);
-  assert.match(r["rules.switch"].note, /next review in your own terminal/);
-  // Codex on Windows without its entry, while rules exist.
-  writeGuards({ projects: { p1: { roots: ["/w"], paused: false, rules: [{ id: 7, rule: { type: "literal", text: "x" } }] } }, global: { rules: [] }, ruleCount: 1 }, { root });
-  r = await rows({ platform: "win32" });
-  assert.equal(r["rules.codex-windows"].ok, false);
-  assert.equal(r["rules.limits"].note, RR.RULES_LIMITS);
-  for (const row of Object.values(r)) assert.doesNotMatch(row.note, LOWERING, row.code);
-  // The guard copy's version, as recorded.
-  D.writeGuard(root, { route: "clone", path: path.join(root, "ad-clone"), version: "9.9.9" });
-  assert.match((await rows())["rules.guard"].note, /^9\.9\.9 from .* \(ad's clone\)$/);
-});
 
-test("session start, daily while rules are paused: this project's pause or every project's; no command", async () => {
-  const { open } = await import("../src/memory/sqlite.mjs");
-  const { pausedReminder } = await import("../src/memory/reminder.mjs");
-  const { putSetting } = await import("../src/memory/l5-tables.mjs");
-  const h = await open({ dbPath: path.join(tmp(), "episodic.db") });
-  try {
-    const now = new Date(NOW);
-    assert.equal(pausedReminder(h, { projectId: "p1", now }), null, "nothing paused");
-    putSetting(h, "rules_paused", JSON.stringify({ all: null, projects: { p1: { at: ago(1), until: new Date(NOW + 3_600_000).toISOString() } } }), { now });
-    const line = pausedReminder(h, { projectId: "p1", product: "ad", now });
-    assert.match(line, /^ad: your rules are paused in this project until .* \(self-protection still applies\)$/);
-    assert.doesNotMatch(line, LOWERING);
-    assert.equal(pausedReminder(h, { projectId: "p1", now: new Date(NOW + 60_000) }), null, "once a day");
-    assert.equal(pausedReminder(h, { projectId: "p2", now: new Date(NOW + 120_000) }), null, "another project's live pause isn't this one's");
-    assert.equal(pausedReminder(h, { projectId: "p2", now: new Date(NOW + 2 * 86_400_000) }), null, "another project's pause");
-    assert.equal(pausedReminder(h, { projectId: "p1", now: new Date(NOW + 2 * 3_600_000) }), null, "the pause ended");
-    putSetting(h, "rules_paused", JSON.stringify({ all: { at: ago(0.5), until: null }, projects: {} }), { now });
-    assert.match(pausedReminder(h, { projectId: "p9", now: new Date(NOW + 120_000) }), /paused in every project until you resume them/, "a new pause is told at once");
-  } finally {
-    h.close();
-  }
-});
 
 test("the rule step's line prompt: Ctrl-C answers \"\" (no, or no change) instead of ending the run", { timeout: 10_000 }, async () => {
   const { PassThrough } = await import("node:stream");

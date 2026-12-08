@@ -138,40 +138,6 @@ test("review: a damaged 3.1.0 block with its env sub-table moves and goes; the u
   assert.equal(T.planTomlRemove(b.text, { entry: ENTRY, headerAdded: b.placement === "table" }).text, other);
 });
 
-test("review: 3.1.0 entries not moved yet run this version, and doctor names them", async () => {
-  const h = fs.mkdtempSync(path.join(os.tmpdir(), "ad-codex-legacy-"));
-  made.push(h);
-  fs.mkdirSync(path.join(h, ".cursor"));
-  const root = path.join(h, ".agent-daemon");
-  const env = { HOME: h, USERPROFILE: h, CODEX_HOME: path.join(h, ".codex-none"), CLAUDE_CONFIG_DIR: path.join(h, ".claude-none"), AD_ROOT: root, PATH: process.env.PATH };
-  const lines = [];
-  // An npx install of this version, with 3.1.0's current.json still there.
-  const RT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-  const pkg = fs.mkdtempSync(path.join(os.tmpdir(), "ad-fakepkg-"));
-  made.push(pkg);
-  fs.writeFileSync(path.join(pkg, "package.json"), JSON.stringify({ name: "agent-daemon-memory", version: "3.3.0" }));
-  fs.writeFileSync(path.join(pkg, "cli.mjs"), "// fake\n");
-  fs.mkdirSync(path.join(pkg, "bin"));
-  fs.writeFileSync(path.join(pkg, "bin", "hook.mjs"), "// fake\n");
-  fs.mkdirSync(path.join(pkg, "src", "memory", "launch"), { recursive: true });
-  for (const f of ["run.mjs", "dists.mjs"]) fs.copyFileSync(path.join(RT, "src", "memory", "launch", f), path.join(pkg, "src", "memory", "launch", f));
-  fs.mkdirSync(path.join(root, "memory"), { recursive: true });
-  fs.writeFileSync(path.join(root, "memory", "current.json"), JSON.stringify({ version: "3.1.0", path: path.join(root, "memory", "pkg", "3.1.0") }));
-  const ctx = makeContext({ env, home: h, root, resolve: () => null, out: (l) => lines.push(l), ask: async () => "", isTTY: () => false, noSetup: true, packageRoot: pkg });
-  assert.equal(await install({ ctx, hosts: ["cursor"], yes: true }), 0, lines.join("\n"));
-  const cur = JSON.parse(fs.readFileSync(path.join(root, "memory", "current.json"), "utf8"));
-  assert.equal(cur.version, "3.3.0");
-  assert.ok(fs.existsSync(path.join(cur.path, "cli.mjs")), "3.1.0's launcher imports <path>/cli.mjs");
-  // A v1 record still on 3.1.0's launcher: doctor says to move it.
-  const led = readLedger(root);
-  led.hosts.cursor.entry.args[1] = path.join(root, "memory", "bin", "launch.mjs");
-  fs.writeFileSync(path.join(root, "memory", "install-ledger.json"), JSON.stringify(led));
-  const { doctor } = await import("../src/memory-install/doctor.mjs");
-  lines.length = 0;
-  await doctor({ ctx, json: true });
-  const checks = JSON.parse(lines.at(-1));
-  assert.ok(checks.some((c) => c.code === "entry.legacy" && c.host === "cursor" && !c.ok));
-});
 
 test("review: an entry equal to ad's but in table form still moves to the inline line; no launcher, no entry", async () => {
   const table = `[mcp_servers.agent-daemon-memory]\ncommand = ${T.tomlString(ENTRY.command)}\nargs = [${ENTRY.args.map(T.tomlString).join(", ")}]\n`;

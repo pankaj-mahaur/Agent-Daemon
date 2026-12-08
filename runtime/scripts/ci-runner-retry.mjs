@@ -11,7 +11,7 @@
 //   - ok:        everything else
 // With --apply, a no-runner run of a PR or push (test.yml, skills-lint.yml) is cancelled
 // and re-run (`gh run rerun`, or `--failed` when some jobs already ran), at most
-// MAX_ATTEMPTS times. A release run (release-memory.yml, engine-upgrade.yml) is never
+// MAX_ATTEMPTS times. A release run (engine-upgrade.yml) is never
 // re-run here: its macOS and other legs are required, and re-dispatching a release is
 // the owner's call. It is reported with exit code 3 so the owner can dispatch again
 // (a run with 0 jobs published nothing, so that is not a duplicate publish).
@@ -20,7 +20,7 @@
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
-export const RELEASE_WORKFLOWS = ["release-memory.yml", "engine-upgrade.yml"];
+export const RELEASE_WORKFLOWS = ["engine-upgrade.yml"];
 export const MAX_ATTEMPTS = 3;
 
 const workflowFile = (run) => String(run.path || "").split("@")[0].split("/").pop();

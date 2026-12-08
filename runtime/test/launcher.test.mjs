@@ -14,7 +14,6 @@ import { fileURLToPath } from "node:url";
 const RUNTIME = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const D = await import("../src/memory/launch/dists.mjs");
 const { installLauncher, makeContext } = await import("../src/memory-install/install.mjs");
-const { build } = await import("../scripts/build-memory-package.mjs");
 const { PRODUCT } = await import("../src/product.mjs");
 
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), "ad-launcher-"));
@@ -224,83 +223,3 @@ test("--memory-only: the dispatcher skips ad's own non-memory steps (the probes 
 // A prompt ad's skill routing answers with advice (outside --memory-only).
 const ROUTE_PROMPT = "review this PR for security issues and write tests";
 const ROUTE_ADVICE = /review-slice|security-review|code-review|tdd/;
-
-test("every hook event runs from the built npm package through the launcher: valid JSON, exit 0, memory steps only", () => {
-  const out = fresh("pkg");
-  build({ out });
-  const home = fs.realpathSync.native(fresh("home"));
-  const root = path.join(home, ".agent-daemon");
-  const ctx = makeContext({ env: { ...process.env, HOME: home, USERPROFILE: home, AD_ROOT: root }, home, root, packageRoot: path.join(out, "dist"), viaLauncher: true, out: () => {} });
-  const entry = installLauncher(ctx);
-  assert.equal(entry.route, "npm");
-  for (const name of ["jsonc-parser", "smol-toml"]) assert.ok(fs.existsSync(path.join(entry.path, "node_modules", name, "package.json")), `${name} copied into the dist`);
-  // A second install of the same version leaves an intact copy in place (no window without
-  // one); L7: a file the copy never had makes it a changed copy, copied again.
-  const ino = fs.statSync(entry.hook).ino;
-  installLauncher(ctx);
-  assert.equal(fs.statSync(entry.hook).ino, ino, "not copied again");
-  fs.writeFileSync(path.join(entry.path, "kept.txt"), "x");
-  installLauncher(ctx);
-  assert.ok(!fs.existsSync(path.join(entry.path, "kept.txt")), "copied again");
-  const project = path.join(home, "work", "app");
-  fs.mkdirSync(path.join(project, ".git"), { recursive: true });
-  const env = { HOME: home, USERPROFILE: home, AD_ROOT: root, CLAUDE_PROJECT_DIR: project, AGENT_DAEMON_DISABLE_SWEEP: "1" };
-  for (const k of ["CLAUDE_CONFIG_DIR", "CODEX_HOME", "AD_MEMORY_DB", "AD_HOOK_HOST"]) env[k] = "";
-  const payloads = {
-    "tool.before": { hook_event_name: "PreToolUse", tool_name: "Bash", tool_input: { command: "ls" } },
-    "tool.after": { hook_event_name: "PostToolUse", tool_name: "Bash", tool_input: { command: "ls" }, tool_response: {} },
-    "prompt.submit": { hook_event_name: "UserPromptSubmit", prompt: ROUTE_PROMPT },
-    "session.start": { hook_event_name: "SessionStart", source: "startup" },
-    "session.end": { hook_event_name: "SessionEnd" },
-    stop: { hook_event_name: "Stop" },
-    "subagent.stop": { hook_event_name: "SubagentStop", last_assistant_message: "done" },
-    "skill.use": { hook_event_name: "PreToolUse", tool_name: "Skill", tool_input: {} },
-    "bash.guard": { hook_event_name: "PreToolUse", tool_name: "Bash", tool_input: { command: "git commit --no-verify -m x" } },
-    "mcp.audit": { hook_event_name: "PreToolUse", tool_name: "mcp__x__y", tool_input: {} },
-  };
-  for (const [event, payload] of Object.entries(payloads)) {
-    for (const host of ["claude-code", "codex"]) {
-      const r = run(root, ["hook", event, "--host", host], { input: JSON.stringify({ session_id: `e-${event}`, cwd: project, ...payload }), env });
-      assert.equal(r.code, 0, `${event} ${host}: ${r.err}`);
-      assert.doesNotThrow(() => json(r.out), `${event} ${host}: ${r.out}`);
-      assert.doesNotMatch(r.err, /Cannot find module|ERR_MODULE_NOT_FOUND|routing-map/, `${event} ${host}`);
-      // Memory only (the probes above show both would speak otherwise).
-      if (event === "prompt.submit") assert.doesNotMatch(r.out, ROUTE_ADVICE, r.out);
-      if (event === "bash.guard") assert.deepEqual(json(r.out) ?? {}, {}, "no guard under --memory-only");
-    }
-  }
-  // A CLI verb runs the dist's CLI, parsers included.
-  const doc = run(root, ["doctor", "--json"], { env });
-  assert.doesNotMatch(doc.err, /Cannot find (module|package)/, doc.err);
-  assert.doesNotThrow(() => json(doc.out), doc.out.slice(0, 200));
-});
-
-test("the clone route: the checkout registered as is, its CLI started through the launcher", () => {
-  const home = fresh("clone-home");
-  const root = path.join(home, ".agent-daemon");
-  const ctx = makeContext({ env: { ...process.env, HOME: home, USERPROFILE: home, AD_ROOT: root }, home, root, packageRoot: RUNTIME, viaLauncher: false, out: () => {} });
-  const entry = installLauncher(ctx);
-  assert.equal(entry.route, "clone");
-  assert.equal(entry.path, RUNTIME);
-  assert.ok(!fs.existsSync(path.join(root, "memory", "dist")), "no copy of a checkout");
-  const r = run(root, ["help"]);
-  assert.equal(r.code, 0, r.err);
-  assert.match(r.out, new RegExp(`^${PRODUCT.package}: `));
-});
-
-test("old npm copies are pruned after the new one is registered, the newest other version kept", () => {
-  const home = fresh("prune-home");
-  const root = path.join(home, ".agent-daemon");
-  const distDir = path.join(root, "memory", "dist");
-  for (const v of ["0.1.0", "0.2.0"]) {
-    fs.mkdirSync(path.join(distDir, v, "bin"), { recursive: true });
-    fs.writeFileSync(path.join(distDir, v, "bin", "hook.mjs"), "");
-    D.registerDist(D.distsFile(root), { path: path.join(distDir, v), version: v, route: "npm", hook: path.join(distDir, v, "bin", "hook.mjs") });
-  }
-  const out = fresh("pkg");
-  build({ out });
-  const ctx = makeContext({ env: { ...process.env, HOME: home, USERPROFILE: home, AD_ROOT: root }, home, root, packageRoot: path.join(out, "dist"), viaLauncher: true, out: () => {} });
-  installLauncher(ctx);
-  assert.deepEqual(fs.readdirSync(distDir).sort(), ["0.2.0", ctx.version].sort());
-  assert.deepEqual(D.readDists(D.distsFile(root)).dists.map((d) => d.version).sort(), ["0.2.0", ctx.version].sort());
-});

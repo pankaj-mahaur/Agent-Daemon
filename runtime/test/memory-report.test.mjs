@@ -83,33 +83,3 @@ test("rows stamped by SQLite (YYYY-MM-DD HH:MM:SS) on the window's first day cou
   // The window starts 2026-10-12T12:00:00Z (7 days before NOW): 13:00 that day is inside.
   assert.equal(memoryReport(h, { keys: [key], days: 7, now: NOW }).feedback.useful, 1);
 });
-
-test("ad memory report runs from the CLI, with --json", async () => {
-  const proj = path.join(HOME, "work", "shop-app");
-  await fs.mkdir(path.join(proj, ".git"), { recursive: true });
-  const run = (args) =>
-    new Promise((resolve) => {
-      const c = spawn(process.execPath, [CLI, "memory", "report", ...args, "--cwd", proj], { env: process.env, stdio: ["ignore", "pipe", "pipe"] });
-      let out = "";
-      c.stdout.on("data", (d) => (out += d));
-      c.stderr.on("data", (d) => (out += d));
-      c.on("close", (code) => resolve({ code, out }));
-    });
-  const plain = await run([]);
-  assert.equal(plain.code, 0, plain.out);
-  assert.match(plain.out, /Memory report — last 30 days, this project/);
-  const json = await run(["--json", "--days", "7"]);
-  assert.equal(JSON.parse(json.out.trim()).days, 7);
-  const shared = await run(["--share"]);
-  assert.match(shared.out, /one project/);
-  assert.ok(!shared.out.includes("shop-app") && !shared.out.includes(HOME));
-  // The package's own command.
-  const pkg = await new Promise((resolve) => {
-    const c = spawn(process.execPath, [path.join(path.dirname(CLI), "memory-install", "cli.mjs"), "report", "--share"], { cwd: proj, env: process.env, stdio: ["ignore", "pipe", "pipe"] });
-    let out = "";
-    c.stdout.on("data", (d) => (out += d));
-    c.on("close", (code) => resolve({ code, out }));
-  });
-  assert.equal(pkg.code, 0);
-  assert.match(pkg.out, /Memory report — last 30 days, one project/);
-});

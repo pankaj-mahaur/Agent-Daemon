@@ -274,20 +274,6 @@ test("the weekly line reads the rule-events log only when it may show", async ()
   assert.equal(reads, 1);
 });
 
-test("the doctor nudge: day 6 nothing, day 7 the feedback thread; epoch dates and no ledger ignored", async () => {
-  const { feedbackNudge } = await import("../src/memory-install/feedback-nudge.mjs");
-  const { writeFileSync } = await import("node:fs");
-  const root = path.join(ROOT, "adroot");
-  mkdirSync(path.join(root, "memory"), { recursive: true });
-  assert.equal(feedbackNudge(root, { now: NOW }), null, "no ledger");
-  const { ledgerPath } = await import("../src/memory-install/ledger.mjs");
-  const write = (hosts) => writeFileSync(ledgerPath(root), JSON.stringify({ schemaVersion: 1, hosts }));
-  write({ cursor: { driver: "cli", installedAt: "1970-01-01T00:00:00.000Z" } });
-  assert.equal(feedbackNudge(root, { now: NOW }), null, "an epoch date is not an install");
-  write({ cursor: { driver: "cli", installedAt: "2026-11-12T12:00:01.000Z" } });
-  assert.equal(feedbackNudge(root, { now: NOW + 0 }), null, "6 days");
-  assert.match(feedbackNudge(root, { now: Date.parse("2026-11-19T12:00:01.000Z") }), /github\.com\/pankaj-mahaur\/Agent-Daemon\/discussions/);
-});
 
 test("with rules present: report --json carries both the rules section and the weeks, and their asked/stopped agree; the share link stays counts only", async () => {
   const { reportCommand } = await import("../src/memory/report.mjs");

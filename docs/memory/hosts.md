@@ -67,44 +67,6 @@ A host gets skills only when ad's memory is installed there. A skill you accepte
 - **Agent Plugins hosts** start the server in the plugin's folder. It never binds to that folder, or to a repository around it, so it serves no notes unless the host passes a project.
 - **The installer's VS Code entry** goes in `~/.copilot/mcp-config.json`, which the Copilot CLI reads too: there the server runs with `--host vscode` as well. A `~/.copilot` folder made by the CLI alone also counts as VS Code being installed.
 
-## Building the packages
+## Building and releasing them
 
-```bash
-node runtime/scripts/build-host-packages.mjs --out <dir>              # every target
-node runtime/scripts/build-host-packages.mjs --out <dir> --target claude-code
-```
-
-- **What gets written:**
-  - `<dir>/claude-code`: a marketplace repository tree.
-  - `<dir>/agent-plugin/agent-daemon-memory`: the Agent Plugins folder.
-  - `<dir>/cursor/agent-daemon-memory`: the Cursor plugin folder.
-  - `<dir>/gemini`: an extension repository tree (the manifest at its root, as Gemini's gallery needs).
-- **The output folder** must be empty or one this script made before (it marks it); it is never the repository, your home folder or a drive root.
-- **The `server/` folder** carries only the memory server, the hook runner and what they import: Node built-ins, nothing to install.
-- **Versions:** every manifest carries the package version, which must equal the runtime's.
-- **Checked by `runtime/test/host-packages.test.mjs`:**
-  - the Agent Plugins manifests against the vendored 1.0.0 schemas;
-  - Claude Code's rules;
-  - one version everywhere;
-  - no personal or test files;
-  - the built server answering both protocol shapes;
-  - the guard against unexpanded variables;
-  - the duplicate guard;
-  - Cursor's closed manifest and no `${PLUGIN_ROOT}` anywhere in its package;
-  - Gemini's manifest at the root with its own path variables.
-
-## Releasing them
-
-`.github/workflows/release-memory.yml` runs only when the owner dispatches it.
-
-- **The build is one script**, `runtime/scripts/release-memory-build.mjs --out <empty folder>`, so running it locally is a dry run of the job (it needs `npm`, `zip` and the npm registry for the SBOM; `--no-sbom` stays offline).
-- **A dry run** (the default) builds and checks everything and uploads the artifacts with `SHA256SUMS`: the npm tarball and its SBOM (CycloneDX, from a scratch install of that tarball), `tools-list.json` (the sha256 of each shipped server's `tools/list` per host and capture mode, which must match the reviewed `runtime/test/fixtures/tools-list.golden.json`: after changing a tool's text, review it and run `node runtime/scripts/tools-list.mjs --out runtime/test/fixtures/tools-list.golden.json`), and the ZIPs for Agent Plugins, Cursor, the Claude Code marketplace (exec-form hooks), the same marketplace with command-string hooks (for Claude Code before 2.1.314), the product repository and the Gemini extension. It publishes nothing.
-- **Inputs:** `dist_tag` (`beta`, the default, or `latest`). The launch publishes its new version straight to `latest` (a prerelease version is refused there); the workflow never moves a tag onto an already-published version, which trusted publishing doesn't cover.
-- **Two gates on every run:** the release name (`agent-daemon-memory` is final; a retired name or a half-done rename in `runtime/src/product.mjs` fails, `runtime/scripts/release-name-gate.mjs`) and the flows check (F1r, `runtime/scripts/release-flows-check.mjs`: a beta, RC or launch build whose artifacts hold anything of the flows layer fails).
-- **A real run** publishes from the `release-memory` environment (npm's trusted publisher is bound to it; it has no required reviewer, so the dispatch is the approval). Then it:
-  - checks the downloads against `SHA256SUMS` and runs `npm publish --provenance --tag <dist_tag>` through npm's trusted publisher (this repository, `release-memory.yml`, environment `release-memory`; set on the package's npm settings page), so no npm token is stored;
-  - pushes the product repository's tree (the marketplace and a README for every host) to `PRODUCT_REPO` (deploy key `PRODUCT_DEPLOY_KEY`), the command-string marketplace to `MEMORY_MARKETPLACE_REPO` (where 3.1.0's plugin users update from; `MARKETPLACE_DEPLOY_KEY`), and the Gemini extension to `MEMORY_GEMINI_REPO` (`GEMINI_DEPLOY_KEY`);
-  - creates the GitHub release `memory-v<version>` with every artifact, not marked Latest (that badge stays on ad's own release).
-
-  A target that isn't configured is skipped with a notice.
-- `runtime/test/release-memory-workflow.test.mjs` keeps it that way: dispatch only, a dry run by default, the name gate, the flows check (with `release-flows-check.test.mjs`), inputs only through the environment, publishing only behind the environment, and every artifact built by the script.
+The packages, the plugins and their release are no longer in this repository: they are built, tested and published from [pankaj-mahaur/agent-daemon-memory](https://github.com/pankaj-mahaur/agent-daemon-memory), by its own release workflow (dry run by default, npm trusted publishing, GitHub releases there). ad depends on that package, pinned to a git sha in `runtime/package.json`.
