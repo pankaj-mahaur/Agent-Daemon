@@ -40,7 +40,7 @@ test("the hash sees a description, a schema or the order changing; key order ins
   assert.deepEqual(compareLists({ hashes: { "a/b": "1" } }, { hashes: { "a/b": "2", "c/d": "3" } }), ["a/b: 2 → 1", "c/d: 3 → (none)"]);
 });
 
-test("the plugin's built server lists exactly the reviewed tools", async () => {
+test("the plugin's built server lists exactly the reviewed tools", { skip: "stage 5: ad no longer builds the plugin server (B1 shim over the package); stage 5a deletes build-host-packages" }, async () => {
   const { build, NAME } = await import("../scripts/build-host-packages.mjs");
   const { built } = build({ out: path.join(TMP, "out"), targets: ["claude-code"] });
   const got = await toolsList({ server: path.join(built["claude-code"], "plugins", NAME, "server", "server.mjs") });

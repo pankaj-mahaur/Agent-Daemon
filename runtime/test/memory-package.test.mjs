@@ -26,7 +26,9 @@ const tmp = (p) => {
   return d;
 };
 
-test("the closure reaches no engine, harness or TUI code, and only allowed packages", () => {
+const B1_BUILDER = "stage 5: memory-server.mjs is a shim over the package (B1); ad no longer builds the memory package, and stage 5a deletes these builders";
+
+test("the closure reaches no engine, harness or TUI code, and only allowed packages", { skip: B1_BUILDER }, () => {
   const c = closure();
   assert.deepEqual(c.problems, []);
   assert.ok(c.files.includes("src/mcp/memory-server.mjs") && c.files.includes("src/memory-install/install.mjs"));
@@ -63,7 +65,7 @@ test("the hook paths need no npm package but the optional SQLite driver, and no 
   for (const f of ["src/hooks/tool-before.mjs", "src/hooks/routes.mjs", "src/memory/no-migrate.mjs"]) assert.ok(c.files.includes(f), f);
 });
 
-test("npm pack: only dist/, README, LICENSE and package.json; no install scripts; no native dependency", () => {
+test("npm pack: only dist/, README, LICENSE and package.json; no install scripts; no native dependency", { skip: B1_BUILDER }, () => {
   const out = tmp("ad-pkg-");
   build({ out });
   const pkg = JSON.parse(fs.readFileSync(path.join(out, "package.json"), "utf8"));
@@ -84,7 +86,7 @@ test("npm pack: only dist/, README, LICENSE and package.json; no install scripts
   assert.equal(Object.keys(pkg.bin ?? {})[0] ?? pkg.name, PRODUCT.bin);
 });
 
-test("the built package's `mistakes` (L4a, read-only): the consent screen names the npm command, nothing is read", () => {
+test("the built package's `mistakes` (L4a, read-only): the consent screen names the npm command, nothing is read", { skip: B1_BUILDER }, () => {
   const out = tmp("ad-pkg-mistakes-");
   build({ out });
   // The physical path: the CLI's cwd is what hosts record (macOS /private/var).
@@ -158,7 +160,7 @@ function run(cmd, args, { env, input, cwd }) {
   });
 }
 
-test("install through the built package: the copy it registers serves through the stable launcher", async () => {
+test("install through the built package: the copy it registers serves through the stable launcher", { skip: B1_BUILDER }, async () => {
   const out = tmp("ad-pkg-run-");
   build({ out });
   // npx installs the parsers next to the package; the copy it installs has none.

@@ -79,6 +79,12 @@ async function log(event, message) {
   }
 }
 
+// The last resort stays ad's (B1 stage 5b): it runs when the package can't be imported
+// or fails, so it can't come from the package, whose ./hooks entry has no separate check.
+// It pins hooks/{tool-before,self-protect,self-protect-state,self-protect-words,guards,
+// host-capabilities,hook-log,io,allow-once,rule-events,git-branch,git-root,tmux-sessions},
+// rules/{match,neutral,paths,policy,shell,branches}, memory/host-ids, security/secret-patterns,
+// product and ad-root: stage 5 keeps these files.
 /** tool.before without the package: ad's own check, failing open with the notice. → {text} */
 async function lastResort(text, opts) {
   const tb = await import("./tool-before.mjs");
