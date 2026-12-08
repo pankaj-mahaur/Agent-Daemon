@@ -8,6 +8,7 @@
 // TTY flag is handed through: the gates read the real process.
 
 import fs from "node:fs/promises";
+import { existsSync } from "node:fs";
 import path from "node:path";
 import { adRoot } from "../ad-root.mjs";
 import { memory } from "../memory-api.mjs";
@@ -105,8 +106,12 @@ export function decisionRecorder(token) {
 /**
  * onSkillProposal for review.interactive: shows the proposal, asks, and returns
  * { decision, apply } (or "skip"). `question` must be the same `ask` the review uses.
+ * The review itself asks the user to type the decision and takes the token, then moves the
+ * file (accept: to applied/; reject: deleted, put back if apply throws) before apply runs,
+ * so apply works on where the file is then. `typed`: ad asks for the typed accept itself
+ * (`ad review --accept <file>`, where no package review runs).
  */
-export function skillProposalHandler({ cwd, question, out, color = false }) {
+export function skillProposalHandler({ cwd, question, out, color = false, typed = false }) {
   return async ({ file, content }) => {
     let p = await showSkill({ file, content, cwd, out, color });
     let decision = null;
@@ -124,6 +129,8 @@ export function skillProposalHandler({ cwd, question, out, color = false }) {
         decision,
         apply: async ({ token }) => {
           const { rejectSkillProposal } = await import("./library.mjs");
+          // The review deleted it from the queue: filed in rejected/ from what the user read.
+          if (!existsSync(file)) await fs.writeFile(file, content);
           out(`✗ rejected — kept in ${await rejectSkillProposal(file, { recordDecision: decisionRecorder(token) })}`);
         },
       };
@@ -136,12 +143,15 @@ export function skillProposalHandler({ cwd, question, out, color = false }) {
       p = await showSkill({ file, content, cwd, out, color, lessonSkill });
     }
     if (!p.ok) return { decision: "skip", note: p.text };
-    if (!(await confirm(question, "accept"))) return { decision: "skip", note: "not confirmed" };
+    if (typed && !(await confirm(question, "accept"))) return { decision: "skip", note: "not confirmed" };
     return {
       decision,
       apply: async ({ token }) => {
         const { applySkillProposal } = await import("./library.mjs");
-        const r = await applySkillProposal(file, {
+        // The review has moved it to applied/ already (ad's --accept leaves it in place).
+        const applied = path.join(path.dirname(path.dirname(file)), "applied", path.basename(file));
+        const at = existsSync(file) ? file : applied;
+        const r = await applySkillProposal(at, {
           cwd,
           lessonSkill,
           // Applied only if the proposal and the skill are still what the user was shown.
@@ -189,7 +199,7 @@ export async function acceptSkillByFlag(entry, { cwd, question, out }) {
     return 2;
   }
   const content = await fs.readFile(entry.file, "utf8");
-  const said = await skillProposalHandler({ cwd, question: async (q) => (/^\[a\]ccept/.test(q) ? "a" : question(q)), out })({ name: entry.name, file: entry.file, content });
+  const said = await skillProposalHandler({ cwd, question: async (q) => (/^\[a\]ccept/.test(q) ? "a" : question(q)), out, typed: true })({ name: entry.name, file: entry.file, content });
   if (!said || said === "skip" || said.decision !== "accept") {
     if (said?.note) out(`· ${said.note} — left queued`);
     return 1;

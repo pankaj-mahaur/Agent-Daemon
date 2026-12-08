@@ -54,16 +54,21 @@ test("a skill proposal: shown, then skip leaves it queued; edit is refused", asy
   assert.ok(existsSync(s.file));
 });
 
-test("accept needs the typed confirmation; apply writes the outcome in place and publishes", async () => {
+test("accept: ad's typed accept only where no package review asks; apply works on the moved file", async () => {
   const s = await setup();
   const out = [];
-  const not = await host.skillProposalHandler({ cwd: s.cwd, question: answers("a", "nope"), out: (l) => out.push(l) })({ file: s.file, content: s.content });
+  // ad review --accept <file>: ad asks for the typed accept itself.
+  const not = await host.skillProposalHandler({ cwd: s.cwd, question: answers("a", "nope"), out: (l) => out.push(l), typed: true })({ file: s.file, content: s.content });
   assert.deepEqual(not, { decision: "skip", note: "not confirmed" });
-  const said = await host.skillProposalHandler({ cwd: s.cwd, question: answers("a", "accept"), out: (l) => out.push(l) })({ file: s.file, content: s.content });
+  // In review.interactive the package asks for it: the handler only decides.
+  const said = await host.skillProposalHandler({ cwd: s.cwd, question: answers("a"), out: (l) => out.push(l) })({ file: s.file, content: s.content });
   assert.equal(said.decision, "accept");
+  // The package moves the file to applied/ before apply.
+  const applied = path.join(s.cwd, ".agent-daemon", "applied", path.basename(s.file));
+  await fs.mkdir(path.dirname(applied), { recursive: true });
+  await fs.rename(s.file, applied);
   await said.apply({ decision: "accept", token: null });
-  // The package moves the file to applied/ next: here it still sits in proposed/, with the outcome.
-  assert.match(readFileSync(s.file, "utf8"), /^resolved: accepted$/m);
+  assert.match(readFileSync(applied, "utf8"), /^resolved: accepted$/m);
   assert.match(readFileSync(path.join(s.installed, "SKILL.md"), "utf8"), /\(B\)/);
   assert.match(out.join("\n"), /accepted and published/);
 });
@@ -73,6 +78,7 @@ test("reject: apply files the proposal in rejected/ (kept as evidence)", async (
   const out = [];
   const said = await host.skillProposalHandler({ cwd: s.cwd, question: answers("r"), out: (l) => out.push(l) })({ file: s.file, content: s.content });
   assert.equal(said.decision, "reject");
+  await fs.unlink(s.file); // the package deletes it from the queue before apply
   await said.apply({ decision: "reject", token: null });
   assert.ok(!existsSync(s.file));
   assert.ok(existsSync(path.join(s.cwd, ".agent-daemon", "rejected", path.basename(s.file))));
