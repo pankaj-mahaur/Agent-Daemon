@@ -688,6 +688,9 @@ export function judgeState(f, s, cwd, cwdKnown, { inlineCode = () => null } = {}
     for (const word of fileWords(rest)) write(word);
     return out;
   }
+  // Shell builtins that only set variables (`export PATH=~/bin:$PATH`): no file is written.
+  // (Their redirects were judged above; startup variables and ad's marker are checked elsewhere.)
+  if (/^(?:export|declare|typeset|readonly|local)$/.test(prog)) return out;
   // Any other program: a protected path in its argv (positional or option value) is a write.
   for (const word of fileWords(args)) write(word);
   return out;

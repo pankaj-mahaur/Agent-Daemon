@@ -626,3 +626,32 @@ test("mutation checks: wrappers, remote input text, an unread tail, Codex's quot
   // an arithmetic << has no terminator: not a heredoc
   assert.equal(spOn("echo $((1<<4)); ad doctor")?.decision ?? "allow", "allow");
 });
+
+test("self-protect: harmless run-time values and env assignments pass; real writes still stop", () => {
+  const ex = 'export PATH=~/.local/share/mise/installs/node/22.23.4/bin:$PATH; cd /tmp/s/wtp4/mobile-v2 && rm -rf ../../exp-dev && env -u EXPO_PUBLIC_API_URL CI=1 timeout 900 npx expo export --platform android --dev --output-dir /tmp/s/exp-dev > /tmp/s/exp-dev.log 2>&1; echo exit $?; F=$(find /tmp/s/exp-dev -name "*.js" -path "*android*" | head -1); for w in a.b.c "x/y/z" "expo-task" "Background reads"; do printf "%s %s\\n" "$w" "$(grep -c -a "$w" $F)"; done';
+  const table = [
+    [ex, null],
+    ["export PATH=~/.local/bin:$PATH", null],
+    ["declare -x GOPATH=~/go:$GOPATH", null],
+    ["cd /tmp/x && rm -rf ../../exp-dev", null],
+    ["gh run watch 123 -R owner/repo --interval 60", null],
+    ["gh run view 123 --log-failed", null],
+    ["npm test > /tmp/s/x.log 2>&1", null],
+    ["F=$(find /tmp/x -name a | head -1); grep -c a $F", null],
+    ["rm -rf ~/.agent-daemon", "deny"],
+    ["cd ~ && rm -rf .agent-daemon", "deny"],
+    ['cd "$HOME" && rm -rf .claude', "deny"],
+    ["X=$(echo ~/.agent-daemon); rm -rf $X", "ask"],
+    ["echo x > ~/.claude/settings.json", "ask"],
+    ["export X=1 > ~/.claude/settings.json", "ask"],
+    ["export X=$(rm -rf ~/.agent-daemon)", "deny"],
+    ["export BASH_ENV=/tmp/x", "ask"],
+    ["unset AD_TOOL_SHELL", "deny"],
+    ["env -u AD_TOOL_SHELL node x", "deny"],
+    ["export AD_TOOL_SHELL=", "deny"],
+    ["declare -x AD_TOOL_SHELL=", "deny"],
+    ["cd /tmp && rm -rf ~/.codex/hooks.json", "ask"],
+    ["sed -i s/a/b/ ~/.claude/settings.json", "ask"],
+  ];
+  for (const [command, want] of table) assert.equal(sp(command)?.decision ?? null, want, command);
+});
