@@ -96,11 +96,19 @@ const RECORDERS = { memory_record_correction: "correction", memory_record_learni
 // The in-flight promise is cached, so concurrent first calls resolve once.
 let SCOPE_PROMISE = null;
 function memoryScope() {
-  SCOPE_PROMISE ??= bindScope();
+  // A failed bind (a newer store, a locked one) is tried again on the next call.
+  SCOPE_PROMISE ??= bindScope().catch((e) => {
+    SCOPE_PROMISE = null;
+    throw e;
+  });
   return SCOPE_PROMISE;
 }
 async function bindScope() {
-  const handle_ = await db();
+  // A store owned by a newer ad: bind without it (record tools journal instead).
+  const handle_ = await db().catch((e) => {
+    if (e?.code === "AD_STORE_NEWER") return null;
+    throw e;
+  });
   const collides = handle_ ? (key, dir) => slugCollides(handle_, key, dir) : undefined;
   let scope;
   if (process.argv.includes("--allow-cross-project")) scope = { kind: "cross-project", dir: null, keys: null, source: "--allow-cross-project" };

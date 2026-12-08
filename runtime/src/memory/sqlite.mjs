@@ -405,12 +405,25 @@ export async function schemaState(dbPath = defaultDbPath(), { env = process.env,
   }
 }
 
+/** A store written by a newer ad: this code must not open, migrate or write it. */
+export class StoreNewerError extends Error {
+  constructor(dbPath, version, expected = SCHEMA_VERSION) {
+    super(`the memory store at ${dbPath} is schema v${version}, newer than this ad's v${expected}: update ad to use it (nothing was changed)`);
+    this.name = "StoreNewerError";
+    this.code = "AD_STORE_NEWER";
+    this.version = version;
+    this.expected = expected;
+  }
+}
+
 /**
- * Open (or create) the store. In a process the hook dispatcher started
+ * Open (or create) the store. A store at a newer schema version throws
+ * StoreNewerError before anything is written. In a process the hook dispatcher started
  * (AD_HOOK_NO_MIGRATE=1, or opts.noMigrate) it opens only a store already at
  * SCHEMA_VERSION and otherwise returns null without touching it, so the hook
  * buffers instead (memory/no-migrate.mjs: the upgrade runs detached).
- * opts.defer: what to do with the schemaState instead (tests).
+ * opts.defer: what to do with the schemaState instead (tests); opts.skipPrecheck:
+ * skip the read-only check, leaving only the in-connection one (tests: the race).
  */
 export async function open(opts = {}) {
   const dbPath = opts.dbPath || defaultDbPath();
@@ -421,6 +434,11 @@ export async function open(opts = {}) {
       await defer(s);
       return null;
     }
+  } else if (!opts.skipPrecheck && existsSync(dbPath)) {
+    // Read-only check first: SCHEMA and the migrations below write, and an older
+    // ad must never touch a newer store.
+    const s = await schemaState(dbPath);
+    if (s.state === "newer") throw new StoreNewerError(dbPath, s.version, s.expected);
   }
   await fs.mkdir(path.dirname(dbPath), { recursive: true });
 
@@ -435,6 +453,15 @@ export async function open(opts = {}) {
       // Freed pages are zeroed, so a forgotten note's text doesn't linger in them
       // (memory/purge.mjs). A per-connection setting: every opener sets it.
       raw.exec("PRAGMA secure_delete = ON");
+      // Again on this connection, right before the first write: a newer ad may have
+      // upgraded the store since the read-only check.
+      let current = null;
+      try {
+        current = raw.prepare("SELECT MAX(version) AS v FROM schema_version").get()?.v ?? null;
+      } catch (e) {
+        if (!/no such table/i.test(String(e?.message))) throw e;
+      }
+      if (current != null && Number(current) > SCHEMA_VERSION) throw new StoreNewerError(dbPath, Number(current));
       raw.exec(SCHEMA);
       // Run migrations AFTER SCHEMA exec. Each migration is idempotent + safe to
       // re-run on already-migrated DBs.

@@ -150,7 +150,19 @@ export async function captureExplicit({ kind, fields, scope, host = null, mode =
   if (secret) return { status: "rejected-secret", message: TEXTS.secret(secret.kind) };
   if (!text) throw new Error("nothing left to save once private parts were removed.");
 
-  const handle = await db();
+  let handle;
+  try {
+    handle = await db();
+  } catch (e) {
+    if (e?.code !== "AD_STORE_NEWER") throw e;
+    // A newer ad owns the store: hold the note in the project's journal, as hooks do;
+    // that version drains it. An agent's words: the speaker is the agent.
+    const { appendLearnings } = await import("../hooks/journal.mjs");
+    const entry = { type: kind === "correction" ? "correction" : "pattern", text, evidence_quote: evidence, evidence_speaker: "agent", source_speaker: "agent", scope: "project", tags: ["mcp"] };
+    const w = await appendLearnings({ cwd: scope.dir, entries: [entry] });
+    if (!w.ok) throw e;
+    return { status: "journaled", message: "The memory store belongs to a newer ad: saved to this project's journal; update ad to add it." };
+  }
   if (!handle) throw new Error("Memory store unavailable (better-sqlite3 not installed). Run ad doctor.");
   if (mode === "auto" && hooksActive(handle, host, scope.keys, now)) return { status: "hooks-active", message: TEXTS.hooksActive };
 
