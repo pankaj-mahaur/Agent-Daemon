@@ -755,13 +755,18 @@ export async function cmdTui(opts = {}) {
         return (await session.engine.files.search(q, [cwd], { token: "ad-mention" })).map((f) => f.path);
       },
       gitDiff: () => gitDiff(cwd),
-      // The user's own words: stored active in this project (never global).
+      // The user's own words: stored active in this project (never global), through the memory
+      // package's review gate (a token from this terminal). ad tui can't ask for a dialog code, so
+      // where one is needed the package's refusal is shown; a secret is refused, not redacted.
       remember: opts.memory === false ? undefined : async (text) => {
-        const { insertLearning, projectSlug } = await import("../memory/episodic.mjs");
-        const { redactSecrets } = await import("../security/secret-patterns.mjs");
-        const r = redactSecrets(text);
-        await insertLearning({ category: "pattern", text: r.text, projectSlug: projectSlug(cwd), confidence: 0.9, evidence: "ad tui /remember", tags: ["remember"], origin: "user" });
-        return r;
+        const { memory } = await import("../memory-api.mjs");
+        const mem = memory();
+        const gate = await mem.review.token({ ask: async () => null, out: () => {} });
+        if (!gate?.token) throw new Error(`/remember: ${gate?.refused ?? "this needs your own terminal."}`);
+        const r = await mem.review.remember(gate.token, text, { cwd });
+        if (r.status === "accepted" || r.status === "accepted-before") return { text, kinds: [] };
+        const why = { quarantined: "held for review (it reads like an instruction)", "refused-secret": "not saved: it holds a secret", empty: "nothing to save", "too-long": "too long to save" }[r.status] ?? r.status;
+        throw new Error(`/remember: ${why}.`);
       },
       ad,
       // /fallback (P4.4): ~/.agent-daemon/fallback.json, ad's own accounts and catalogs.

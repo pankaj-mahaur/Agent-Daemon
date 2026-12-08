@@ -12,7 +12,6 @@ import { existsSync } from "node:fs";
 import path from "node:path";
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { buildUserRepresentation, representationToMarkdown } from "./memory/episodic.mjs";
 import { hookProjectKeys } from "./memory/scope.mjs";
 import { drainJournal } from "./hooks/journal-drain.mjs";
 import { neutralizeMemoryFile } from "./digest/sanitize.mjs";
@@ -290,8 +289,11 @@ export async function runSessionStart(opts) {
   if (deliver) {
     try {
       // Global facts and notes only: this project's learnings come through the brief, tagged.
-      const profile = await buildUserRepresentation({ projectKeys: memKeys, scope: "global" });
-      const md = representationToMarkdown(profile, { compact: true, neutralize: (t) => safeNoteText(t) });
+      // Through the memory package: the global notes as this project sees them, rendered as here.
+      const { memory } = await import("./memory-api.mjs");
+      const user = memory().user;
+      const profile = await user.representation({ cwd: opts.cwd, scope: "global" });
+      const md = profile ? await user.representation({ cwd: opts.cwd, scope: "global", format: "markdown", compact: true, safeText: true }) : "";
       if (md) {
         profileText = `## How this user works\n\n${UNTRUSTED_LINE}\n\n${md}`;
         profileItems = profile.items ?? [];

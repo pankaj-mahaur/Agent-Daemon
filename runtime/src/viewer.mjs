@@ -78,10 +78,14 @@ export async function gatherViewerData() {
        FROM learnings WHERE ${acceptedSql()} AND COALESCE(applied_to, '') NOT LIKE 'quarantined%'
       ORDER BY created_at DESC LIMIT 200`
   );
-  const proposals = safeAll(
-    `SELECT id, kind, title, status, created_at
-       FROM proposals ORDER BY created_at DESC LIMIT 50`
-  );
+  // Proposals through the memory package's reader (newest first). Sessions and learnings stay
+  // on SQL: the package's readers have no edits count, no cross-project learnings list and no
+  // derivation/observed/retrieval columns, which this page shows.
+  let proposals = [];
+  try {
+    const { memory } = await import("./memory-api.mjs");
+    proposals = (await memory().proposals.list({ limit: 50 })).map((p) => ({ id: p.id, kind: p.kind, title: p.title, status: p.status, created_at: p.createdAt }));
+  } catch { /* keep empty */ }
   let routes = { rows: [], totals: { advised: 0, followed: 0, diverged: 0, ignored: 0 }, constraintOverrides: 0 };
   try { routes = await routeAdviceStats({ days: 30 }); } catch { /* keep empty */ }
 
