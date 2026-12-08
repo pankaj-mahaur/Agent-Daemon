@@ -19,6 +19,8 @@ npm link          # optional: puts `ad` on your PATH
 cd runtime/node_modules/better-sqlite3 && npx prebuild-install
 ```
 
+**The memory package.** `agent-daemon-memory` comes from its public GitHub repo, pinned to one commit (no login needed; `npm ci` fetches it over HTTPS). ad may import it only through its exports map (`.`, `/api`, `/hooks`, `/mcp`, `/cli`, `/package.json`); `node runtime/scripts/check-memory-imports.mjs` fails on any deeper path, and `runtime/test/memory-dependency.test.mjs` checks the API version and that both sides use the same store schema. To move the pin, change the commit in `runtime/package.json`, run `npm install` in `runtime/`, and keep `SCHEMA_VERSION` in `runtime/src/memory/sqlite.mjs` equal to the package's.
+
 A test that fails loading it (`invalid ELF header`, `NODE_MODULE_VERSION`, `Could not locate the bindings file`) is a setup problem, not your change. A git worktree has no `runtime/node_modules` of its own: run the same steps in its `runtime/`.
 
 Verify:
