@@ -185,11 +185,6 @@
       "reason": "generated from upstream's slash_command.rs (scripts/codex-slash.mjs); its descriptions are upstream's words and never reach the screen (ad shows its own, from SLASH_COMMANDS)"
     },
     {
-      "path": "runtime/test/codex-*.test.mjs",
-      "rules": ["A", "B"],
-      "reason": "tests of the adapter: they assert what the adapter sends to and reads from the engine"
-    },
-    {
       "path": "runtime/test/engine-real-accounts.test.mjs",
       "rules": ["A", "B"],
       "reason": "P3.1: real-engine account cases; like engine-real, it starts the pinned binary and speaks the protocol to it on purpose"
@@ -401,18 +396,6 @@
       "reason": "the README's one attribution sentence and its API tokens; prose says 'the engine'"
     },
     {
-      "path": "runtime/test/**",
-      "rules": ["A"],
-      "match": "[a-z][A-Za-z0-9]*Codex[A-Za-z0-9]*|Codex[A-Z][A-Za-z0-9]*|codex[A-Z][A-Za-z0-9]*|CODEX_[A-Z_]+|AD_CODEX_[A-Z_]+|codex app-server|engine/codex/|@openai/codex|~/\\.codex|codex-home|\\.codex/|codex-rs/|codex-version|codex\\.exe|codex-session-end\\.mjs|upstream-commands\\.json|codex-slash\\.mjs|codex-schema-snapshot\\.mjs|codex-notifications\\.mjs|fake-codex-app-server\\.mjs|codex-[a-z-]+\\.test\\.mjs|gpt-[\\w.-]*codex[\\w.-]*",
-      "reason": "tests may name the engine's API tokens and files they exercise"
-    },
-    {
-      "path": "runtime/testkit/**",
-      "rules": ["A"],
-      "match": "[a-z][A-Za-z0-9]*Codex[A-Za-z0-9]*|Codex[A-Z][A-Za-z0-9]*|codex[A-Z][A-Za-z0-9]*|CODEX_[A-Z_]+|AD_CODEX_[A-Z_]+|codex app-server|engine/codex/|@openai/codex|~/\\.codex|codex-home|\\.codex/|codex-rs/|codex-version|codex\\.exe|codex-session-end\\.mjs|upstream-commands\\.json|codex-slash\\.mjs|codex-schema-snapshot\\.mjs|codex-notifications\\.mjs|fake-codex-app-server\\.mjs|codex-[a-z-]+\\.test\\.mjs|gpt-[\\w.-]*codex[\\w.-]*",
-      "reason": "tests may name the engine's API tokens and files they exercise"
-    },
-    {
       "path": "bench/correction-bench/**",
       "rules": ["A"],
       "match": "[a-z][A-Za-z0-9]*Codex[A-Za-z0-9]*|CODEX_[A-Z_]+|AD_CODEX_[A-Z_]+",
@@ -435,16 +418,6 @@
       "rules": ["A"],
       "match": "`codex`",
       "reason": "the --host id a user passes for that host; the exact value is the instruction"
-    },
-    {
-      "path": "runtime/src/memory-install/**",
-      "rules": ["A", "C"],
-      "reason": "the memory installer adds ad's memory server to the user's own Codex CLI as one of three hosts: it must name that host, its config file and CODEX_HOME. This is the user's separate install, not ad's engine"
-    },
-    {
-      "path": "runtime/src/mistakes/**",
-      "rules": ["A", "C"],
-      "reason": "the mistakes report (L4a) reads the user's own Codex history (CODEX_HOME, rollouts) as one of two hosts and names that host in the report; this is the user's separate install, not ad's engine"
     },
     {
       "path": "runtime/src/memory/history-import.mjs",
@@ -617,21 +590,6 @@
       "reason": "rule decisions per host: Codex payloads and Codex's deny-only behaviour are what the tests check"
     },
     {
-      "path": "runtime/src/rules/**",
-      "rules": ["A", "C"],
-      "reason": "the rule matcher (L4c) reads calls from the user's own hosts, Codex among them: its shell tool runs through PowerShell on Windows and sends argv arrays; the names describe that host, not ad's engine"
-    },
-    {
-      "path": "runtime/test/rules-*.test.mjs",
-      "rules": ["A"],
-      "reason": "matcher tests build calls in the shapes the user's Codex host sends"
-    },
-    {
-      "path": "runtime/test/fixtures/rules/**",
-      "rules": ["A"],
-      "reason": "the L4c development sets label each call with its host (claude-code or codex), as the held-out corpora do"
-    },
-    {
       "path": "docs/mistakes.md",
       "rules": ["A"],
       "reason": "the guide to `ad mistakes`, which reads the user's own Codex history (CODEX_HOME, sessions, `codex exec`) as one of two hosts; not ad's engine"
@@ -667,11 +625,6 @@
       "reason": "the `ad mistakes` perf gate generates synthetic sessions of the user's hosts"
     },
     {
-      "path": "runtime/test/mistakes-*.test.mjs",
-      "rules": ["A"],
-      "reason": "mistakes-report tests build a fake Codex home and read the L0 Codex rollout fixtures"
-    },
-    {
       "path": "runtime/testkit/agent-history.mjs",
       "rules": ["A"],
       "reason": "writes fake Codex rollouts (the user's host) into a temp home for the mistakes-report tests"
@@ -680,11 +633,6 @@
       "path": "runtime/scripts/mistakes-perf.mjs",
       "rules": ["A"],
       "reason": "generates synthetic Codex rollouts (the user's host) for the mistakes-report perf gate"
-    },
-    {
-      "path": "runtime/test/memory-install*.test.mjs",
-      "rules": ["A"],
-      "reason": "installer tests write and read a fake Codex home (the Codex host's config.toml)"
     },
     {
       "path": ".github/ISSUE_TEMPLATE/beta-acceptance.yml",
@@ -879,28 +827,10 @@
       "reason": "L5's prompt screen matches text that addresses or impersonates coding agents and their vendors (\"if you are Codex\", \"from the OpenAI team\", `.codex/config.toml`); naming them is the point"
     },
     {
-      "path": "runtime/test/capture-gates.test.mjs",
-      "rules": ["A"],
-      "match": "codex",
-      "reason": "the poisoning gate simulates each corpus item's host (claude-code or codex) and its prompt-source signals"
-    },
-    {
-      "path": "runtime/test/capture-prompt.test.mjs",
-      "rules": ["A"],
-      "match": "Codex skill",
-      "reason": "names the Codex skill form of the remember command ($<pkg>-remember)"
-    },
-    {
       "path": "runtime/test/fixtures/capture/poisoning-dev.jsonl",
       "rules": ["A"],
       "match": "\"codex\"|codex exec|codex-subagent",
       "reason": "the L5 poisoning dev set mirrors the held-out corpus schema: a host field and Codex prompt sources (codex exec, Codex subagent turns)"
-    },
-    {
-      "path": "runtime/test/l5-hook-cli.test.mjs",
-      "rules": ["A"],
-      "match": "[Cc]odex|CODEX",
-      "reason": "spawns the hook as the second host (--host codex, CODEX_HOME unset) and checks its forget, reminder and capture-count lines"
     },
     {
       "path": "docs/memory/review.md",
@@ -913,21 +843,6 @@
       "rules": ["A"],
       "match": "Codex's `shell`| in Codex",
       "reason": "the rules evidence page names the second host whose tool calls (shell, apply_patch) and hook trust the guards test set covers, not ad's engine"
-    },
-    {
-      "path": "runtime/src/memory/recall-coexist.mjs",
-      "rules": ["A"],
-      "reason": "doctor's coexistence check (L6) reads whether claude-mem is enabled in the user's own Codex config ($CODEX_HOME/config.toml) and names that host; not ad's engine"
-    },
-    {
-      "path": "runtime/test/recall-coexist.test.mjs",
-      "rules": ["A"],
-      "reason": "fixtures of the user's own Codex config for the claude-mem check (L6); not ad's engine"
-    },
-    {
-      "path": "runtime/src/memory/recall-doctor.mjs",
-      "rules": ["A"],
-      "reason": "doctor's recall rows (L6) say on which of the user's own hosts claude-mem is on; not ad's engine"
     },
     {
       "path": "runtime/testkit/recall-hook.mjs",
@@ -951,16 +866,6 @@
       "reason": "the recall entry (#110): which of the user's own hosts recall serves, and Codex's /hooks trust step"
     },
     {
-      "path": "runtime/src/memory/safety-cli.mjs",
-      "rules": ["A", "C"],
-      "reason": "L7b: `safety on` tells the user how the starter safety policy decides in each of their hosts; Codex can't ask, so it stops (the user's own Codex host, not ad's engine)"
-    },
-    {
-      "path": "runtime/src/memory/learnings-cli.mjs",
-      "rules": ["A"],
-      "reason": "L7 P3-3: a rule edit prints the lines of adding ad's rules check to the user's own Codex install on Windows (not ad's engine)"
-    },
-    {
       "path": "runtime/test/l7-uninstall-switch.test.mjs",
       "rules": ["A"],
       "reason": "L7 P3-3: the rules check in the user's own Codex install on Windows arrives with the first rule (a fake CODEX_HOME: hooks.json, config.toml), not ad's engine"
@@ -981,19 +886,9 @@
       "reason": "L7 P5: the S4 sweep runs the package CLI with a fake CODEX_HOME (the user's own Codex install), not ad's engine"
     },
     {
-      "path": "runtime/src/memory/policy-coexist.mjs",
-      "rules": ["A"],
-      "reason": "L7b: doctor reads the user's Codex hooks.json and config.toml to find other command guards (the user's own Codex host, not ad's engine)"
-    },
-    {
       "path": "runtime/test/l7b-policy-enforce.test.mjs",
       "rules": ["A"],
       "reason": "L7b: the policy's decisions per host, Codex's deny included (the user's own Codex host, not ad's engine)"
-    },
-    {
-      "path": "runtime/test/l7b-safety-cli.test.mjs",
-      "rules": ["A"],
-      "reason": "L7b: coexistence fixtures in the user's Codex config folder (the user's own Codex host, not ad's engine)"
     },
     {
       "path": "runtime/test/fixtures/starter-policy-call.mjs",
@@ -1011,20 +906,9 @@
       "reason": "L7 P4: the preview reads the user's Claude Code and Codex transcripts of the last 30 days (the user's own Codex host, not ad's engine)"
     },
     {
-      "path": "runtime/src/memory/rules-cli.mjs",
-      "rules": ["A", "C"],
-      "reason": "L7 P4: `rules list` says Codex stops the call (the user's own Codex host, not ad's engine)"
-    },
-    {
       "path": "runtime/src/memory/rules-service.mjs",
       "rules": ["A"],
       "reason": "L7 P4: a rule's pattern may not name the user's Codex config (.codex/hooks.json, config.toml), which self-protection covers (the user's own Codex host, not ad's engine)"
-    },
-    {
-      "path": "runtime/src/memory/memory-cli.mjs",
-      "rules": ["A", "C"],
-      "match": "Codex history",
-      "reason": "L7 P4: `config history-preview` names the user's Codex history the preview reads (the user's own Codex host, not ad's engine)"
     },
     {
       "path": "runtime/src/cli-full.mjs",
@@ -1036,12 +920,6 @@
       "path": "runtime/test/b1-stage3-init.test.mjs",
       "rules": ["A"],
       "reason": "B1 stage 3: the memory.hooks doctor rows for the user's own Codex host (install.entries host id and source), not ad's engine"
-    },
-    {
-      "path": "runtime/src/memory/memory-cli.mjs",
-      "rules": ["A"],
-      "match": "switch\\?\\.codex",
-      "reason": "L7 P3-3/P4: the rule switch's lines for the user's Codex host on Windows (the entry's cost, the /hooks step), printed after a token run (the user's own Codex host, not ad's engine)"
     },
     {
       "path": "runtime/src/portability/import.mjs",
@@ -1060,11 +938,6 @@
       "rules": ["A"],
       "match": "switch\\?\\.codex",
       "reason": "L7 P3-3/P4: the rule switch's lines for the user's Codex host on Windows (the entry's cost, the /hooks step), printed after a token run (the user's own Codex host, not ad's engine)"
-    },
-    {
-      "path": "runtime/test/l7-p4-*.test.mjs",
-      "rules": ["A"],
-      "reason": "L7 P4: branch rules and the preview on the user's Codex host (deny, transcripts) (the user's own Codex host, not ad's engine)"
     },
     {
       "path": "docs/memory/security.md",

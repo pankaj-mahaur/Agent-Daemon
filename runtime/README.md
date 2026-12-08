@@ -31,7 +31,6 @@ src/
 ├── cli.mjs                 # launcher: the terminal UI (bare ad, ad tui); loads cli-full.mjs for the rest
 ├── cli-full.mjs            # help text + dispatcher for every other `ad` command
 ├── session-start.mjs       # SessionStart context (memory, learnings, guidance)
-├── query-retrieve.mjs      # per-prompt recall
 ├── adapters/               # transcript parsers, one per agent (`src/adapters/`)
 ├── digest/                 # triage → extract → classify → apply; GEPA under digest/gepa
 ├── memory/                 # SQLite store, episodic memory, consolidation

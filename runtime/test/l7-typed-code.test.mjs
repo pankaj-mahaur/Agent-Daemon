@@ -13,7 +13,6 @@ import path from "node:path";
 const T = await import("../src/memory/typed-code.mjs");
 const svc = await import("../src/memory/review-service.mjs");
 const IG = await import("../src/init-gate.mjs");
-const { cliToken, memoryVerbMain } = await import("../src/memory/memory-cli.mjs");
 const { testReviewToken } = await import("../testkit/memory-trust.mjs");
 const { writeGuards, activePath } = await import("../src/hooks/guards.mjs");
 
@@ -95,51 +94,6 @@ test("openTty: /dev/tty (CONIN$/CONOUT$ on Windows), one line read byte by byte,
   // Node namespaces a bare name against the cwd (a file); the \\.\ form it leaves alone.
   assert.equal(path.win32.toNamespacedPath("\\\\.\\CONIN$"), "\\\\.\\CONIN$");
   assert.equal(T.openTty({ platform: "linux", isTTY: () => true, ...fake, open: () => { throw Object.assign(new Error("no tty"), { code: "ENXIO" }); } }), null);
-});
-
-test("reviewToken says when the run proved itself with the dialog code; cliToken passes it on", async () => {
-  const base = { env: {}, isTTY: () => true };
-  const term = await svc.reviewToken({ ...base, ancestry: () => ({ verdict: "terminal" }) });
-  assert.ok(svc.isReviewToken(term.token));
-  assert.equal(term.dialogProven, undefined);
-  const dlg = await svc.reviewToken({ ...base, ancestry: () => ({ verdict: "unknown" }), dialog: async () => ({ ok: true }) });
-  assert.ok(svc.isReviewToken(dlg.token));
-  assert.equal(dlg.dialogProven, true);
-  const failed = await svc.reviewToken({ ...base, ancestry: () => ({ verdict: "unknown" }), dialog: async () => ({ ok: false, text: "no" }) });
-  assert.equal(failed.token, undefined);
-  assert.deepEqual(await cliToken({ token: async () => dlg }), { token: dlg.token, dialogProven: true });
-  assert.deepEqual(await cliToken({ token: async () => ({ token: testReviewToken() }) }).then((r) => r.dialogProven), false);
-});
-
-test("config review auto: from strict it takes the typed code (not when the dialog proved the run); already auto asks nothing", async () => {
-  const { open } = await import("../src/memory/sqlite.mjs");
-  const { setReviewStrict, reviewMode } = await import("../src/memory/review-mode.mjs");
-  const dir = tmp();
-  const h = await open({ dbPath: path.join(dir, "episodic.db") });
-  try {
-    const lines = [];
-    const run = (o) => memoryVerbMain("config", ["review", "auto"], { out: (l) => lines.push(l), cwd: dir, handle: h, code: () => "kqtw", ...o });
-    setReviewStrict(h, {});
-    const wrong = said("kqtx");
-    assert.equal(await run({ token: async () => ({ token: testReviewToken() }), tty: wrong.tty }), 1);
-    assert.match(wrong.asked[0], /Turn review-first off .* — type kqtw: $/);
-    assert.match(lines.at(-1), /review stays as it is: the code didn't match/);
-    assert.equal(reviewMode(h), "strict");
-    assert.equal(await run({ token: async () => ({ token: testReviewToken() }), tty: null }), 1, "no terminal to type it in");
-    assert.equal(reviewMode(h), "strict");
-    const proven = said("nope");
-    assert.equal(await run({ token: async () => ({ token: testReviewToken(), dialogProven: true }), tty: proven.tty }), 0);
-    assert.equal(proven.asked.length, 0);
-    assert.equal(reviewMode(h), "auto");
-    const again = said("nope");
-    assert.equal(await run({ token: async () => ({ token: testReviewToken() }), tty: again.tty }), 0);
-    assert.equal(again.asked.length, 0, "already auto: nothing lowers");
-    setReviewStrict(h, {});
-    assert.equal(await run({ token: async () => ({ token: testReviewToken() }), tty: said("KQTW").tty }), 0);
-    assert.equal(reviewMode(h), "auto");
-  } finally {
-    h.close();
-  }
 });
 
 test("ad init: rulesCheckChanged sees only its own tool.before entry changing or going", async () => {

@@ -165,29 +165,6 @@ test("upsertItem carries orig; a fresh item has none", () => {
   assert.deepEqual(b.orig, a.orig);
 });
 
-test("end to end: safety on adds Read (never a block); safety off (token) takes it out; a setup meanwhile keeps it", async () => {
-  const { open } = await import("../src/memory/sqlite.mjs");
-  const policy = await import("../src/memory/starter-policy.mjs");
-  const t = await home();
-  const pristine = t.text();
-  const h = await open({ dbPath: path.join(t.root, "episodic.db") });
-  try {
-    const on = await policy.setPolicy(h, testReviewToken(), true, { root: t.root });
-    assert.equal(on.switch?.changed, true, JSON.stringify(on.switch));
-    assert.equal(t.entry().handler.onFailure, "continue");
-    assert.equal(W.coversRead(t.entry().group.matcher), true);
-    // A setup re-run while the policy is on keeps Read.
-    assert.equal(await S.setup({ ctx: t.ctx, hosts: ["claude-code"] }), 0, t.lines.join("\n"));
-    assert.equal(W.coversRead(t.entry().group.matcher), true);
-    assert.equal(t.entry().handler.onFailure, "continue");
-    const off = await policy.setPolicy(h, testReviewToken(), false, { root: t.root });
-    assert.equal(off.switch?.changed, true, JSON.stringify(off.switch));
-    assert.equal(t.text(), pristine);
-  } finally {
-    h.close();
-  }
-});
-
 // Review round 1 (P3-1).
 const editEntry = (t, edit) => {
   const P = S.parseSettings(t.text());
@@ -271,23 +248,6 @@ test("a last-good snapshot behind the sentinel adds Read and never takes it out;
   }
 });
 
-test("safety on prints the switch's why (a shared group: Read isn't checked there)", async () => {
-  const { open } = await import("../src/memory/sqlite.mjs");
-  const { safetyMain } = await import("../src/memory/safety-cli.mjs");
-  const t = await home();
-  editEntry(t, (at) => [{ path: [...at, "hooks", -1], value: { type: "command", command: "echo mine" }, insert: true }]);
-  const h = await open({ dbPath: path.join(t.root, "episodic.db") });
-  try {
-    const lines = [];
-    const code = await safetyMain(["on"], { out: (l) => lines.push(l), env: {}, isTTY: () => true, handle: h, root: t.root, token: async () => ({ token: testReviewToken() }), command: (v) => `ad ${v}`, version: null, others: async () => [] });
-    assert.equal(code, 0, lines.join("\n"));
-    assert.match(lines.join("\n"), /shares its group/);
-    assert.equal(t.entry().handler.onFailure, "continue");
-  } finally {
-    h.close();
-  }
-});
-
 test("from the last-good copy even a review token takes nothing away (Read stays)", async () => {
   const t = await home();
   snapshot(t.root, { projects: p1([RULE]) });
@@ -345,25 +305,6 @@ test("a tokened lowering that failed is retried by the next review (afterReview 
     assert.equal(done?.switch?.changed, true, JSON.stringify(done));
     assert.equal(t.text(), pristine);
     assert.equal(await afterReview(h, testReviewToken(), { root: t.root }), null, "nothing owed now");
-  } finally {
-    h.close();
-  }
-});
-
-test("afterReview with rules in the store switches too (Read taken out by hand is added back by the next review)", async () => {
-  const { open } = await import("../src/memory/sqlite.mjs");
-  const policy = await import("../src/memory/starter-policy.mjs");
-  const { afterReview } = await import("../src/memory/rules-finish.mjs");
-  const t = await home();
-  const h = await open({ dbPath: path.join(t.root, "episodic.db") });
-  try {
-    await policy.setPolicy(h, testReviewToken(), true, { root: t.root });
-    editEntry(t, (at, f) => [{ path: [...at, "matcher"], value: String(f.matcher).split("|").filter((x) => x !== "Read").join("|") }]);
-    assert.equal(W.coversRead(t.entry().group.matcher), false);
-    const done = await afterReview(h, testReviewToken(), { root: t.root });
-    assert.equal(done?.switch?.changed, true, JSON.stringify(done?.switch));
-    assert.equal(W.coversRead(t.entry().group.matcher), true);
-    assert.equal(t.entry().handler.onFailure, "continue");
   } finally {
     h.close();
   }

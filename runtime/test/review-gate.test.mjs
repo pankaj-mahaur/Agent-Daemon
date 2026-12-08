@@ -112,7 +112,7 @@ test("review tokens are requested only by the CLI review verbs and ad's own term
   // the rules verbs' changes (L7 P4); memory/safety-offer.mjs: the policy offered once at
   // setup's end, the token asked for only after a yes (L7b).
   // init-gate.mjs: ad init rewriting its own rules-check entry while rules exist (L7 D16).
-  assert.deepEqual(callers, ["init-gate.mjs", "memory/held.mjs", "memory/memory-cli.mjs", "memory/review-service.mjs", "memory/rules-cli.mjs", "memory/safety-cli.mjs", "memory/safety-offer.mjs", "portability/import.mjs", "review.mjs", "tui/ad-layer.mjs"]);
+  assert.deepEqual(callers, ["init-gate.mjs", "memory/review-service.mjs", "portability/import.mjs", "review.mjs", "tui/ad-layer.mjs"]);
   // The sync check mints a token from injected probes: only the service itself (and the testkit) may call it.
   const syncCallers = sources().filter((f) => /\bcheckReviewToken\(/.test(readFileSync(f, "utf8"))).map(rel);
   assert.deepEqual(syncCallers, ["memory/review-service.mjs"]);

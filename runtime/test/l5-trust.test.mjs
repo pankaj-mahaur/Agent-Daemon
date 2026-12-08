@@ -269,14 +269,10 @@ function* walk(dir) {
   }
 }
 
-test("only capture-prompt.mjs and forget.mjs import the provisional writer; no other code writes 'provisional'", () => {
-  const ALLOWED_IMPORTERS = new Set(["memory/capture-prompt.mjs", "memory/forget.mjs"]);
+test("only forget.mjs (and the package's capture) import the provisional writer; no other code writes 'provisional'", () => {
+  const ALLOWED_IMPORTERS = new Set(["memory/forget.mjs"]);
   const WRITE = /(?:status\s*=\s*'provisional'|status:\s*["'`]provisional["'`]|\bIN\s*\([^)]*'provisional'|THEN\s+'provisional'|VALUES\s*\([^)]*'provisional')/i;
   const READS = new Set(["memory/trust.mjs", "memory/purge.mjs", "memory/review-mode.mjs", "portability/export.mjs", "memory/review-service.mjs", "memory/review-queue.mjs"]);
-  // capture-prompt.mjs returns "provisional" as a result status; it may never write it in SQL.
-  const SQL_WRITE = /(?:SET\s+status\s*=\s*'provisional'|VALUES\s*\([^)]*'provisional'|THEN\s+'provisional')/i;
-  assert.doesNotMatch(readFileSync(path.join(SRC, "memory/capture-prompt.mjs"), "utf8"), SQL_WRITE);
-  READS.add("memory/capture-prompt.mjs");
   for (const file of walk(SRC)) {
     const rel = path.relative(SRC, file).split(path.sep).join("/");
     const text = readFileSync(file, "utf8");

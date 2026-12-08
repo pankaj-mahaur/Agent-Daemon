@@ -166,14 +166,8 @@ test("every reviewToken( call site maps to verbs self-protection keeps from the 
   // file → the verbs whose run it gates (token-only: denied bare; token-variant: denied wrapped)
   const SITES = {
     "src/review.mjs": { token: ["ad review", "teachonce review"] },
-    "src/memory/held.mjs": { token: ["ad memory held"] },
     // ad init rewriting its rules-check entry while rules exist (D16); from the agent's shell it only scaffolds (D10).
     "src/init-gate.mjs": { variant: ["ad init"] },
-    "src/memory/memory-cli.mjs": { variant: ["teachonce remember x", "teachonce forget 1", "teachonce restore 1"] },
-    "src/memory/safety-cli.mjs": { token: ["ad safety on", "ad safety off", "teachonce safety off"] },
-    // L7b: the starter safety policy's offer at setup's end and after review's rule step.
-    "src/memory/safety-offer.mjs": { token: ["ad setup", "teachonce setup", "ad review"] },
-    "src/memory/rules-cli.mjs": { token: ["ad rules rm 1", "ad rules pause --all", "ad rules allow-once 1 abc123", "ad rules resume", "ad rules add 3", "teachonce rules pause"] },
     "src/portability/import.mjs": { token: ["ad review --import x.json"] },
     "src/tui/ad-layer.mjs": { variant: ["ad tui"] },
   };
@@ -190,6 +184,12 @@ test("every reviewToken( call site maps to verbs self-protection keeps from the 
   assert.deepEqual(files.filter((f) => f !== DEFINITION).sort(), Object.keys(SITES).sort(), "a new reviewToken( site needs its verbs here and in D12a");
   // ad memory consolidate's apply now runs in agent-daemon-memory (memory-ops.mjs → runCli); still kept from the agent's shell.
   for (const c of ["ad consolidate --apply-merges", "ad consolidate --apply-stale"]) assert.equal(sp(c)?.decision, "deny", c);
+  // B1 stage 5e: held, remember/forget/restore, safety, rules and the safety offer run in the package now; still kept from the agent's shell.
+  for (const c of ["ad memory held", "ad safety on", "ad safety off", "teachonce safety off", "ad setup", "teachonce setup", "ad rules rm 1", "ad rules pause --all", "ad rules allow-once 1 abc123", "ad rules resume", "ad rules add 3", "teachonce rules pause"]) assert.equal(sp(c)?.decision, "deny", c);
+  for (const c of ["teachonce remember x", "teachonce forget 1", "teachonce restore 1"]) {
+    assert.equal(sp(c), null, `${c} bare`);
+    assert.equal(sp(`nohup ${c} &`)?.decision, "deny", `${c} wrapped`);
+  }
   for (const [file, { token = [], variant = [] }] of Object.entries(SITES)) {
     for (const c of token) assert.equal(sp(c)?.decision, "deny", `${file}: ${c}`);
     for (const c of variant) {

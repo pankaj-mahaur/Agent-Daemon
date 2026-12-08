@@ -8,8 +8,6 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-const RR = await import("../src/memory/rules-read.mjs");
-const { renderReport, reportCommand } = await import("../src/memory/report.mjs");
 const { toolBefore } = await import("../src/hooks/tool-before.mjs");
 const { readRuleEvents, ruleEventsPath } = await import("../src/hooks/rule-events.mjs");
 const { ruleCount } = await import("../src/hooks/hook-doctor.mjs");
@@ -31,68 +29,6 @@ const LOWERING = /\brules\s+(rm|pause|resume|allow-once|add)\b|safety\s+off|conf
 const NOW = Date.parse("2026-11-16T12:00:00Z");
 const ago = (h) => new Date(NOW - h * 3_600_000).toISOString();
 const R = (id, decision = "deny", extra = {}) => ({ id, decision, orphaned_at: null, ...extra });
-
-test("rulesSection: stoppable vs reminded, asked/stopped/passes in the window and project, self-protection everywhere, pauses", () => {
-  const events = [
-    { at: ago(1), decision: "asked", project: "p1" },
-    { at: ago(2), decision: "stopped", project: "p1" },
-    { at: ago(3), decision: "stopped", project: "p2" },
-    { at: ago(4), decision: "passed", project: "p1" },
-    { at: ago(5), decision: "self-protect", outcome: "deny", class: "state" },
-    { at: ago(6), decision: "self-protect", outcome: "ask", class: "host" },
-    { at: ago(24 * 40), decision: "stopped", project: "p1" },
-    { at: "garbled", decision: "stopped", project: "p1" },
-    null,
-  ];
-  const paused = { all: null, projects: { p1: { at: ago(1), until: new Date(NOW + 3_600_000).toISOString() }, p2: { at: ago(9), until: ago(1) } } };
-  // Two rules on learning 10, one on 11, a policy rule (no learning), an orphaned one.
-  const rules = [R(1, "deny", { learning_id: 10 }), R(2, "ask", { learning_id: 10 }), R(3, "deny", { learning_id: 11 }), R(4, "ask", { learning_id: null, source: "policy" }), R(5, "deny", { learning_id: null, orphaned_at: ago(1) })];
-  const s = RR.rulesSection({ rules, reminded: 5, events, paused, projectId: "p1", days: 30, now: NOW });
-  assert.deepEqual({ ...s, paused: undefined }, { rules: 5, stop: 3, ask: 2, orphaned: 1, stoppable: 2, reminded: 5, paused: undefined, asked: 1, stopped: 1, passes: 1, selfProtect: { stopped: 1, asked: 1 } });
-  assert.equal(s.paused.project, new Date(NOW + 3_600_000).toISOString());
-  assert.equal(s.paused.all, false);
-  const all = RR.rulesSection({ events, all: true, paused: { all: { at: ago(1), until: null }, projects: {} }, now: NOW });
-  assert.equal(all.stopped, 2);
-  assert.equal(all.paused.all, null, "until resumed");
-  assert.equal(RR.rulesSection({ events, projectId: "p2", paused, now: NOW }).paused.project, false, "an ended pause is no pause");
-  assert.equal(RR.rulesSection({ events, projectId: null, now: NOW }).asked, 0, "no project: only the all-projects view counts project events");
-});
-
-test("rulesLines: the copy line and its limits line, the counts, the pause; never a lowering command", () => {
-  const s = RR.rulesSection({ rules: [R(1, "deny", { learning_id: 7 }), R(2, "ask", { learning_id: null, source: "policy" })], reminded: 3, events: [{ at: ago(1), decision: "self-protect", outcome: "deny" }], paused: { all: { at: ago(1), until: null }, projects: {} }, all: true, now: NOW });
-  const text = RR.rulesLines(s).join("\n");
-  assert.match(text, /Rules\s+2 \(stop 1, ask 1\)/);
-  assert.match(text, /stoppable \/ reminded\s+1 \/ 3/);
-  assert.match(text, /ad's own files guarded\s+1 stopped, 0 asked/);
-  assert.match(text, /paused everywhere until you resume them/);
-  assert.ok(text.includes(RR.RULES_COPY) && text.includes(RR.RULES_LIMITS));
-  assert.match(RR.RULES_COPY, /asked about or stopped where the host can; other corrections are recalled and counted/);
-  assert.doesNotMatch(text, LOWERING);
-  assert.doesNotMatch(RR.rulesLines(s, { share: true }).join("\n"), /paused/, "the shared report says no pause");
-});
-
-test("report: the rules section from the store and the events log, this project or every project", async () => {
-  const { open } = await import("../src/memory/sqlite.mjs");
-  const dir = tmp();
-  const h = await open({ dbPath: path.join(dir, "episodic.db") });
-  try {
-    h.run("INSERT INTO rules (learning_id, project_id, scope, kind, decision, pattern, reason, source, approved_at) VALUES (NULL, 'p1', 'project', 'command', 'deny', 'x', 'r', 'policy', ?)", [ago(1)]);
-    const lines = [];
-    const code = await reportCommand({ handle: h, keys: null, ruleEvents: [{ at: ago(1), decision: "stopped", project: "p1" }], out: (l) => lines.push(l), now: NOW });
-    assert.equal(code, 0);
-    const text = lines.join("\n");
-    assert.match(text, /Rules\s+1 \(stop 1, ask 0\)/);
-    assert.match(text, /asked \/ stopped\s+0 \/ 1/);
-    assert.doesNotMatch(text, LOWERING);
-    const json = [];
-    await reportCommand({ handle: h, keys: null, json: true, ruleEvents: [], out: (l) => json.push(l), now: NOW });
-    assert.equal(JSON.parse(json[0]).rules.rules, 1);
-    // No rules and no events: no section.
-    assert.doesNotMatch(renderReport({ ...JSON.parse(json[0]), rules: RR.rulesSection({}) }), /Rules\s/);
-  } finally {
-    h.close();
-  }
-});
 
 test("a self-protection decision is counted in the rule events: its class and outcome, never the command", () => {
   const root = tmp();
