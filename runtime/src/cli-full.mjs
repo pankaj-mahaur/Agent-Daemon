@@ -11,9 +11,7 @@ import fs from "node:fs/promises";
 import { LEGACY } from "./engine/attribution.mjs";
 import { productValue } from "./product-values.mjs";
 
-import { runSessionStart } from "./session-start.mjs";
 import { runDigest } from "./digest/digest.mjs";
-import { runInteractiveReview } from "./review.mjs";
 import { evolveSkill } from "./digest/gepa/evolve.mjs";
 import { runWatcher } from "./daemon/watch.mjs";
 import { resolveProfile, listProfiles } from "./profiles.mjs";
@@ -255,7 +253,7 @@ async function cmdInit({ cwd = process.cwd(), dryRun = false, verbose = false, y
     await fs.access(target);
     // Set up before ad recorded which folders are the user's (or the mark is gone): an
     // ad init run here again records it, even when nothing else needs doing.
-    if (!(await import("./memory/projects.mjs")).ownFolderIsUsers(cwd)) actions.push("+ record this folder's .agent-daemon/ as yours (capture files go in it)");
+    if (!(await import("./memory-api.mjs")).memory().projects.ownFolderIsUsers(cwd)) actions.push("+ record this folder's .agent-daemon/ as yours (capture files go in it)");
   } catch {
     actions.push(`+ .agent-daemon/memory/       (new — ${await countTemplates(templatesDir)} memory templates)`);
     actions.push(`+ session-logs/                (new — gitignored local journal directory)`);
@@ -508,17 +506,17 @@ async function cmdInit({ cwd = process.cwd(), dryRun = false, verbose = false, y
   // The folder is the user's now: hooks may keep capture files in it (a mark in ad's own
   // registry; a repository's own .agent-daemon/ never gets one).
   try {
-    const { gitIgnores } = await import("./memory/git-tracked.mjs");
+    const { gitIgnores } = await import("./git-tracked.mjs");
     // ad's own ignore file first (never over one the folder has).
-    (await import("./memory/project-dir.mjs")).ensureIgnoreFile(path.join(cwd, ".agent-daemon"));
+    (await import("./memory-api.mjs")).memory().projects.ensureIgnore(path.join(cwd, ".agent-daemon"));
     // A repository's own .agent-daemon/.gitignore can un-ignore everything ("!*"): capture
     // files (your prompts) would then go into the next commit. Not recorded until it's fixed.
     const leaks = ["learning-journal.jsonl", "learning-journal.archive.jsonl", "learning-journal.draining-1.jsonl", "proposed/x.md", "applied/x.md"].filter((f) => !gitIgnores(cwd, `.agent-daemon/${f}`));
     if (leaks.length) {
       console.error(`agent-daemon init: git wouldn't ignore .agent-daemon/${leaks[0]} here (the folder's .gitignore, or files the repository tracks there), so capture files stay outside this repository. Add these lines to .agent-daemon/.gitignore, then run ad init again:\n  ${["learning-journal*.jsonl", "*.draining-*.jsonl", "proposed/", "applied/"].join("\n  ")}`);
-    } else if ((await import("./memory/projects.mjs")).markOwnFolder(cwd)) {
+    } else if ((await import("./memory-api.mjs")).memory().projects.markOwnFolder(cwd)) {
       // Capture files kept outside it so far move in now (the user asked for this folder).
-      (await import("./memory/project-dir.mjs")).projectDataDir(cwd);
+      (await import("./memory-api.mjs")).memory().projects.dataDir(cwd);
     } else {
       console.error("agent-daemon init: this folder can't be recorded as a project (a home or filesystem root folder, or a newer ad's registry); capture files stay outside it");
     }
@@ -694,9 +692,9 @@ async function cmdInit({ cwd = process.cwd(), dryRun = false, verbose = false, y
   // them back, with no token, and never raises. Nothing to do without such an item.
   try {
     const { adRoot } = await import("./ad-root.mjs");
-    const { readLedger2 } = await import("./memory-install/ledger2.mjs");
+    const { memory } = await import("./memory-api.mjs");
     const root = adRoot();
-    if (readLedger2(root).items.some((i) => i.host === "claude-code" && i.locator?.event === "tool.before" && i.orig?.had && ("onFailure" in i.orig.had || "timeout" in i.orig.had))) {
+    if (memory().install.ledger().items.some((i) => i.host === "claude-code" && i.locator?.event === "tool.before" && i.orig?.had && ("onFailure" in i.orig.had || "timeout" in i.orig.had))) {
       const { applyRuleSwitch } = await import("./memory-install/rule-switch.mjs");
       const s = await applyRuleSwitch({ ctx: { root, lockWaitMs: 2000 } });
       if (s.restored) console.log("  ✓ ad's rules check fails open again: the onFailure and timeout it had before 3.2.0 raised them are back");
@@ -1124,7 +1122,7 @@ async function countTemplates(dir) {
 
 async function cmdStatus({ cwd = process.cwd() }) {
   // The same queues ad review reads: this project's and ad's global folder.
-  const { listProposals } = await import("./review.mjs");
+  const { listProposals } = await import("./skills/review-host.mjs");
   const entries = await listProposals(cwd);
   if (entries.length === 0) {
     console.log("No queued proposals.");
@@ -1144,23 +1142,49 @@ async function cmdStatus({ cwd = process.cwd() }) {
 // "<n> memory notes are waiting or held back. Review: ad memory held" (ad status).
 async function printHeldLine(cwd) {
   try {
-    const { db, projectSlug } = await import("./memory/episodic.mjs");
-    const { heldNotes, heldLine } = await import("./memory/held.mjs");
-    const handle = await db();
+    const { withStore } = await import("./memory-api.mjs");
     // L5: what waits for review, counted in the store (never from proposal files).
-    if (handle) {
-      const c = await (await import("./memory-ops.mjs")).reviewCounts(cwd);
-      if (c?.waiting) console.log(`${c.waiting} learning${c.waiting === 1 ? "" : "s"} wait${c.waiting === 1 ? "s" : ""} for review here${c.ownNew ? ` (${c.ownNew} new from your prompts)` : ""}: ad review`);
-    }
-    const n = handle ? heldNotes(handle, [projectSlug(cwd)]).length : 0;
-    if (n) console.log(heldLine(n));
+    const c = await (await import("./memory-ops.mjs")).reviewCounts(cwd);
+    if (c?.waiting) console.log(`${c.waiting} learning${c.waiting === 1 ? "" : "s"} wait${c.waiting === 1 ? "s" : ""} for review here${c.ownNew ? ` (${c.ownNew} new from your prompts)` : ""}: ad review`);
+    const n = await withStore((m) => m.review.heldCount({ cwd }), 0);
+    if (n) console.log(`${n} memory notes are waiting or held back. Review: ad memory held`);
   } catch { /* memory store unavailable: nothing to add */ }
 }
 
+// ad review: the memory package runs the review (review.interactive: notes, rules, held
+// notes, proposal files, its own gates in the user's terminal); skill proposals come back
+// to ad's skills/review-host.mjs (shown, decided, applied with the review's token).
 async function cmdReview(opts) {
-  // L7b: after the rule step, the starter safety policy is offered once (with this run's token).
-  const { reviewOffer } = await import("./memory/safety-offer.mjs");
-  return runInteractiveReview({ afterRuleStep: reviewOffer({ cmdName: "ad", command: (v) => `ad ${v}` }), ...opts });
+  const { memory, storeAvailable } = await import("./memory-api.mjs");
+  const host = await import("./skills/review-host.mjs");
+  const out = opts.out ?? ((l) => console.log(l));
+  const cwd = opts.cwd ?? process.cwd();
+  const readline = await import("node:readline/promises");
+  const rl = opts.io ? null : readline.createInterface({ input: process.stdin, output: process.stdout });
+  const question = opts.io ? opts.io.ask : (q) => rl.question(q);
+  try {
+    if (opts.accept && !opts.yes) {
+      const entry = await host.skillProposalNamed(cwd, opts.accept);
+      if (entry) return await host.acceptSkillByFlag(entry, { cwd, question, out });
+    }
+    if (opts.reject) {
+      const entry = await host.skillProposalNamed(cwd, opts.reject);
+      if (entry) return await host.rejectSkillByFlag(entry, { out });
+    }
+    if (!(await storeAvailable())) {
+      out("ad review: the memory store is unavailable (run ad doctor).");
+      return 1;
+    }
+    const color = !opts.out && Boolean(process.stdout.isTTY);
+    const { accept, acceptAll, global, yes, reject, list, plain, proposals, withAgent } = opts;
+    return await memory().review.interactive({
+      cwd, accept, acceptAll, global, yes, reject, list, plain, proposals, withAgent,
+      out, io: { ask: question }, command: (v) => `ad ${v}`,
+      onSkillProposal: host.skillProposalHandler({ cwd, question, out, color }),
+    });
+  } finally {
+    rl?.close();
+  }
 }
 
 async function cmdDoctor({ cwd = process.cwd(), tokens, limit, model } = {}) {
@@ -1211,8 +1235,8 @@ async function cmdDoctor({ cwd = process.cwd(), tokens, limit, model } = {}) {
     let isDir = false;
     try { isDir = statSync(own).isDirectory(); } catch { /* none here */ }
     if (isDir) {
-      const { ownFolderIsUsers } = await import("./memory/projects.mjs");
-      const { gitTracksAnyUnder } = await import("./memory/git-tracked.mjs");
+      const { ownFolderIsUsers } = (await import("./memory-api.mjs")).memory().projects;
+      const { gitTracksAnyUnder } = await import("./git-tracked.mjs");
       if (!ownFolderIsUsers(cwd)) {
         const note = gitTracksAnyUnder(cwd, ".agent-daemon")
           ? "this repository ships its own .agent-daemon/ (git tracks files in it), so ad keeps your capture files outside it"
@@ -1242,10 +1266,24 @@ async function cmdDoctor({ cwd = process.cwd(), tokens, limit, model } = {}) {
     }
   }
 
+  // The memory package's own doctor rows (read-only, JSON): the SQLite driver and recall rows
+  // below are its; ad's hints replace its npx command.
+  let pkgRows = [];
+  try {
+    const { memory } = await import("./memory-api.mjs");
+    const lines = [];
+    await memory().doctor({ cwd, json: true, readOnly: true, out: (l) => lines.push(l) });
+    const npx = new RegExp(`npx -y ${PRODUCT.package.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?:@[\\w.+-]+)? `, "g");
+    pkgRows = JSON.parse(lines.join("")).map((r) => ({ ...r, note: String(r.note ?? "").replace(npx, "ad ") }));
+  } catch {
+    pkgRows = [];
+  }
+
   // Check 2c: the SQLite driver (better-sqlite3, else node:sqlite) for episodic memory
   try {
-    const sqliteMod = await import("./memory/sqlite.mjs");
-    const driver = await sqliteMod.checkDriver();
+    const row = pkgRows.find((r) => r.code === "sqlite.driver");
+    const drivers = row?.ok ? String(row.note).split(", ").filter(Boolean) : [];
+    const driver = row ? { installed: Boolean(row.ok), driver: drivers[0], drivers, error: row.ok ? null : row.note } : { installed: false, error: "the memory package's doctor didn't run" };
     if (driver.installed) {
       checks.push({ name: "SQLite driver (episodic memory)", ok: true, note: `${driver.driver}${driver.drivers.length > 1 ? ` (also: ${driver.drivers.filter((d) => d !== driver.driver).join(", ")})` : ""}` });
       // Quick stats if DB exists
@@ -1304,23 +1342,11 @@ async function cmdDoctor({ cwd = process.cwd(), tokens, limit, model } = {}) {
 
   // Check 4b: recall (plan L6) — what it sends from this folder, and other memory next to it.
   // The hooks send agent-daemon-memory's brief (B1 stage 2), so recall.tokens is the
-  // package's own row (its doctor, read-only); the coexistence rows stay ad's.
-  let pkgRecall = null;
-  try {
-    const { memory } = await import("./memory-api.mjs");
-    const lines = [];
-    await memory().doctor({ cwd, json: true, readOnly: true, out: (l) => lines.push(l) });
-    const row = JSON.parse(lines.join("")).find((r) => r.code === "recall.tokens");
-    // Its hints name the package's npx command; ad's name ad's.
-    if (row) pkgRecall = { name: "recall.tokens", ok: row.ok, note: String(row.note).replace(new RegExp(`npx -y ${PRODUCT.package.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?:@[\\w.+-]+)? `, "g"), "ad ") };
-  } catch {
-    pkgRecall = null;
-  }
-  try {
-    const { recallDoctorRows } = await import("./memory/recall-doctor.mjs");
-    for (const r of await recallDoctorRows({ cwd, home, command: (v) => `ad ${v}` })) checks.push(r.code === "recall.tokens" && pkgRecall ? pkgRecall : { name: r.code, ok: r.ok, note: r.note });
-  } catch (e) {
-    checks.push(pkgRecall ?? { name: "recall.tokens", ok: true, note: `not checked (${e.message})` });
+  // package's own rows (its doctor, read-only, above), the coexistence rows included.
+  {
+    const recallRows = pkgRows.filter((r) => /^recall\./.test(r.code));
+    for (const r of recallRows) checks.push({ name: r.code, ok: r.ok, note: r.note });
+    if (!recallRows.length) checks.push({ name: "recall.tokens", ok: true, note: "not checked (the memory package's doctor didn't run)" });
   }
 
   // Check 4c (B1 stage 3): the memory package ad runs, and who runs the memory steps per
@@ -1395,29 +1421,24 @@ async function cmdDoctor({ cwd = process.cwd(), tokens, limit, model } = {}) {
       note: placeholders === 0 ? "no template placeholders" : `${placeholders} file(s) contain placeholders — bootstrap daemon memory`
     });
     try {
-      const { findSlugCollisions } = await import("./memory/safety.mjs");
-      const { heldNotes } = await import("./memory/held.mjs");
-      const { db, projectSlug } = await import("./memory/episodic.mjs");
+      const { withStore } = await import("./memory-api.mjs");
       const ops = await import("./memory-ops.mjs");
       await ops.safetyScanOnce();
       // The one-time memory upkeep (P5.2): long-lived commands run it, hooks never do.
       await ops.maintenanceRun();
-      const handle = await db();
-      if (handle) {
-        const held = heldNotes(handle, [projectSlug(cwd)]).length;
+      await withStore(async (m) => {
+        const held = await m.review.heldCount({ cwd });
         checks.push({ name: "Memory notes held", ok: true, note: held ? `${held} waiting or held back — review: ad memory held` : "none waiting or held back" });
-        const collisions = findSlugCollisions(handle);
         // P7.1a: projects have ids; only notes written before, that nothing ties to one
-        // of the folders, stay out of both.
-        const { unassignedCounts } = await import("./memory/project-db.mjs");
-        const left = collisions.length ? unassignedCounts(handle) : {};
-        const nLeft = Object.values(left).reduce((s, x) => s + x, 0);
+        // of the folders that shared this one's key, stay out of both.
+        const r = await m.projects.migrateReport({ cwd });
+        const nLeft = r?.sharedSlug ? Object.values(r.unassigned.project).reduce((s, x) => s + x, 0) : 0;
         checks.push({
           name: "Memory keys",
           ok: nLeft === 0,
-          note: nLeft ? `${nLeft} older row(s) from folders that shared one key (${collisions.map((c) => c.paths.join(", ")).join("; ")}) can't be told apart and reach neither: place them with ad memory assign --list` : collisions.length ? "folders that shared a key now each have their own project id" : "every project has its own key",
+          note: nLeft ? `${nLeft} older row(s) from folders that shared this one's key (${r.slug}) can't be told apart and reach neither: place them with ad memory assign --list` : r?.sharedSlug ? "folders that shared a key now each have their own project id" : "this project has its own key",
         });
-      }
+      }, null);
     } catch (e) {
       checks.push({ name: "Memory notes held", ok: true, note: `not checked (${e.message})` });
     }
@@ -1647,8 +1668,7 @@ async function cmdCheckpoint({ transcript, sessionId }) {
 }
 
 async function cmdQueryRetrieve(opts) {
-  const { runQueryRetrieve } = await import("./query-retrieve.mjs");
-  return runQueryRetrieve(opts);
+  return (await import("./legacy-hook-cli.mjs")).legacyQueryRetrieve(opts);
 }
 
 const RESTART_NOTE = "Note: Claude Code discovers skills at session start — restart or open a new session for auto-trigger. To use it NOW, read the installed SKILL.md and follow it inline.";
@@ -1872,8 +1892,7 @@ async function cmdMemory(sub, opts) {
       }
       console.log(Object.keys(r).length ? `Memory upkeep: ${Object.entries(r).map(([k, v]) => `${k} ${JSON.stringify(v)}`).join("; ")}` : "Memory upkeep: nothing left to do.");
       // P7.1a: project ids for any row still without one, and what is left to place by hand.
-      const handle = await (await import("./memory/episodic.mjs")).db();
-      return handle ? (await import("./memory/assign.mjs")).memoryMigrate({ handle }) : 0;
+      return (await import("./memory-ops.mjs")).memoryMigrate({ cwd: opts.cwd });
     }
     case "assign": {
       const [ref] = opts.rest ?? [];
@@ -1907,8 +1926,12 @@ async function cmdMemory(sub, opts) {
     }
     case "report": {
       // Is memory working here? Repeated corrections, what was shown, feedback (P5.5).
-      const { reportCommand } = await import("./memory/report.mjs");
-      return reportCommand({ cwd: opts.cwd, days: opts.days, allProjects: opts.allProjects, json: opts.json || opts.outputJson, share: opts.share });
+      const argv = ["report"];
+      if (opts.days !== undefined) argv.push("--days", String(opts.days));
+      if (opts.allProjects) argv.push("--all-projects");
+      if (opts.json || opts.outputJson) argv.push("--json");
+      if (opts.share) argv.push("--share");
+      return (await import("./memory-ops.mjs")).memoryCli(argv, { cwd: opts.cwd, commandName: "ad memory" });
     }
     case "stats": {
       const s = await (await import("./memory-api.mjs")).memoryStats();
@@ -2512,7 +2535,7 @@ async function main(argv) {
   // (hooks and background jobs use a trusted git only, L7 D12b).
   // (Only a command typed in a terminal: never serve, watch or a scheduled job, which run in the background.)
   if (process.stdin.isTTY && process.stdout.isTTY && !["serve", "watch"].includes(argv[0]) && !process.env.AD_SCHEDULE_JOB) try {
-    const [{ setGitFinder }, { resolveGit }] = await Promise.all([import("./memory/git-tracked.mjs"), import("./safe-spawn.mjs")]);
+    const [{ setGitFinder }, { resolveGit }] = await Promise.all([import("./git-tracked.mjs"), import("./safe-spawn.mjs")]);
     setGitFinder(() => {
       try {
         return resolveGit();
@@ -2709,7 +2732,7 @@ async function main(argv) {
   };
 
   switch (command) {
-    case "session-start":  return runSessionStart(opts);
+    case "session-start":  return (await import("./legacy-hook-cli.mjs")).legacySessionStart(opts);
     case "digest":         return runDigest(opts);
     case "digest-latest":  return cmdDigestLatest(opts);
     case "digest-sweep":   return cmdDigestSweep({ ...opts, excludeSession: parsed.values["exclude-session"] });
@@ -2725,7 +2748,7 @@ async function main(argv) {
     case "init":           return cmdInit({ ...opts, profile: parsed.values.profile, plan: parsed.values.plan, skillsMode: parsed.values["skills-mode"] });
     case "status":         return cmdStatus(opts);
     // L7b: the starter safety policy (on and off only in your own terminal).
-    case "safety":         { const { runCli } = await import(`${PRODUCT.package}/cli`); const { code } = await runCli(["safety", ...(parsed.positionals ?? [])], { appId: "ad", commandName: "ad", cwd: opts.cwd ?? process.cwd() }); return code ?? 0; }
+    case "safety":         return (await import("./memory-ops.mjs")).memoryCli(["safety", ...(parsed.positionals ?? [])], { cwd: opts.cwd });
     // ad review --import <id> (P7.3): imported lessons and facts, under the same gate.
     case "review":         if (parsed.values.import) return (await import("./portability/state-cli.mjs")).cmdReviewImport(parsed.values.import, { acceptAll: Boolean(parsed.values["accept-all"]) });
                            return cmdReview({ ...opts, accept: parsed.values.accept, acceptAll: parsed.values["accept-all"] || false, global: parsed.values.global || false, yes: parsed.values.yes || false, reject: parsed.values.reject, list: parsed.values.list || false, plain: parsed.values.plain || false, proposals: parsed.values.proposals || false, withAgent: parsed.values["with-agent"] || false });
@@ -3040,7 +3063,7 @@ async function cmdEvolve(opts) {
     skillName: opts.skillName,
     dryRun: opts.dryRun,
     verbose: opts.verbose,
-    proposedDir: path.join((await import("./memory/project-dir.mjs")).projectDataDir(opts.cwd), "proposed")
+    proposedDir: path.join((await import("./memory-api.mjs")).memory().projects.dataDir(opts.cwd), "proposed")
   });
 
   // Auth-fallback messaging: if GEPA failed because of missing auth, surface

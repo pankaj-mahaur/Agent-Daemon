@@ -2,7 +2,7 @@
 // (~/.agent-daemon/skills/<name>/), the copy hosts load gets the new SKILL.md, undo makes
 // an older version current as a new version, and ad init keeps an accepted version.
 
-import { test, before, after } from "node:test";
+import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import { existsSync, readFileSync, readdirSync, utimesSync } from "node:fs";
@@ -18,14 +18,10 @@ for (const k of ["AD_MEMORY_DB", "AD_MEMORY_PROJECT", "CLAUDE_PROJECT_DIR", "AD_
 const { renderSkillProposal, skillSha } = await import("../src/skills/proposal.mjs");
 const lib = await import("../src/skills/library.mjs");
 const { installSkillLane } = await import("../src/skill-install.mjs");
-const ep = await import("../src/memory/episodic.mjs");
-
-let handle;
-before(async () => {
-  handle = await ep.db();
-});
+// The decisions the library hands to its recorder (review-host.mjs writes them via the package API).
+const decisions = [];
+const recordDecision = async (row) => { decisions.push(row); };
 after(async () => {
-  ep.closeDb();
   await fs.rm(HOME, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 });
 
@@ -49,7 +45,7 @@ async function setup({ body = B, base } = {}) {
   const file = path.join(cwd, ".agent-daemon", "proposed", `skill-${name}-1.md`);
   await fs.writeFile(file, renderSkillProposal({ skill: name, base: base ?? skillSha(A(name)), body: body(name), origin: "gepa", run: "r1", host: "claude-code" }));
   const bundled = new Map([[name, bundledDir]]);
-  return { name, bundledDir, installed, cwd, file, bundled, opts: { cwd, home: HOME, bundled, handle } };
+  return { name, bundledDir, installed, cwd, file, bundled, opts: { cwd, home: HOME, bundled, recordDecision } };
 }
 const read = (p) => readFileSync(p, "utf8");
 const meta = (name) => JSON.parse(read(path.join(HOME, ".agent-daemon", "skills", name, "meta.json")));
@@ -75,8 +71,8 @@ test("accept → v1 (the base) and v2; the installed copy and current/ hold the 
   const filed = read(path.join(s.cwd, ".agent-daemon", "applied", path.basename(s.file)));
   assert.match(filed, /^resolved: accepted$/m);
   assert.match(filed, /^version: 2$/m);
-  const row = handle.get("SELECT kind, status, resolved_at FROM proposals WHERE title = ?", [path.basename(s.file)]);
-  assert.deepEqual([row.kind, row.status, Boolean(row.resolved_at)], ["skill-update", "accepted", true]);
+  const row = decisions.find((d) => d.title === path.basename(s.file));
+  assert.deepEqual([row.kind, row.status], ["skill-update", "accepted"]);
 });
 
 test("the skill changed since the proposal: shown against today's file; nothing written unless confirmed", async () => {
