@@ -287,7 +287,7 @@ test("only capture-prompt.mjs and forget.mjs import the provisional writer; no o
 });
 
 test("the MCP server's closure never reaches the provisional writer or the prompt capture", async () => {
-  const { closure } = await import("../scripts/build-memory-package.mjs");
+  const { closure } = await import("../testkit/import-graph.mjs");
   const { files } = closure(["src/mcp/memory-server.mjs"]);
   assert.ok(files.includes("src/mcp/memory-server.mjs"));
   assert.ok(!files.includes("src/memory/provisional-write.mjs"), "the MCP server can reach writeProvisional");
@@ -350,8 +350,7 @@ test("rememberAccepted: no project, nothing written; a hidden note it can't acce
 });
 
 test("only the review service and the provisional writer write the user's proven provenance", () => {
-  // remember.mjs names it only for a first-party verdict (provenanceOf; the provisional writer stores it).
-  const ALLOWED = new Set(["memory/provisional-write.mjs", "memory/review-service.mjs", "memory/trust.mjs", "memory/episodic.mjs", "memory/sqlite.mjs", "memory/capture-prompt.mjs", "hooks/remember.mjs", "memory/checklist-rows.mjs"]);
+  const ALLOWED = new Set(["memory/provisional-write.mjs", "memory/review-service.mjs", "memory/trust.mjs", "memory/episodic.mjs", "memory/sqlite.mjs", "memory/capture-prompt.mjs", "memory/checklist-rows.mjs"]);
   // checklist-rows.mjs only labels rows by provenance ("you typed", "you ran remember"); it writes none.
   for (const file of walk(SRC)) {
     const rel = path.relative(SRC, file).split(path.sep).join("/");

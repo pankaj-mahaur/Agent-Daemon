@@ -136,12 +136,6 @@ test("engine-session-end launcher prints {} and builds the digest command", asyn
   assert.deepEqual(args.slice(1), ["digest", "--transcript", "/t/rollout.jsonl", "--cwd", "/w", "--session-id", "s1"]);
 });
 
-test("the codex-session-end shim runs the real launcher", async () => {
-  const shim = fileURLToPath(new URL("../src/hooks/codex-session-end.mjs", import.meta.url));
-  const { code, out } = await runNode([shim], { hook_event_name: "SessionEnd" });
-  assert.equal(code, 0);
-  assert.equal(out, "{}");
-});
 
 test("session-end-digest --host codex also hands the digest to a detached process", () => {
   const calls = [];

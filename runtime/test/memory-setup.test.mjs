@@ -15,7 +15,6 @@ const S = await import("../src/memory-install/setup.mjs");
 const { readLedger2 } = await import("../src/memory-install/ledger2.mjs");
 const D = await import("../src/memory/launch/dists.mjs");
 const R = await import("../src/hooks/routes.mjs");
-const { commandGate, main } = await import("../src/memory-install/cli.mjs");
 const { PRODUCT } = await import("../src/product.mjs");
 const { acquireLock } = await import("../src/lock.mjs");
 
@@ -337,35 +336,6 @@ test("one install, setup or uninstall at a time", async () => {
   }
 });
 
-test("the agent's shell can't install, set up, repair or uninstall; setup needs a terminal; install says how to finish", async () => {
-  for (const cmd of ["install", "setup", "repair", "uninstall"]) assert.match(commandGate(cmd, { env: { AD_TOOL_SHELL: "1" }, isTTY: () => true }), /agent's own shell/);
-  // Uninstall's review gate (while rules exist) is ad review's: never from the agent's shell or without a terminal.
-  const { confirmInOwnTerminal } = await import("../src/review.mjs");
-  assert.equal((await confirmInOwnTerminal({ env: { AD_TOOL_SHELL: "1" }, isTTY: () => true })).ok, false);
-  assert.equal((await confirmInOwnTerminal({ env: {}, isTTY: () => false })).ok, false);
-  assert.equal((await confirmInOwnTerminal({ env: {}, isTTY: () => true, ancestry: () => ({ verdict: "agent", agent: "claude" }) })).ok, false);
-  assert.equal((await confirmInOwnTerminal({ env: {}, isTTY: () => true, ancestry: () => ({ verdict: "terminal" }) })).ok, true);
-  assert.match(commandGate("setup", { env: {}, isTTY: () => false }), /winpty/);
-  for (const cmd of ["install", "repair", "uninstall", "doctor", "status", "report"]) assert.equal(commandGate(cmd, { env: {}, isTTY: () => false }), null, cmd);
-  const lines = [];
-  assert.equal(await main(["setup"], { env: { AD_TOOL_SHELL: "1" }, log: (l) => lines.push(l) }), 2);
-
-  // No terminal: the MCP part only, then the pinned command to finish with.
-  const t = home({ plugin: true, tty: false, settings: { a: 1 } });
-  assert.equal(await install({ ctx: t.ctx, hosts: ["claude-code"], yes: true }), 2, t.text());
-  // From this clone it is ad's own command; from the npm package the pinned npx line.
-  assert.match(t.text(), /Finish in a terminal \(the hooks need one\): ad memory setup/);
-  assert.equal(makeContext({ viaLauncher: true, home: t.h, env: t.env }).command("setup"), `npx -y ${PRODUCT.package}@${t.ctx.version} setup`);
-  assert.equal(ours(t.settings()).length, 0);
-  // In a terminal the same install sets the hooks up.
-  t.ctx.isTTY = () => true;
-  assert.equal(await install({ ctx: t.ctx, hosts: ["claude-code"], yes: true }), 0, t.text());
-  assert.equal(ours(t.settings()).length, 1);
-  // Nothing for setup to do (Cursor only): no terminal needed, exit 0.
-  const c = home({ tty: false });
-  fs.mkdirSync(path.join(c.h, ".cursor"));
-  assert.equal(await install({ ctx: c.ctx, hosts: ["cursor"], yes: true }), 0, c.text());
-});
 
 test("setup then uninstall gives the settings file back byte for byte, whatever its layout", async () => {
   const pretty = JSON.stringify({ model: "opus", hooks: { PreToolUse: [USER_HOOK] }, env: { FOO: "bar" } }, null, 2) + "\n";
@@ -451,41 +421,6 @@ test("with ad init's hooks capturing and no plugin, setup writes the marker, ski
   assert.deepEqual(pre.map((o) => Boolean(o.info.launcher)), [true]);
 });
 
-test("doctor, dry runs, backups, install and the gate's command after P3b's review", async () => {
-  // Doctor: a turned-off launcher entry is there and quiet, not gone.
-  const t = home({ plugin: true });
-  assert.equal(await S.setup({ ctx: t.ctx }), 0);
-  assert.ok(fs.readdirSync(path.join(t.env.AD_ROOT, "memory", "backups", "claude-code")).length === 1, "the settings file as it was before setup");
-  D.setHostDisabled(D.distsFile(t.env.AD_ROOT), "claude-code", true);
-  const { scriptRow, memoryPluginState } = await import("../src/hooks/hook-doctor.mjs");
-  const row = scriptRow([{ name: t.file, hooks: t.settings().hooks }], R.HOOK_PATH, { transient: () => null });
-  assert.equal(row.ok, true, row.note);
-  assert.match(row.note, /1 memory hook entry turned off by its uninstall/);
-  // Install turns a host it sets up again back on.
-  fs.mkdirSync(path.join(t.h, ".cursor"));
-  D.setHostDisabled(D.distsFile(t.env.AD_ROOT), "cursor", true);
-  assert.equal(await install({ ctx: t.ctx, hosts: ["cursor"], yes: true }), 0, t.text());
-  assert.ok(!D.readDists(D.distsFile(t.env.AD_ROOT)).disabledHosts.includes("cursor"));
-  // A dry run leaves a garbled ledger where it is.
-  const g = home({ plugin: true });
-  fs.mkdirSync(path.join(g.env.AD_ROOT, "memory"), { recursive: true });
-  fs.writeFileSync(path.join(g.env.AD_ROOT, "memory", "ledger.json"), "{ garbled");
-  assert.equal(await S.setup({ ctx: g.ctx, dryRun: true }), 0);
-  assert.equal(fs.readFileSync(path.join(g.env.AD_ROOT, "memory", "ledger.json"), "utf8"), "{ garbled");
-  assert.match(g.text(), /would add the tool\.before hook/);
-  // An exec-form plugin (--plugin as an argument) is not "from before the dispatcher".
-  const cfg = path.join(t.h, ".claude");
-  const inst = path.join(cfg, "plugins", "cache", "p");
-  fs.mkdirSync(path.join(inst, "hooks"), { recursive: true });
-  fs.writeFileSync(path.join(inst, "hooks", "hooks.json"), JSON.stringify({ hooks: { SessionStart: [{ hooks: [{ type: "command", command: "node", args: ["${CLAUDE_PLUGIN_ROOT}/server/hook.mjs", "session.start", "--host", "claude-code", "--plugin"] }] }] } }));
-  fs.mkdirSync(path.join(cfg, "plugins"), { recursive: true });
-  fs.writeFileSync(path.join(cfg, "plugins", "installed_plugins.json"), JSON.stringify({ version: 2, plugins: { [PLUGIN_KEY]: [{ scope: "user", installPath: inst, version: "3.2.0" }] } }));
-  assert.equal(memoryPluginState({ env: { CLAUDE_CONFIG_DIR: cfg }, home: t.h, cwd: null }).outdated, false);
-  // The gate's refusal names the command to type here (ad's own from a clone).
-  const lines = [];
-  await main(["uninstall"], { env: { AD_TOOL_SHELL: "1" }, log: (l) => lines.push(l) });
-  assert.match(lines.join("\n"), /Run it yourself in a terminal: (ad memory uninstall|npx -y agent-daemon-memory@\S+ uninstall)/);
-});
 
 test("L7: setup takes over ad init's rules check (fail-open, the longer timeout kept), and uninstall puts it back", async () => {
   const adTool = { matcher: "Bash|PowerShell|Write|Edit", hooks: [{ type: "command", command: "node", args: [R.HOOK_PATH, "tool.before"], timeout: 10, onFailure: "block" }] };

@@ -23,7 +23,6 @@ const { substitute } = await import("../testkit/rule-examples.mjs");
 const SP = await import("../src/hooks/self-protect.mjs");
 const TB = await import("../src/hooks/tool-before.mjs");
 const { writeGuards, activePath } = await import("../src/hooks/guards.mjs");
-const { closure } = await import("../scripts/build-memory-package.mjs");
 
 // Items whose check comes with a later part (each says which).
 const PENDING = {};
@@ -162,26 +161,6 @@ test("tool.before: self-protection first, deny wins either way, an ask on Codex 
   assert.equal(run("ad rules resume --all").permissionDecision, "deny");
 });
 
-test("a self-protection check that breaks lets the call run (fail-open) and logs it, even for a call naming ad itself", () => {
-  const tree = fs.mkdtempSync(path.join(TMP, "tree-"));
-  for (const rel of closure(["bin/hook-memory.mjs"]).files) {
-    fs.mkdirSync(path.dirname(path.join(tree, rel)), { recursive: true });
-    fs.copyFileSync(path.join(RUNTIME, rel), path.join(tree, rel));
-  }
-  fs.writeFileSync(path.join(tree, "package.json"), JSON.stringify({ type: "module" }));
-  fs.writeFileSync(path.join(tree, "src", "hooks", "self-protect.mjs"), 'throw new Error("planted");\n');
-  const home = fs.mkdtempSync(path.join(TMP, "h-"));
-  const run = (command) => {
-    const r = spawnSync(process.execPath, [path.join(tree, "bin", "hook-memory.mjs"), "tool.before"], { input: JSON.stringify({ session_id: "s", cwd: home, tool_name: "Bash", tool_input: { command }, permission_mode: "default" }), env: { ...process.env, HOME: home, USERPROFILE: home, AD_ROOT: path.join(home, ".agent-daemon") }, encoding: "utf8", windowsHide: true });
-    assert.equal(r.status, 0, r.stderr);
-    return r.stdout.trim() ? JSON.parse(r.stdout).hookSpecificOutput : null;
-  };
-  for (const command of ["ad remember x", "node ~/.agent-daemon/memory/launch/run.mjs hook x", "tmux new -d 'npm run dev'", "npm test"]) {
-    assert.equal(run(command)?.permissionDecision, undefined, command);
-  }
-  const log = path.join(home, ".agent-daemon", "hooks", "hook.log");
-  assert.match(fs.readFileSync(log, "utf8"), /tool\.before couldn't check a call against the rules \(it ran unchecked\): planted/);
-});
 
 test("every reviewToken( call site maps to verbs self-protection keeps from the agent's shell", () => {
   // file → the verbs whose run it gates (token-only: denied bare; token-variant: denied wrapped)

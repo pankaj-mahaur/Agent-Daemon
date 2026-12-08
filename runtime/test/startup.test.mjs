@@ -13,7 +13,7 @@ import { spawnSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
 import { HOOK_PATH } from "../src/hooks/routes.mjs";
 import { writeGuards } from "../src/hooks/guards.mjs";
-import { specifiers } from "../scripts/build-memory-package.mjs";
+import { specifiers } from "../testkit/import-graph.mjs";
 
 const canTrace = typeof (await import("node:module")).registerHooks === "function";
 const BANNED = ["/cli-full.mjs", "/cli.mjs", "/memory/sqlite.mjs", "/memory/driver.mjs", "/memory/episodic.mjs", "/memory/projects.mjs", "/lock.mjs", "better-sqlite3", "node:sqlite"];

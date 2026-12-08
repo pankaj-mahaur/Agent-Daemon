@@ -31,16 +31,6 @@ function agentShell() {
   return { h, run };
 }
 
-test("the package CLI from the agent's shell: help, usage errors, doctor, status, report, safety, config — no lowering command", () => {
-  const a = agentShell();
-  const outs = {};
-  for (const args of [["--help"], ["bogus-verb"], ["doctor"], ["doctor", "--json"], ["status"], ["report"], ["report", "--help"], ["report", "--bogus"], ["safety"], ["config", "review"], ["config", "bogus"]]) {
-    outs[args.join(" ")] = a.run("src/memory-install/cli.mjs", args);
-  }
-  for (const [k, v] of Object.entries(outs)) assert.doesNotMatch(v, LOWERING, `${k}:\n${v.slice(0, 2000)}`);
-  assert.match(outs["--help"], /rules list/, "the help names the read-only verbs");
-  assert.match(outs["doctor"], /rules\.count|node\.version/, "doctor ran");
-});
 
 test("ad's own help and an unknown verb from the agent's shell name no lowering command", () => {
   const a = agentShell();

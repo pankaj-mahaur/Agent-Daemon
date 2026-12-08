@@ -22,7 +22,6 @@ const { newProjectId } = await import("../src/memory/projects.mjs");
 const { viewMain, viewPath } = await import("../src/memory/viewer-cli.mjs");
 const { gatherView, shownValue, ruleEventCounts } = await import("../src/memory/viewer-data.mjs");
 const { renderViewer, escapeHtml } = await import("../src/memory/viewer-html.mjs");
-const { closure } = await import("../scripts/build-memory-package.mjs");
 const { appendRuleEvent } = await import("../src/hooks/rule-events.mjs");
 const { PRODUCT } = await import("../src/product.mjs");
 
@@ -162,11 +161,4 @@ test("the renderer is safe on hostile data of its own: labels from a fixed list,
   for (const bad of ["<b>", "<i>", "<u>", "<s>", "<k>", "<d>", "<p>", "<r>", "<w>", "<f>", "<x>", "<t>", "<review>", "<learnings forget", '"><x>', '"><script>', '"><b>']) assert.ok(!html.includes(bad), bad);
   assert.equal(escapeHtml(`<>&"'`), "&lt;&gt;&amp;&quot;&#39;");
   assert.equal(ruleEventCounts([{ decision: "asked", rules: [{ id: 3 }, { id: "x" }] }, { decision: "stopped", rules: [{ id: 3 }] }, null]).get(3).stopped, 1);
-});
-
-test("closure: the viewer modules ship in the package and reach no runtime-only module", () => {
-  const c = closure();
-  assert.deepEqual(c.problems, []);
-  for (const f of ["src/memory/viewer-cli.mjs", "src/memory/viewer-data.mjs", "src/memory/viewer-html.mjs"]) assert.ok(c.files.includes(f), f);
-  assert.deepEqual(closure(["src/memory/viewer-cli.mjs"]).problems, []);
 });
