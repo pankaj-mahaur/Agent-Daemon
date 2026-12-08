@@ -62,6 +62,11 @@ jobs:
         run: node runtime/scripts/check-doc-links.mjs
         # Every relative link in a tracked Markdown file points at a tracked file.
 
+      - name: agent-daemon-memory imports
+        working-directory: runtime
+        run: node scripts/check-memory-imports.mjs
+        # ad uses the memory package only through its exports map; the schema pin is in test/memory-dependency.test.mjs.
+
       - name: Smoke `ad doctor`
         run: node runtime/src/cli.mjs doctor || true
         # Doctor reports missing optional things (e.g. claude CLI on CI) — that's

@@ -50,6 +50,13 @@ export const ROUTES = Object.freeze([
  * - scheduled-hashes, subagent-hashes: CronCreate/ScheduleWakeup inputs and
  *   SubagentStop messages come back as prompts that look typed (02 §2.1)
  */
+/**
+ * ad's own steps (agent-daemon-memory's routes.mjs AD_STEPS): ad's dispatcher runs them
+ * itself; every other step is a memory step, which it forwards to the package (B1 stage 2).
+ * An entry carrying --ad-only runs these and nothing else.
+ */
+export const AD_STEPS = Object.freeze(["session-end", "capability-route-advice", "bash-pre-guard", "bash-post-log", "edit-post-lint", "mcp-pre-audit", "skill-use", "slash-command-use"]);
+
 export const ALWAYS_STEPS = Object.freeze({ claude: ["rules-check", "scheduled-hashes", "subagent-hashes"], codex: ["rules-check"] });
 
 // Codex's tool names (apply_patch also matches Edit and Write); a name it never sends is dropped.
@@ -98,10 +105,12 @@ export function claudeGroup(route, { hookPath = HOOK_PATH, form = "exec", oldPlu
   // Code runs command strings through bash (Git Bash on Windows), where a backslash or
   // `$` in a double-quoted path could be read.
   const tag = oldPluginTags ? OLD_PLUGIN_TAGS[route.event] : null;
+  // route.adOnly: ad's steps only, the package's launcher entries serve the memory ones (B1 stage 3).
+  const mark = route.adOnly ? ["--ad-only"] : [];
   const handler =
     form === "string" || tag
-      ? { type: "command", command: `node ${shQuote(hookPath)} ${route.event}${tag ? ` # ${tag}` : ""}`, timeout: route.timeout }
-      : { type: "command", command: "node", args: [hookPath, route.event], timeout: route.timeout };
+      ? { type: "command", command: `node ${shQuote(hookPath)} ${[route.event, ...mark].join(" ")}${tag ? ` # ${tag}` : ""}`, timeout: route.timeout }
+      : { type: "command", command: "node", args: [hookPath, route.event, ...mark], timeout: route.timeout };
   return route.matcher ? { matcher: route.matcher, hooks: [handler] } : { hooks: [handler] };
 }
 
@@ -183,6 +192,9 @@ export function classifyHandler(handler, { hostEvent = null, matcher = null } = 
     const i = words.findIndex((w, k) => isScript(w) && EVENTS.includes(words[k + 1]));
     if (i >= 0) [script, event] = [words[i], words[i + 1]];
   }
+  // --ad-only: ad's steps only (the package's launcher entries serve the memory ones).
+  const adOnly = !plugin && (Boolean(args?.includes("--ad-only")) || /\s--ad-only(?=\s|$|["'])/.test(command));
+  if (event && adOnly) return { kind: "dispatcher", event, steps: stepsOfRoute(event, hostEvent, matcher).filter((st) => AD_STEPS.includes(st)), plugin, script, adOnly: true };
   if (event) return { kind: "dispatcher", event, steps: stepsOfRoute(event, hostEvent, matcher), plugin, script };
   const lm = command.match(LEGACY_RE);
   if (!lm) return null;
@@ -277,17 +289,33 @@ function carryInto(group, route, ours) {
  *   steps: the profile's; oldPluginTags: a memory plugin from before the dispatcher is on (OLD_PLUGIN_TAGS)
  * @returns {{hooks: object, changed: boolean, routes: object[], removed: object[]}}
  */
-export function planClaudeHooks(hooks, { steps = [], hookPath = HOOK_PATH, form = "exec", oldPluginTags = false, exists } = {}) {
+export function planClaudeHooks(hooks, { steps = [], hookPath = HOOK_PATH, form = "exec", oldPluginTags = false, exists, adOnly } = {}) {
   const current = hooks && typeof hooks === "object" && !Array.isArray(hooks) ? hooks : {};
   const all = ourHandlers(current);
+  const alive = (o) => entryAlive(o.info, exists ? { exists } : {});
   // L7 (D10): a live launcher tool.before is the rules check's entry (it runs the guard
   // copy): it stays as it is, and ad writes no rules-check route of its own beside it.
-  const guard = new Set(all.filter((o) => o.info.launcher && o.info.event === "tool.before" && entryAlive(o.info, exists ? { exists } : {})).map((o) => o.handler));
-  const ours = all.filter((o) => !guard.has(o.handler));
+  const guard = new Set(all.filter((o) => o.info.launcher && o.info.event === "tool.before" && alive(o)).map((o) => o.handler));
+  // B1 stage 3: with the package's launcher installed (a live launcher entry here; adOnly
+  // overrides), its entries stay and run the memory steps they serve; ad's routes for its
+  // own steps carry --ad-only, and a memory step no launcher entry runs stays on an
+  // unmarked (forwarding) route. Re-running keeps the mark.
+  const launchers = all.filter((o) => o.info.launcher && alive(o));
+  const split = adOnly ?? launchers.length > 0;
+  const keep = split ? new Set(launchers.map((o) => o.handler)) : guard;
+  const ours = all.filter((o) => !keep.has(o.handler));
   // ad's own tool.before already beside it stays (a second check is safe; setup takes it
   // over with its onFailure and timeout): only a missing one isn't added.
   const ownCheck = ours.some((o) => !o.info.launcher && !o.info.plugin && o.info.event === "tool.before");
-  const routes = routesFor([...new Set([...steps, ...ours.flatMap((o) => o.info.steps)])], "claude", { without: guard.size && !ownCheck ? ["rules-check"] : [] });
+  const served = new Set(split ? launchers.flatMap((o) => o.info.steps).filter((s) => !AD_STEPS.includes(s) && !(ownCheck && s === "rules-check")) : []);
+  const wanted = [...new Set([...steps, ...ours.flatMap((o) => o.info.steps)])];
+  const routes = routesFor(wanted, "claude", { without: [...(guard.size && !ownCheck ? ["rules-check"] : []), ...served] });
+  // ad's half of session.start (constitution, project memory files) when a launcher entry runs the memory half.
+  if (split && served.has("session-start") && wanted.includes("session-start") && !routes.some((r) => r.event === "session.start")) {
+    const r = ROUTES.find((x) => x.event === "session.start");
+    routes.unshift({ event: r.event, hostEvent: r.hostEvent, matcher: null, steps: [], timeout: r.timeout });
+  }
+  if (split) for (const r of routes) if (r.steps.every((s) => AD_STEPS.includes(s))) r.adOnly = true;
   const groups = routes.map((route) => ({ route, group: carryInto(claudeGroup(route, { hookPath, form, oldPluginTags }), route, ours) }));
   // Already exactly these routes, each once, and nothing else of ad's: leave the file alone.
   const have = ours.map((o) => canon(o.hostEvent, o.matcher, o.handler)).sort();
@@ -306,7 +334,7 @@ export function planClaudeHooks(hooks, { steps = [], hookPath = HOOK_PATH, form 
         kept.push(g);
         continue;
       }
-      const hs = g.hooks.filter((h) => guard.has(h) || !classifyHandler(h, { hostEvent, matcher: g.matcher }));
+      const hs = g.hooks.filter((h) => keep.has(h) || !classifyHandler(h, { hostEvent, matcher: g.matcher }));
       if (hs.length) kept.push(hs.length === g.hooks.length ? g : { ...g, hooks: hs });
     }
     next[hostEvent] = kept;
@@ -359,6 +387,34 @@ export function duplicateSteps(sources) {
     }
   }
   return [...by].filter(([, e]) => e.length > 1).map(([step, entries]) => ({ step, entries }));
+}
+
+// A hook group's matcher covers this tool (Claude Code: a regex over the whole name; none or "*" is every tool).
+const matcherCovers = (matcher, toolName) => {
+  if (!matcher || matcher === "*") return true;
+  if (toolName == null) return false;
+  try {
+    return new RegExp(`^(?:${matcher})$`).test(String(toolName));
+  } catch {
+    return false;
+  }
+};
+
+/**
+ * A live entry of agent-daemon-memory's launcher (`memory/launch/run.mjs hook <event>`)
+ * runs `event` for this call already, so ad's dispatcher forwards nothing for it (B1 stage
+ * 2: nothing runs twice). Claude Code only (its settings files): the entry has no `if`, its
+ * script is there and its group's matcher covers `toolName`. Codex runs a listed hook only
+ * once the user trusted it (/hooks), which can't be read here: ad forwards there and the
+ * package's own dedupe (claimed deliveries, repeated captures) holds.
+ * @param {string} event  a dispatcher event
+ * @param {"claude"|"codex"} host
+ * @param {{env?: object, home?: string, cwd?: string, toolName?: string|null}} [opts]
+ */
+export function launcherServes(event, host, { env = process.env, home = os.homedir(), cwd, toolName = null } = {}) {
+  if (host !== "claude") return false;
+  const serves = (hooks) => ourHandlers(hooks).some((o) => o.info.launcher && o.info.event === event && o.handler.if === undefined && entryAlive(o.info) && matcherCovers(o.matcher, toolName));
+  return claudeSettingsFiles({ env, home, ...(cwd ? { cwd } : {}) }).some((file) => serves(readHooks(file)));
 }
 
 /** Claude Code's hooks from each settings file that exists and parses, for doctor. */

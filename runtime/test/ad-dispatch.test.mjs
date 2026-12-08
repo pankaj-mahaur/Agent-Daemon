@@ -1,0 +1,267 @@
+// B1 stage 2: ad's dispatcher runs ad's steps and forwards memory steps in process to
+// agent-daemon-memory (here a stub), never both from ad and from the package's launcher.
+// Temp HOME / AD_ROOT only.
+
+import { test, after } from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { spawnSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
+
+const TMP = fs.mkdtempSync(path.join(os.tmpdir(), "ad-dispatch-"));
+process.env.HOME = TMP;
+process.env.USERPROFILE = TMP;
+process.env.AD_ROOT = path.join(TMP, ".agent-daemon");
+process.env.AGENT_DAEMON_DISABLE_SWEEP = "1";
+for (const k of ["CLAUDE_CONFIG_DIR", "CODEX_HOME", "CLAUDE_PROJECT_DIR", "AD_HOOK_HOST"]) delete process.env[k];
+after(async () => {
+  // Close ad's store handle (route advice and ad's fallbacks open it in this process), so Windows can delete it.
+  try {
+    (await import("../src/memory/episodic.mjs")).closeDb();
+  } catch {
+    // nothing was opened
+  }
+  try {
+    fs.rmSync(TMP, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+  } catch (err) {
+    // A handle the package keeps for the process's life (no close in its public hooks API) holds the file on Windows.
+    if (err?.code !== "EBUSY" && err?.code !== "EPERM") throw err;
+  }
+});
+
+const { adDispatch, memoryEventOf, withContext } = await import("../src/hooks/ad-dispatch.mjs");
+const { classifyHandler, launcherServes, AD_STEPS } = await import("../src/hooks/routes.mjs");
+const HOOK = fileURLToPath(new URL("../bin/hook.mjs", import.meta.url));
+
+let n = 0;
+function world() {
+  const home = path.join(TMP, `w${++n}`);
+  const project = path.join(home, "repo");
+  fs.mkdirSync(path.join(project, ".git"), { recursive: true });
+  fs.mkdirSync(path.join(home, ".claude"), { recursive: true });
+  const launcher = path.join(home, ".agent-daemon", "memory", "launch", "run.mjs");
+  fs.mkdirSync(path.dirname(launcher), { recursive: true });
+  fs.writeFileSync(launcher, "");
+  return { home, project, launcher };
+}
+
+const launcherEntry = (launcher, event) => ({ type: "command", command: "node", args: [launcher, "hook", event, "--host", "claude-code"], timeout: 10 });
+function settings(home, hooks) {
+  fs.writeFileSync(path.join(home, ".claude", "settings.json"), JSON.stringify({ hooks }));
+}
+
+async function run(event, payload, opts = {}) {
+  const calls = [];
+  const forward = async (ev, text, o) => {
+    calls.push({ ev, o, input: JSON.parse(text) });
+    return { code: 0, output: { systemMessage: "memory said", hookSpecificOutput: { hookEventName: "UserPromptSubmit", additionalContext: "MEMORY-CONTEXT" } }, text: '{"memory":1}' };
+  };
+  let out = "";
+  await adDispatch(event, JSON.stringify(payload), { forward, write: (s) => (out += s), ...opts });
+  return { calls, out };
+}
+
+const withHome = async (home, fn) => {
+  const saved = [process.env.HOME, process.env.USERPROFILE];
+  process.env.HOME = home;
+  process.env.USERPROFILE = home;
+  try {
+    return await fn();
+  } finally {
+    [process.env.HOME, process.env.USERPROFILE] = saved;
+  }
+};
+
+test("memory steps are the package's; ad keeps its own", () => {
+  assert.equal(memoryEventOf("tool.before", {}), "tool.before");
+  assert.equal(memoryEventOf("prompt.submit", {}), "prompt.submit");
+  assert.equal(memoryEventOf("session.start", {}), "session.start");
+  assert.equal(memoryEventOf("subagent.stop", {}), "subagent.stop");
+  assert.equal(memoryEventOf("tool.after", { tool_name: "CronCreate" }), "tool.after");
+  assert.equal(memoryEventOf("tool.after", { tool_name: "Bash" }), null);
+  for (const ev of ["skill.use", "bash.guard", "mcp.audit", "session.end", "stop"]) assert.equal(memoryEventOf(ev, {}), null, ev);
+  assert.deepEqual(withContext({ systemMessage: "s" }, "UserPromptSubmit", "advice"), { systemMessage: "s", hookSpecificOutput: { hookEventName: "UserPromptSubmit", additionalContext: "advice" } });
+});
+
+test("a legacy entry forwards prompt.submit in process and joins ad's advice after the memory context", async () => {
+  const w = world();
+  await withHome(w.home, async () => {
+    const { calls, out } = await run("prompt.submit", { prompt: "hello", cwd: w.project, session_id: "s1" });
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0].ev, "prompt.submit");
+    assert.equal(calls[0].input.prompt, "hello");
+    const o = JSON.parse(out);
+    assert.equal(o.systemMessage, "memory said");
+    assert.ok(o.hookSpecificOutput.additionalContext.startsWith("MEMORY-CONTEXT"));
+  });
+});
+
+test("--ad-only forwards nothing", async () => {
+  const w = world();
+  await withHome(w.home, async () => {
+    for (const ev of ["prompt.submit", "tool.before", "subagent.stop", "session.start"]) {
+      const { calls, out } = await run(ev, { prompt: "hi", cwd: w.project, tool_name: "Bash", tool_input: { command: "ls" } }, { adOnly: true });
+      assert.equal(calls.length, 0, ev);
+      assert.doesNotMatch(out, /MEMORY-CONTEXT|"memory":1/, ev);
+    }
+  });
+});
+
+test("a live launcher entry for the event: the legacy entry forwards nothing (no double run)", async () => {
+  const w = world();
+  settings(w.home, { UserPromptSubmit: [{ hooks: [launcherEntry(w.launcher, "prompt.submit")] }] });
+  await withHome(w.home, async () => {
+    assert.equal(launcherServes("prompt.submit", "claude", { cwd: w.project }), true);
+    assert.equal(launcherServes("tool.before", "claude", { cwd: w.project }), false);
+    const skipped = await run("prompt.submit", { prompt: "hello", cwd: w.project });
+    assert.equal(skipped.calls.length, 0);
+    assert.doesNotMatch(skipped.out, /MEMORY-CONTEXT/);
+    // Another event the launcher doesn't serve still goes through ad.
+    const forwarded = await run("tool.before", { tool_name: "Bash", tool_input: { command: "ls" }, cwd: w.project });
+    assert.equal(forwarded.calls.length, 1);
+    assert.equal(forwarded.out, '{"memory":1}');
+  });
+});
+
+test("a launcher entry with an `if`, or whose script is gone, doesn't count", async () => {
+  const w = world();
+  settings(w.home, { UserPromptSubmit: [{ hooks: [{ ...launcherEntry(w.launcher, "prompt.submit"), if: "x" }, launcherEntry(path.join(w.home, "gone", "memory", "launch", "run.mjs"), "prompt.submit")] }] });
+  await withHome(w.home, async () => {
+    assert.equal(launcherServes("prompt.submit", "claude", { cwd: w.project }), false);
+    assert.equal((await run("prompt.submit", { prompt: "hello", cwd: w.project })).calls.length, 1);
+  });
+});
+
+test("Codex: a listed launcher entry may wait for the user's trust, so ad forwards anyway", async () => {
+  const w = world();
+  const codex = path.join(w.home, ".codex");
+  fs.mkdirSync(codex, { recursive: true });
+  fs.writeFileSync(path.join(codex, "config.toml"), `[[hooks.UserPromptSubmit]]\n[[hooks.UserPromptSubmit.hooks]]\ncommand = "'node' '${w.launcher}' hook prompt.submit --host codex"\n`);
+  fs.writeFileSync(path.join(codex, "hooks.json"), JSON.stringify({ hooks: { UserPromptSubmit: [{ hooks: [{ type: "command", command: `'node' '${w.launcher}' hook prompt.submit --host codex` }] }] } }));
+  assert.equal(launcherServes("prompt.submit", "codex", { env: { HOME: w.home }, home: w.home }), false);
+  await withHome(w.home, async () => {
+    assert.equal((await run("prompt.submit", { prompt: "hello", cwd: w.project, turn_id: "t" }, { host: "codex" })).calls.length, 1);
+  });
+});
+
+test("the launcher counts only for the tools its group's matcher covers", async () => {
+  const w = world();
+  settings(w.home, { PreToolUse: [{ matcher: "Bash", hooks: [launcherEntry(w.launcher, "tool.before")] }] });
+  await withHome(w.home, async () => {
+    assert.equal((await run("tool.before", { tool_name: "Bash", tool_input: { command: "ls" }, cwd: w.project })).calls.length, 0, "Bash: the launcher runs it");
+    assert.equal((await run("tool.before", { tool_name: "Edit", tool_input: { file_path: "x" }, cwd: w.project })).calls.length, 1, "Edit: only ad runs it");
+  });
+});
+
+test("the package failing on tool.before: ad's own check decides, with the notice, and doctor's log says so", async () => {
+  const w = world();
+  const root = path.join(w.home, ".agent-daemon");
+  const { writeGuards } = await import("../src/hooks/guards.mjs");
+  writeGuards({ projects: { p1: { roots: [w.project], rules: [{ id: 1, kind: "command", decision: "ask", reason: "r", rule: { type: "command", program: "npm", subcommands: ["install"], flags: null } }] } } }, { root });
+  const saved = process.env.AD_ROOT;
+  process.env.AD_ROOT = root;
+  try {
+    await withHome(w.home, async () => {
+      let out = "";
+      const broken = async () => {
+        throw new Error("planted");
+      };
+      await adDispatch("tool.before", JSON.stringify({ tool_name: "Bash", tool_input: { command: "npm install left-pad" }, cwd: w.project, session_id: "s" }), { forward: broken, write: (s) => (out += s) });
+      assert.match(JSON.parse(out).hookSpecificOutput.permissionDecision, /^(ask|deny)$/, out);
+      const logged = fs.readFileSync(path.join(root, "hooks", "hook.log"), "utf8");
+      assert.match(logged, /ran unchecked\): planted/);
+    });
+  } finally {
+    process.env.AD_ROOT = saved;
+  }
+});
+
+test("Codex prompt.submit: the joined answer stays within the 2,400-token limit", async () => {
+  const w = world();
+  const { routeAdviceContext } = await import("../src/hooks/capability-route-advice.mjs");
+  const prompt = "please run a security review and debug the failing tests before the release";
+  const input = { prompt, cwd: w.project, turn_id: "t", session_id: "s" };
+  await withHome(w.home, async () => {
+    const advice = await routeAdviceContext(input);
+    if (!advice) return; // no route advice in this checkout: nothing to cap
+    const { estimateTokens: est } = await import("../src/memory/recall-render.mjs");
+    let big = "word ";
+    while (est(big) < 2350) big += "word ";
+    let out = "";
+    await adDispatch("prompt.submit", JSON.stringify(input), { host: "codex", forward: async () => ({ output: { hookSpecificOutput: { hookEventName: "UserPromptSubmit", additionalContext: big } } }), write: (s) => (out += s) });
+    const { estimateTokens } = await import("../src/memory/recall-render.mjs");
+    assert.ok(estimateTokens(JSON.parse(out).hookSpecificOutput.additionalContext) <= 2400);
+  });
+});
+
+// Exactly one side runs a memory step in each install, with the package's real dispatcher.
+test("matrix: ad legacy, ad --ad-only, the launcher and the plugin never run a step twice or not at all", async () => {
+  const { dispatchHook } = await import("agent-daemon-memory/hooks");
+  const combos = [
+    { name: "ad only", ad: "legacy" },
+    { name: "launcher only", launcher: true },
+    { name: "ad + launcher", ad: "legacy", launcher: true },
+    { name: "ad --ad-only + launcher", ad: "ad-only", launcher: true },
+    { name: "plugin + ad", ad: "legacy", plugin: true },
+    { name: "plugin + ad --ad-only", ad: "ad-only", plugin: true },
+    { name: "plugin + ad + launcher", ad: "legacy", plugin: true, launcher: true },
+  ];
+  for (const c of combos) {
+    const w = world();
+    const root = path.join(w.home, ".agent-daemon");
+    const adEntry = { type: "command", command: "node", args: [HOOK, "subagent.stop", ...(c.ad === "ad-only" ? ["--ad-only"] : [])], timeout: 5 };
+    settings(w.home, { SubagentStop: [{ hooks: [...(c.ad ? [adEntry] : []), ...(c.launcher ? [launcherEntry(w.launcher, "subagent.stop")] : [])] }] });
+    const payload = JSON.stringify({ session_id: "s", cwd: w.project, last_assistant_message: `report from ${c.name}` });
+    const saved = process.env.AD_ROOT;
+    process.env.AD_ROOT = root;
+    try {
+      await withHome(w.home, async () => {
+        if (c.ad) await adDispatch("subagent.stop", payload, { adOnly: c.ad === "ad-only", host: "claude", write: () => {} });
+        if (c.launcher) await dispatchHook("subagent.stop", payload, { host: "claude" }); // this pin's launcher runs it unconditionally
+        if (c.plugin) await dispatchHook("subagent.stop", payload, { host: "claude", plugin: true });
+      });
+    } finally {
+      process.env.AD_ROOT = saved;
+    }
+    const file = path.join(root, "hooks", "scheduled.jsonl");
+    const lines = fs.existsSync(file) ? fs.readFileSync(file, "utf8").split("\n").filter(Boolean).length : 0;
+    assert.equal(lines, 1, c.name);
+  }
+});
+
+test("--ad-only entries run only ad's steps (classified, never counted as a memory step)", () => {
+  const info = classifyHandler({ command: "node", args: ["/opt/ad/runtime/bin/hook.mjs", "prompt.submit", "--ad-only"] }, { hostEvent: "UserPromptSubmit" });
+  assert.equal(info.adOnly, true);
+  assert.deepEqual(info.steps, ["capability-route-advice"]);
+  assert.ok(info.steps.every((s) => AD_STEPS.includes(s)));
+  const legacy = classifyHandler({ command: "node", args: ["/opt/ad/runtime/bin/hook.mjs", "prompt.submit"] }, { hostEvent: "UserPromptSubmit" });
+  assert.ok(legacy.steps.includes("query-retrieve") && !legacy.adOnly);
+});
+
+test("session.start: the memory half first, ad's half (no memory store) after it", async () => {
+  const w = world();
+  fs.mkdirSync(path.join(w.project, ".agent-daemon"), { recursive: true });
+  const saved = process.env.AD_ROOT;
+  process.env.AD_ROOT = path.join(w.home, "own-root");
+  after(() => (process.env.AD_ROOT = saved));
+  await withHome(w.home, async () => {
+    const { calls, out } = await run("session.start", { cwd: w.project, session_id: "s2", hook_event_name: "SessionStart", source: "startup" }, { projectRoot: path.join(w.home, "no-root") });
+    assert.equal(calls.length, 1);
+    const ctx = JSON.parse(out).hookSpecificOutput.additionalContext;
+    assert.ok(ctx.startsWith("MEMORY-CONTEXT"), ctx.slice(0, 80));
+    // ad's half never opened ad's copy of the store: no episodic.db under the temp root.
+    assert.equal(fs.existsSync(path.join(process.env.AD_ROOT, "episodic.db")), false);
+  });
+});
+
+test("spawned: --plugin and --memory-only go to the package whole; an unknown event is {}", () => {
+  const w = world();
+  const env = { ...process.env, HOME: w.home, USERPROFILE: w.home, AD_ROOT: path.join(w.home, ".agent-daemon") };
+  delete env.CLAUDE_PROJECT_DIR;
+  const r = spawnSync(process.execPath, [HOOK, "no.such.event", "--ad-only"], { input: "{}", env, encoding: "utf8", timeout: 60_000 });
+  assert.deepEqual([r.status, r.stdout], [0, "{}"]);
+  const m = spawnSync(process.execPath, [HOOK, "session.end", "--memory-only"], { input: "{}", env, encoding: "utf8", timeout: 60_000 });
+  assert.deepEqual([m.status, m.stdout], [0, "{}"]);
+});

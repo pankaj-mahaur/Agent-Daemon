@@ -46,6 +46,10 @@ export async function runSessionStart(opts) {
   // no constitution, no pointers to ad's tools or commands, no other tools' rules
   // or CLAUDE.md (the host loads those itself), no digest sweep, no init hint.
   const full = !opts.memoryOnly;
+  // adOnly (B1 stage 2): ad's half only. The memory half (the journal drain, the brief, the
+  // user profile, the scan hint, the counters) is agent-daemon-memory's: ad's dispatcher
+  // forwards session.start to it in process and joins the two answers.
+  const adOnly = full && Boolean(opts.adOnly);
   // The host this runs for (plan L6): what it loads itself isn't injected again.
   const host = opts.host ?? null;
 
@@ -64,7 +68,7 @@ export async function runSessionStart(opts) {
   //    Surface a brief note when learnings were drained so the next session
   //    knows what landed.
   try {
-    const drain = await drainJournal({
+    const drain = adOnly ? { ok: false } : await drainJournal({
       cwd: opts.cwd,
       projectRoot: opts.projectRoot,
       verbose: opts.verbose
@@ -241,9 +245,9 @@ export async function runSessionStart(opts) {
   const shownIds = [];
   // The memory scope for this folder (memory/scope.mjs): [] for home, a root,
   // a system folder or ad's own folders, and for a key two folders share.
-  const memKeys = await hookProjectKeys(opts.cwd).catch(() => []);
+  const memKeys = adOnly ? [] : await hookProjectKeys(opts.cwd).catch(() => []);
   // Hooks never run the safety scan; they only say when it hasn't run yet.
-  try {
+  if (!adOnly) try {
     const { db } = await import("./memory/episodic.mjs");
     const { safetyScanDone } = await import("./memory/safety.mjs");
     const handle = await db();
@@ -336,7 +340,8 @@ export async function runSessionStart(opts) {
       { label: "static", sections: staticSections, cap: MAX_OUTPUT_BYTES }
     ]));
     // The other host spills context above about 2,500 tokens: keep the whole block under it, brief first.
-    if (host && host !== "claude") combined = capTokens(combined, SPILL_HOST_TOKENS);
+    // adOnly: what the memory half already sends (`before`) counts against the same limit.
+    if (host && host !== "claude") combined = capTokens(combined, Math.max(0, SPILL_HOST_TOKENS - (opts.before ? estimateTokens(opts.before) + 2 : 0)));
   } else {
     // The memory product: the whole injection within 1,200 estimated tokens — the brief
     // first, then the drain note and "how this user works" in what is left.
@@ -370,12 +375,13 @@ export async function runSessionStart(opts) {
 
   // Measurement-first retrieval telemetry: record what was considered vs
   // injected vs truncated, to JSONL + SQLite. Best-effort — never blocks.
-  try {
+  if (!adOnly) try {
     await recordSessionStartTelemetry(opts, budgetStats);
   } catch { /* telemetry must never block session start */ }
 
+  const write = typeof opts.write === "function" ? opts.write : (t) => process.stdout.write(t);
   if (opts.outputJson) {
-    process.stdout.write(JSON.stringify({
+    write(JSON.stringify({
       ...(opts.systemMessage ? { systemMessage: opts.systemMessage } : {}),
       hookSpecificOutput: {
         hookEventName: "SessionStart",
@@ -383,8 +389,8 @@ export async function runSessionStart(opts) {
       }
     }));
   } else {
-    process.stdout.write(combined);
-    process.stdout.write("\n");
+    write(combined);
+    write("\n");
   }
 
   if (opts.verbose) {

@@ -558,6 +558,16 @@
       "reason": "the hook dispatcher's header names the hosts it serves"
     },
     {
+      "path": "runtime/bin/hook-memory.mjs",
+      "rules": ["A"],
+      "reason": "ad's copy of the memory dispatcher (kept for that copy's builds until it is deleted): the hosts it serves and their hook protocol"
+    },
+    {
+      "path": "runtime/test/ad-dispatch.test.mjs",
+      "rules": ["A"],
+      "reason": "the dispatcher split's tests: Codex is one of the hosts whose launcher entries and context limit it checks"
+    },
+    {
       "path": "runtime/src/hooks/routes.mjs",
       "rules": ["A"],
       "reason": "the hook routes table: which host events each host has, Codex (the user's own CLI and ad's engine speak its hook protocol) among them"
@@ -1110,6 +1120,17 @@
       "rules": ["A", "C"],
       "match": "Codex history",
       "reason": "L7 P4: `config history-preview` names the user's Codex history the preview reads (the user's own Codex host, not ad's engine)"
+    },
+    {
+      "path": "runtime/src/cli-full.mjs",
+      "rules": ["A"],
+      "match": "\\[\"codex\", \"Codex\"\\]",
+      "reason": "B1 stage 3: ad doctor's memory.hooks rows for the user's own Codex host (agent-daemon-memory's install.entries host id), not ad's engine"
+    },
+    {
+      "path": "runtime/test/b1-stage3-init.test.mjs",
+      "rules": ["A"],
+      "reason": "B1 stage 3: the memory.hooks doctor rows for the user's own Codex host (install.entries host id and source), not ad's engine"
     },
     {
       "path": "runtime/src/cli-full.mjs",

@@ -115,6 +115,19 @@ export async function readStdinJson() {
   return hookHost() === "ad" ? normalizeEngineInput(input) : input;
 }
 
+/** readStdinJson's parse for a payload already read (the dispatcher reads stdin once). */
+export function parseHookInput(text) {
+  let input;
+  try {
+    input = JSON.parse(String(text ?? "").slice(0, MAX_STDIN) || "{}");
+  } catch {
+    input = {};
+  }
+  if (!input || typeof input !== "object" || Array.isArray(input)) input = {};
+  lastEvent = input.hook_event_name ?? null;
+  return hookHost() === "ad" ? normalizeEngineInput(input) : input;
+}
+
 // The output a decision takes for the current host/event. Exported for tests.
 export function renderDecision(kind, value, { host = hookHost(), event = lastEvent } = {}) {
   host = wireHost(host);

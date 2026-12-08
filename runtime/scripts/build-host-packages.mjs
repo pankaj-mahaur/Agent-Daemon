@@ -35,7 +35,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { closure, HOOK_ENTRIES } from "./build-memory-package.mjs";
+import { closure, distRel, HOOK_ENTRIES } from "./build-memory-package.mjs";
 import { PRODUCT, pinnedCommand } from "../src/product.mjs";
 import { renderAll } from "./render-copy.mjs";
 import { renderSkill } from "../src/hosts/skill-formats.mjs";
@@ -86,7 +86,7 @@ export function writeServer(dir, version) {
   const bare = c.bare.filter((b) => b !== "better-sqlite3");
   if (c.problems.length || bare.length) throw new Error(`plugin server closure:\n  ${[...c.problems, ...bare.map((b) => `needs ${b}, which a plugin can't install`)].join("\n  ")}`);
   for (const rel of c.files) {
-    const dest = path.join(dir, rel);
+    const dest = path.join(dir, distRel(rel));
     fs.mkdirSync(path.dirname(dest), { recursive: true });
     fs.copyFileSync(path.join(RUNTIME, rel), dest);
   }

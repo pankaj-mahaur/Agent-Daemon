@@ -164,7 +164,7 @@ test("tool.before: self-protection first, deny wins either way, an ask on Codex 
 
 test("a self-protection check that breaks lets the call run (fail-open) and logs it, even for a call naming ad itself", () => {
   const tree = fs.mkdtempSync(path.join(TMP, "tree-"));
-  for (const rel of closure(["bin/hook.mjs"]).files) {
+  for (const rel of closure(["bin/hook-memory.mjs"]).files) {
     fs.mkdirSync(path.dirname(path.join(tree, rel)), { recursive: true });
     fs.copyFileSync(path.join(RUNTIME, rel), path.join(tree, rel));
   }
@@ -172,7 +172,7 @@ test("a self-protection check that breaks lets the call run (fail-open) and logs
   fs.writeFileSync(path.join(tree, "src", "hooks", "self-protect.mjs"), 'throw new Error("planted");\n');
   const home = fs.mkdtempSync(path.join(TMP, "h-"));
   const run = (command) => {
-    const r = spawnSync(process.execPath, [path.join(tree, "bin", "hook.mjs"), "tool.before"], { input: JSON.stringify({ session_id: "s", cwd: home, tool_name: "Bash", tool_input: { command }, permission_mode: "default" }), env: { ...process.env, HOME: home, USERPROFILE: home, AD_ROOT: path.join(home, ".agent-daemon") }, encoding: "utf8", windowsHide: true });
+    const r = spawnSync(process.execPath, [path.join(tree, "bin", "hook-memory.mjs"), "tool.before"], { input: JSON.stringify({ session_id: "s", cwd: home, tool_name: "Bash", tool_input: { command }, permission_mode: "default" }), env: { ...process.env, HOME: home, USERPROFILE: home, AD_ROOT: path.join(home, ".agent-daemon") }, encoding: "utf8", windowsHide: true });
     assert.equal(r.status, 0, r.stderr);
     return r.stdout.trim() ? JSON.parse(r.stdout).hookSpecificOutput : null;
   };

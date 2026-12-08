@@ -17,7 +17,7 @@ import { validate } from "../testkit/json-schema-lite.mjs";
 const RUNTIME = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const SCHEMAS = path.join(RUNTIME, "test", "fixtures", "schemas", "agent-plugins-1.0.0");
 const { build, checkOut, packageVersion, BUILD_MARK, NAME, SERVER_ENTRIES } = await import("../scripts/build-host-packages.mjs");
-const { closure } = await import("../scripts/build-memory-package.mjs");
+const { closure, distRel } = await import("../scripts/build-memory-package.mjs");
 const { adStepInClaudeSettings } = await import("../src/hooks/routes.mjs");
 const { open: openStore, schemaState } = await import("../src/memory/sqlite.mjs");
 const { waitFor } = await import("../testkit/wait.mjs");
@@ -60,7 +60,7 @@ test("the plugin's server/: no engine, harness, TUI or installer code; nothing t
   // The built tree is that closure plus the four wrappers, and nothing from engine/.
   const server = path.join(CC_PLUGIN, "server");
   const rel = walk(server).map((f) => path.relative(server, f).split(path.sep).join("/"));
-  assert.deepEqual(rel.sort(), [...c.files, "server.mjs", "hook.mjs", "report.mjs", "package.json"].sort());
+  assert.deepEqual(rel.sort(), [...c.files.map(distRel), "server.mjs", "hook.mjs", "report.mjs", "package.json"].sort());
 });
 
 test("the plugin's report runs offline from server/report.mjs", () => {
