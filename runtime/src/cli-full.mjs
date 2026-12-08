@@ -1180,8 +1180,7 @@ async function cmdDoctor({ cwd = process.cwd(), tokens, limit, model } = {}) {
       checks.push({ name: "SQLite driver (episodic memory)", ok: true, note: `${driver.driver}${driver.drivers.length > 1 ? ` (also: ${driver.drivers.filter((d) => d !== driver.driver).join(", ")})` : ""}` });
       // Quick stats if DB exists
       try {
-        const ep = await import("./memory/episodic.mjs");
-        const stats = await ep.stats();
+        const stats = await (await import("./memory-api.mjs")).memoryStats();
         if (stats.driver) {
           const total = Object.values(stats.counts).reduce((a, b) => a + b, 0);
           checks.push({ name: "episodic DB", ok: true, note: `${stats.dbPath} — ${total} rows total` });
@@ -1368,7 +1367,7 @@ async function cmdDoctor({ cwd = process.cwd(), tokens, limit, model } = {}) {
   // A widening gap means SessionEnd isn't firing (VS Code extension) AND the
   // session-start sweep hasn't run for this project recently.
   try {
-    const ep = await import("./memory/episodic.mjs");
+    const { withStore } = await import("./memory-api.mjs");
     const projectsDir = path.join(home, ".claude", "projects");
     const encoded = encodePath(path.resolve(cwd));
     let newestMs = 0;
@@ -1381,7 +1380,7 @@ async function cmdDoctor({ cwd = process.cwd(), tokens, limit, model } = {}) {
       }
     }
     if (newestMs > 0) {
-      const latest = await ep.latestDigestedAt(ep.projectSlug(path.resolve(cwd)));
+      const latest = await withStore((mem) => mem.store.sessions.latestDigestedAt({ cwd: path.resolve(cwd) }), null);
       const latestMs = latest ? new Date(latest).getTime() : 0;
       if (!latestMs) {
         checks.push({
@@ -1405,8 +1404,7 @@ async function cmdDoctor({ cwd = process.cwd(), tokens, limit, model } = {}) {
 
   // Check 4b2: retrieval telemetry — high truncation means memory is being cut
   try {
-    const ep = await import("./memory/episodic.mjs");
-    const s = await ep.stats();
+    const s = await (await import("./memory-api.mjs")).memoryStats();
     if (s.retrieval && s.retrieval.events >= 5) {
       const rate = s.retrieval.truncationRate;
       checks.push({
@@ -1661,9 +1659,9 @@ async function cmdRoute(sub, opts) {
   const home = process.env.HOME || process.env.USERPROFILE || ".";
   switch (sub) {
     case "stats": {
-      const ep = await import("./memory/episodic.mjs");
+      const { withStore } = await import("./memory-api.mjs");
       const days = opts.days ? parseInt(opts.days, 10) : 30;
-      const s = await ep.routeAdviceStats({ days });
+      const s = await withStore((mem) => mem.routeAdvice.stats({ days }), { rows: [], totals: { advised: 0, followed: 0, diverged: 0, ignored: 0 }, constraintOverrides: 0 });
       if (opts.outputJson || opts.json) {
         console.log(JSON.stringify(s, null, 2));
         return 0;
@@ -1847,8 +1845,7 @@ async function cmdMemory(sub, opts) {
       return reportCommand({ cwd: opts.cwd, days: opts.days, allProjects: opts.allProjects, json: opts.json || opts.outputJson, share: opts.share });
     }
     case "stats": {
-      const ep = await import("./memory/episodic.mjs");
-      const s = await ep.stats();
+      const s = await (await import("./memory-api.mjs")).memoryStats();
       if (!s.driver) {
         console.error("agent-daemon: better-sqlite3 not installed — no episodic stats available");
         return 1;
@@ -2073,7 +2070,9 @@ async function cmdDigestSweep(opts) {
   const matches = entries.filter(name => name.toLowerCase() === encoded.toLowerCase());
   if (matches.length === 0) return 0;
 
-  const { sessionDigestInfo, SETTLED_DIGEST_STATUSES } = await import("./memory/episodic.mjs");
+  const { withStore } = await import("./memory-api.mjs");
+  const sessionDigestInfo = (id) => withStore((mem) => mem.store.sessions.digestInfo(id), null);
+  const SETTLED_DIGEST_STATUSES = new Set((await withStore((mem) => mem.store.sessions.settledStatuses, [])));
   const REGROWTH_MS = 5 * 60 * 1000;  // transcript grew after digest → resumed session
 
   const candidates = [];
@@ -2945,8 +2944,8 @@ async function cmdEvolve(opts) {
   // Mode 1: --list-candidates — emit skills needing evolution. No LLM, no auth needed.
   // Used by the gepa-evolve-inline skill to pick a target.
   if (opts.listCandidates) {
-    const { findSkillsNeedingEvolution } = await import("./memory/episodic.mjs");
-    const candidates = await findSkillsNeedingEvolution({ minFailures: 3, dayWindow: 30 });
+    const { withStore } = await import("./memory-api.mjs");
+    const candidates = await withStore((mem) => mem.skills.needingEvolution({ minFailures: 3, dayWindow: 30 }), []);
     if (opts.json) {
       console.log(JSON.stringify({ candidates }, null, 2));
     } else {
