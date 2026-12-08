@@ -187,7 +187,6 @@ test("every reviewToken( call site maps to verbs self-protection keeps from the 
   // file → the verbs whose run it gates (token-only: denied bare; token-variant: denied wrapped)
   const SITES = {
     "src/review.mjs": { token: ["ad review", "teachonce review"] },
-    "src/cli-full.mjs": { token: ["ad consolidate --apply-merges", "ad consolidate --apply-stale"] },
     "src/memory/held.mjs": { token: ["ad memory held"] },
     // ad init rewriting its rules-check entry while rules exist (D16); from the agent's shell it only scaffolds (D10).
     "src/init-gate.mjs": { variant: ["ad init"] },
@@ -210,6 +209,8 @@ test("every reviewToken( call site maps to verbs self-protection keeps from the 
   };
   walk(path.join(RUNTIME, "src"));
   assert.deepEqual(files.filter((f) => f !== DEFINITION).sort(), Object.keys(SITES).sort(), "a new reviewToken( site needs its verbs here and in D12a");
+  // ad memory consolidate's apply now runs in agent-daemon-memory (memory-ops.mjs → runCli); still kept from the agent's shell.
+  for (const c of ["ad consolidate --apply-merges", "ad consolidate --apply-stale"]) assert.equal(sp(c)?.decision, "deny", c);
   for (const [file, { token = [], variant = [] }] of Object.entries(SITES)) {
     for (const c of token) assert.equal(sp(c)?.decision, "deny", `${file}: ${c}`);
     for (const c of variant) {
