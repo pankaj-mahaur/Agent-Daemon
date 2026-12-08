@@ -371,31 +371,32 @@ export function duplicateSteps(sources) {
   return [...by].filter(([, e]) => e.length > 1).map(([step, entries]) => ({ step, entries }));
 }
 
-// A launcher command line in a Codex config.toml hook array: the launcher, then `hook <event>`.
-const launcherLine = (event) => new RegExp(String.raw`memory[\\/]launch[\\/]run\.mjs['"]*\s+hook\s+` + event.replace(/\./g, String.raw`\.`) + String.raw`(?=[\s'"]|$)`);
-
-/**
- * A live entry of agent-daemon-memory's launcher (`memory/launch/run.mjs hook <event>`)
- * runs `event` on this host already, so ad's dispatcher forwards nothing for it (B1 stage
- * 2: nothing runs twice). Claude Code: its settings files; Codex: $CODEX_HOME's hooks.json
- * and the hook arrays of its config.toml. An entry with an `if` condition doesn't count.
- * @param {string} event  a dispatcher event
- * @param {"claude"|"codex"} host
- */
-export function launcherServes(event, host, { env = process.env, home = os.homedir(), cwd } = {}) {
-  const serves = (hooks) => ourHandlers(hooks).some((o) => o.info.launcher && o.info.event === event && o.handler.if === undefined && entryAlive(o.info));
-  if (host === "claude") return claudeSettingsFiles({ env, home, ...(cwd ? { cwd } : {}) }).some((file) => serves(readHooks(file)));
-  if (host !== "codex") return false;
-  const codexHome = env.CODEX_HOME && path.isAbsolute(env.CODEX_HOME) ? env.CODEX_HOME : path.join(home, ".codex");
-  if (serves(readHooks(path.join(codexHome, "hooks.json")))) return true;
-  let toml;
+// A hook group's matcher covers this tool (Claude Code: a regex over the whole name; none or "*" is every tool).
+const matcherCovers = (matcher, toolName) => {
+  if (!matcher || matcher === "*") return true;
+  if (toolName == null) return false;
   try {
-    toml = fs.readFileSync(path.join(codexHome, "config.toml"), "utf8");
+    return new RegExp(`^(?:${matcher})$`).test(String(toolName));
   } catch {
     return false;
   }
-  const re = launcherLine(event);
-  return toml.split(/\r?\n/).some((line) => !/^\s*#/.test(line) && re.test(line));
+};
+
+/**
+ * A live entry of agent-daemon-memory's launcher (`memory/launch/run.mjs hook <event>`)
+ * runs `event` for this call already, so ad's dispatcher forwards nothing for it (B1 stage
+ * 2: nothing runs twice). Claude Code only (its settings files): the entry has no `if`, its
+ * script is there and its group's matcher covers `toolName`. Codex runs a listed hook only
+ * once the user trusted it (/hooks), which can't be read here: ad forwards there and the
+ * package's own dedupe (claimed deliveries, repeated captures) holds.
+ * @param {string} event  a dispatcher event
+ * @param {"claude"|"codex"} host
+ * @param {{env?: object, home?: string, cwd?: string, toolName?: string|null}} [opts]
+ */
+export function launcherServes(event, host, { env = process.env, home = os.homedir(), cwd, toolName = null } = {}) {
+  if (host !== "claude") return false;
+  const serves = (hooks) => ourHandlers(hooks).some((o) => o.info.launcher && o.info.event === event && o.handler.if === undefined && entryAlive(o.info) && matcherCovers(o.matcher, toolName));
+  return claudeSettingsFiles({ env, home, ...(cwd ? { cwd } : {}) }).some((file) => serves(readHooks(file)));
 }
 
 /** Claude Code's hooks from each settings file that exists and parses, for doctor. */

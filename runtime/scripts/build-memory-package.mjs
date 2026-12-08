@@ -29,7 +29,7 @@ const TEMPLATE = path.join(REPO, "packages", PRODUCT.package);
 // launcher from the guard copy).
 // ad's own bin/hook.mjs forwards memory steps to the agent-daemon-memory dependency (B1 stage
 // 2); a build of ad's copy ships that copy's dispatcher, bin/hook-memory.mjs, as bin/hook.mjs.
-export const distRel = (rel) => (rel.replace(/\\/g, "/") === "bin/hook-memory.mjs" ? path.join("bin", "hook.mjs") : rel);
+export const distRel = (rel) => (rel.replace(/\\/g, "/") === "bin/hook-memory.mjs" ? "bin/hook.mjs" : rel);
 export const HOOK_ENTRIES = ["bin/hook-memory.mjs", "src/memory/migrate-job.mjs", "src/memory/recall-context-job.mjs", "src/memory/guards-refresh-job.mjs"];
 // The stable launcher is copied out of the dist by install (memory/launch/), not imported.
 export const ENTRIES = ["src/memory-install/cli.mjs", "src/mcp/memory-server.mjs", ...HOOK_ENTRIES, "src/memory/launch/run.mjs"];

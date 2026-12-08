@@ -558,6 +558,16 @@
       "reason": "the hook dispatcher's header names the hosts it serves"
     },
     {
+      "path": "runtime/bin/hook-memory.mjs",
+      "rules": ["A"],
+      "reason": "ad's copy of the memory dispatcher (kept for that copy's builds until it is deleted): the hosts it serves and their hook protocol"
+    },
+    {
+      "path": "runtime/test/ad-dispatch.test.mjs",
+      "rules": ["A"],
+      "reason": "the dispatcher split's tests: Codex is one of the hosts whose launcher entries and context limit it checks"
+    },
+    {
       "path": "runtime/src/hooks/routes.mjs",
       "rules": ["A"],
       "reason": "the hook routes table: which host events each host has, Codex (the user's own CLI and ad's engine speak its hook protocol) among them"

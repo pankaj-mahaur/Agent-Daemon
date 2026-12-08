@@ -19,7 +19,9 @@
 // --plugin / --memory-only (ad's older plugin and launcher copies): the package's
 // dispatcher alone. Every module loads on first use, so a hook pays only for what it runs.
 
-const ENV_KEYS = ["AD_HOOK_HOST", "AD_HOOK_NO_MIGRATE", "AD_HOOK_EVENT"];
+// The other host spills context above about 2,500 tokens (session-start.mjs SPILL_HOST_TOKENS).
+const SPILL_HOST_TOKENS = 2400;
+const ENV_KEYS =["AD_HOOK_HOST", "AD_HOOK_NO_MIGRATE", "AD_HOOK_EVENT"];
 
 /** The dispatcher event whose memory steps this call has, or null (ad's own steps only). */
 export function memoryEventOf(event, input) {
@@ -69,6 +71,44 @@ export async function adDispatch(event, text, opts = {}) {
   }
 }
 
+async function log(event, message) {
+  try {
+    (await import("./hook-log.mjs")).hookLog(event, message);
+  } catch {
+    // the log is best-effort
+  }
+}
+
+/** tool.before without the package: ad's own check, failing open with the notice. → {text} */
+async function lastResort(text, opts) {
+  const tb = await import("./tool-before.mjs");
+  const { hostOf } = await import("./host-capabilities.mjs");
+  let input = null;
+  try {
+    input = JSON.parse(text);
+  } catch {
+    input = null;
+  }
+  if (!input || typeof input !== "object") input = null;
+  const host = hostOf(input ?? (/"turn_id"\s*:/.test(text) ? { turn_id: "?" } : {}), { flag: opts.host ?? null });
+  const failed = async (why, payload) => {
+    const { loadGuards, readActive } = await import("./guards.mjs");
+    const active = readActive();
+    return tb.failOpen(payload, { host, snapshot: tb.failSnapshot(loadGuards(), active), rulesExist: Boolean(active), why });
+  };
+  let out;
+  if (!input) out = await failed("couldn't read this call");
+  else {
+    try {
+      const selfProtect = tb.selfProtectTriggered(input) ? (await import("./self-protect.mjs")).selfProtect(input, { host }) : null;
+      out = tb.toolBefore(input, { host, selfProtect });
+    } catch {
+      out = await failed("couldn't check this call against your rules", input);
+    }
+  }
+  return { output: out ?? {}, text: out ? JSON.stringify(out) : "" };
+}
+
 async function forwardTo(opts, event, text) {
   // dispatchHook sets and then restores AD_HOOK_*: ad's values stay for ad's steps.
   const saved = ENV_KEYS.map((k) => [k, process.env[k]]);
@@ -76,7 +116,11 @@ async function forwardTo(opts, event, text) {
     if (opts.forward) return await opts.forward(event, text, { host: opts.host ?? null, plugin: Boolean(opts.plugin), over: Boolean(opts.over) });
     const { dispatchHook } = await import("agent-daemon-memory/hooks");
     return await dispatchHook(event, text, { host: opts.host ?? null, plugin: Boolean(opts.plugin), over: Boolean(opts.over) });
-  } catch {
+  } catch (err) {
+    await log(event, `${event} failed in the memory package${event === "tool.before" ? " (it ran unchecked)" : ""}: ${err?.message ?? err}`);
+    // tool.before: ad's last resort decides (self-protection, the rules snapshot, or the
+    // fail-open notice while rules are active), as ad's own copy of the check did.
+    if (event === "tool.before") return quietly(() => lastResort(text, opts));
     return { output: {} };
   } finally {
     for (const [k, v] of saved) {
@@ -108,7 +152,13 @@ async function dispatchOne(event, text, opts, write) {
     if (opts.host !== "ad") {
       const { launcherServes } = await import("./routes.mjs");
       const cwd = (host === "claude" ? process.env.CLAUDE_PROJECT_DIR : null) || input?.cwd || undefined;
-      if (await quietly(async () => launcherServes(memEvent, host, { cwd }))) return null;
+      let served = false;
+      try {
+        served = launcherServes(memEvent, host, { cwd, toolName: input?.tool_name ?? null });
+      } catch (err) {
+        await log(event, `couldn't read the hook settings (forwarded anyway): ${err?.message ?? err}`);
+      }
+      if (served) return null;
     }
     return forwardTo(opts, memEvent, text);
   };
@@ -132,7 +182,13 @@ async function dispatchOne(event, text, opts, write) {
       return 0;
     case "prompt.submit": {
       const out = (await memory())?.output ?? {};
-      const advice = await quietly(async () => (await import("./capability-route-advice.mjs")).routeAdviceContext(input));
+      let advice = await quietly(async () => (await import("./capability-route-advice.mjs")).routeAdviceContext(input));
+      // A host that spills long context: the whole answer within its 2,400 tokens; the advice goes first.
+      if (advice && host !== "claude") {
+        const { estimateTokens } = await import("../memory/recall-render.mjs");
+        const prev = out?.hookSpecificOutput?.additionalContext ?? "";
+        if (estimateTokens(prev ? `${prev}\n\n${advice}` : advice) > SPILL_HOST_TOKENS) advice = null;
+      }
       print(withContext(out, "UserPromptSubmit", advice));
       return 0;
     }
