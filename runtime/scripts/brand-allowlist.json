@@ -1124,6 +1124,17 @@
     {
       "path": "runtime/src/cli-full.mjs",
       "rules": ["A"],
+      "match": "\\[\"codex\", \"Codex\"\\]",
+      "reason": "B1 stage 3: ad doctor's memory.hooks rows for the user's own Codex host (agent-daemon-memory's install.entries host id), not ad's engine"
+    },
+    {
+      "path": "runtime/test/b1-stage3-init.test.mjs",
+      "rules": ["A"],
+      "reason": "B1 stage 3: the memory.hooks doctor rows for the user's own Codex host (install.entries host id and source), not ad's engine"
+    },
+    {
+      "path": "runtime/src/cli-full.mjs",
+      "rules": ["A"],
       "match": "switch\\?\\.codex",
       "reason": "L7 P3-3/P4: the rule switch's lines for the user's Codex host on Windows (the entry's cost, the /hooks step), printed after a token run (the user's own Codex host, not ad's engine)"
     },

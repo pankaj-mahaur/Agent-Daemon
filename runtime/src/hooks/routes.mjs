@@ -105,10 +105,12 @@ export function claudeGroup(route, { hookPath = HOOK_PATH, form = "exec", oldPlu
   // Code runs command strings through bash (Git Bash on Windows), where a backslash or
   // `$` in a double-quoted path could be read.
   const tag = oldPluginTags ? OLD_PLUGIN_TAGS[route.event] : null;
+  // route.adOnly: ad's steps only, the package's launcher entries serve the memory ones (B1 stage 3).
+  const mark = route.adOnly ? ["--ad-only"] : [];
   const handler =
     form === "string" || tag
-      ? { type: "command", command: `node ${shQuote(hookPath)} ${route.event}${tag ? ` # ${tag}` : ""}`, timeout: route.timeout }
-      : { type: "command", command: "node", args: [hookPath, route.event], timeout: route.timeout };
+      ? { type: "command", command: `node ${shQuote(hookPath)} ${[route.event, ...mark].join(" ")}${tag ? ` # ${tag}` : ""}`, timeout: route.timeout }
+      : { type: "command", command: "node", args: [hookPath, route.event, ...mark], timeout: route.timeout };
   return route.matcher ? { matcher: route.matcher, hooks: [handler] } : { hooks: [handler] };
 }
 
@@ -287,17 +289,33 @@ function carryInto(group, route, ours) {
  *   steps: the profile's; oldPluginTags: a memory plugin from before the dispatcher is on (OLD_PLUGIN_TAGS)
  * @returns {{hooks: object, changed: boolean, routes: object[], removed: object[]}}
  */
-export function planClaudeHooks(hooks, { steps = [], hookPath = HOOK_PATH, form = "exec", oldPluginTags = false, exists } = {}) {
+export function planClaudeHooks(hooks, { steps = [], hookPath = HOOK_PATH, form = "exec", oldPluginTags = false, exists, adOnly } = {}) {
   const current = hooks && typeof hooks === "object" && !Array.isArray(hooks) ? hooks : {};
   const all = ourHandlers(current);
+  const alive = (o) => entryAlive(o.info, exists ? { exists } : {});
   // L7 (D10): a live launcher tool.before is the rules check's entry (it runs the guard
   // copy): it stays as it is, and ad writes no rules-check route of its own beside it.
-  const guard = new Set(all.filter((o) => o.info.launcher && o.info.event === "tool.before" && entryAlive(o.info, exists ? { exists } : {})).map((o) => o.handler));
-  const ours = all.filter((o) => !guard.has(o.handler));
+  const guard = new Set(all.filter((o) => o.info.launcher && o.info.event === "tool.before" && alive(o)).map((o) => o.handler));
+  // B1 stage 3: with the package's launcher installed (a live launcher entry here; adOnly
+  // overrides), its entries stay and run the memory steps they serve; ad's routes for its
+  // own steps carry --ad-only, and a memory step no launcher entry runs stays on an
+  // unmarked (forwarding) route. Re-running keeps the mark.
+  const launchers = all.filter((o) => o.info.launcher && alive(o));
+  const split = adOnly ?? launchers.length > 0;
+  const keep = split ? new Set(launchers.map((o) => o.handler)) : guard;
+  const ours = all.filter((o) => !keep.has(o.handler));
   // ad's own tool.before already beside it stays (a second check is safe; setup takes it
   // over with its onFailure and timeout): only a missing one isn't added.
   const ownCheck = ours.some((o) => !o.info.launcher && !o.info.plugin && o.info.event === "tool.before");
-  const routes = routesFor([...new Set([...steps, ...ours.flatMap((o) => o.info.steps)])], "claude", { without: guard.size && !ownCheck ? ["rules-check"] : [] });
+  const served = new Set(split ? launchers.flatMap((o) => o.info.steps).filter((s) => !AD_STEPS.includes(s) && !(ownCheck && s === "rules-check")) : []);
+  const wanted = [...new Set([...steps, ...ours.flatMap((o) => o.info.steps)])];
+  const routes = routesFor(wanted, "claude", { without: [...(guard.size && !ownCheck ? ["rules-check"] : []), ...served] });
+  // ad's half of session.start (constitution, project memory files) when a launcher entry runs the memory half.
+  if (split && served.has("session-start") && wanted.includes("session-start") && !routes.some((r) => r.event === "session.start")) {
+    const r = ROUTES.find((x) => x.event === "session.start");
+    routes.unshift({ event: r.event, hostEvent: r.hostEvent, matcher: null, steps: [], timeout: r.timeout });
+  }
+  if (split) for (const r of routes) if (r.steps.every((s) => AD_STEPS.includes(s))) r.adOnly = true;
   const groups = routes.map((route) => ({ route, group: carryInto(claudeGroup(route, { hookPath, form, oldPluginTags }), route, ours) }));
   // Already exactly these routes, each once, and nothing else of ad's: leave the file alone.
   const have = ours.map((o) => canon(o.hostEvent, o.matcher, o.handler)).sort();
@@ -316,7 +334,7 @@ export function planClaudeHooks(hooks, { steps = [], hookPath = HOOK_PATH, form 
         kept.push(g);
         continue;
       }
-      const hs = g.hooks.filter((h) => guard.has(h) || !classifyHandler(h, { hostEvent, matcher: g.matcher }));
+      const hs = g.hooks.filter((h) => keep.has(h) || !classifyHandler(h, { hostEvent, matcher: g.matcher }));
       if (hs.length) kept.push(hs.length === g.hooks.length ? g : { ...g, hooks: hs });
     }
     next[hostEvent] = kept;

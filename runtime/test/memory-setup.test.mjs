@@ -12,7 +12,7 @@ import { spawnSync } from "node:child_process";
 
 const { makeContext, install, uninstall } = await import("../src/memory-install/install.mjs");
 const S = await import("../src/memory-install/setup.mjs");
-const { readLedger2, adoptLauncherHooks } = await import("../src/memory-install/ledger2.mjs");
+const { readLedger2 } = await import("../src/memory-install/ledger2.mjs");
 const D = await import("../src/memory/launch/dists.mjs");
 const R = await import("../src/hooks/routes.mjs");
 const { commandGate, main } = await import("../src/memory-install/cli.mjs");
@@ -277,24 +277,30 @@ test("while rules exist, tool.before and the marker go only with the review toke
   assert.ok(!fs.existsSync(t.file), "the settings file setup created goes once ad's items are out");
 });
 
-test("ad init adopts the launcher's entries; memory uninstall then leaves ad's routes", async () => {
-  // --no-plugin: the launcher runs the memory routes too, so ad init has entries to adopt.
+test("ad init keeps the launcher's entries and marks its own --ad-only; memory uninstall then leaves ad's routes", async () => {
+  // --no-plugin: the launcher runs the memory routes.
   const t = home({ plugin: false });
   assert.equal(await S.setup({ ctx: t.ctx, noPlugin: true }), 0, t.text());
   const s = t.settings();
+  const steps = ["rules-check", "query-retrieve", "capability-route-advice"];
   // L7 (D10): a live launcher tool.before is the rules check's entry: ad init keeps it and
-  // writes no rules-check of its own beside it.
-  const plan = R.planClaudeHooks(s.hooks, { steps: ["rules-check", "query-retrieve"] });
-  assert.ok(!plan.removed.some((o) => o.info.launcher && o.info.event === "tool.before"), "ad init keeps the launcher's tool.before");
-  assert.ok(!plan.routes.some((r) => r.steps.includes("rules-check")), "and adds no rules-check of its own");
+  // writes no rules-check of its own beside it. B1 stage 3: every live launcher entry stays.
+  const plan = R.planClaudeHooks(s.hooks, { steps });
+  assert.ok(!plan.removed.some((o) => o.info.launcher), "ad init keeps the launcher's entries");
+  assert.ok(!plan.routes.some((r) => r.steps.includes("rules-check") || r.steps.includes("query-retrieve")), "and adds no memory step the launcher runs");
   assert.equal(R.ourHandlers(plan.hooks).filter((o) => o.info.event === "tool.before").length, 1);
+  const prompt = R.ourHandlers(plan.hooks).filter((o) => o.info.event === "prompt.submit" && !o.info.launcher);
+  assert.equal(prompt.length, 1);
+  assert.ok(prompt[0].info.adOnly, "ad's prompt route runs ad's steps only");
   fs.writeFileSync(t.file, JSON.stringify({ ...s, hooks: plan.hooks }, null, 2));
-  const n = await adoptLauncherHooks(t.env.AD_ROOT, { file: t.file, handlers: plan.removed.filter((o) => o.info.launcher).map((o) => ({ hostEvent: o.hostEvent, event: o.info.event, script: o.info.script })) });
-  assert.ok(n >= 1, "the launcher's memory routes are ad's now");
+  assert.equal(R.planClaudeHooks(t.settings().hooks, { steps }).changed, false, "a second ad init keeps the mark");
   assert.equal(await uninstall({ ctx: t.ctx }), 0, t.text());
   const left = R.ourHandlers(t.settings().hooks);
   assert.ok(left.some((o) => o.info.event === "prompt.submit" && !o.info.launcher), "ad's own routes stay");
   assert.equal(t.settings().env, undefined, "the marker setup wrote goes");
+  // With the launcher gone, ad init forwards the memory steps again (unmarked).
+  const after = R.planClaudeHooks(t.settings().hooks, { steps });
+  assert.ok(R.ourHandlers(after.hooks).some((o) => o.info.event === "prompt.submit" && !o.info.adOnly && o.info.steps.includes("query-retrieve")));
 });
 
 test("uninstalling another host keeps the launcher Claude Code's entries start, and Claude Code on", async () => {

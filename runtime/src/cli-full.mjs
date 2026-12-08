@@ -4,6 +4,7 @@
 // heavy ones live in their own module.
 
 import { parseArgs } from "node:util";
+import { PRODUCT } from "./product.mjs";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
 import fs from "node:fs/promises";
@@ -377,7 +378,24 @@ async function cmdInit({ cwd = process.cwd(), dryRun = false, verbose = false, y
   // A memory plugin from before the dispatcher only stands aside for ad's older command
   // words: the prompt and session-start routes then carry them (routes.mjs OLD_PLUGIN_TAGS).
   const memPlugin = hookDoctor.memoryPluginState({ home, cwd });
+  // B1 stage 3: with agent-daemon-memory's launcher installed for Claude Code, its entries
+  // run the memory steps and ad's entries carry --ad-only. ad's older entries
+  // (`ad hook …`, `ad session-start`, `ad query-retrieve`, unmarked dispatcher ones) go
+  // through the package's install.adoptLegacy first: its own gate (the user's terminal
+  // only) and ad's (rules check: the review token) both hold; a dry run writes nothing.
+  const adopt = await adoptLegacyEntries({ settingsPath: globalSettingsPath, hookPath: HOOK_PATH, dryRun });
+  if (adopt.note) console.log(`  · ${adopt.note}`);
+  if (adopt.action) actions.push(adopt.action);
+  if (adopt.written) {
+    try {
+      existingSettings = JSON.parse(await fs.readFile(globalSettingsPath, "utf8"));
+    } catch (e) {
+      console.error(`agent-daemon init: ~/.claude/settings.json couldn't be read after adopting ad's older hook entries (${e.message}). Run ad init again.`);
+      return 1;
+    }
+  }
   const hookPlan = planClaudeHooks(existingSettings.hooks, { steps: resolved.hooks.map((h) => h.id), form: hookForm, oldPluginTags: memPlugin?.outdated === true });
+  if (adopt.blocked) hookPlan.changed = false;
   // L7 (D10, S2): from the agent's shell (the marker setup puts in Claude Code's env, no
   // terminal, or an agent among this process's ancestors) ad init scaffolds only: no hook
   // entry is written or changed — the hooks are the user's to change, in their own terminal.
@@ -651,7 +669,7 @@ async function cmdInit({ cwd = process.cwd(), dryRun = false, verbose = false, y
       await writeJsonAtomic(globalSettingsPath, existingSettings);
       const replaced = hookPlan.removed.filter((o) => o.info.kind === "legacy").length;
       console.log(`  ✓ ${hookPlan.routes.length} hook route(s) in ~/.claude/settings.json go through the dispatcher${replaced ? ` (${replaced} older ad hook entr${replaced === 1 ? "y" : "ies"} replaced)` : ""}`);
-      for (const r of hookPlan.routes) console.log(`      ${r.hostEvent}${r.matcher ? ` [${r.matcher}]` : ""} ← ${r.event}`);
+      for (const r of hookPlan.routes) console.log(`      ${r.hostEvent}${r.matcher ? ` [${r.matcher}]` : ""} ← ${r.event}${r.adOnly ? " (ad's steps; the memory package's launcher runs the rest)" : ""}`);
       // Entries the memory product's setup wrote (its launcher) are ad's routes now:
       // they leave its ledger, so its uninstall doesn't touch them (L3, D8).
       const adopted = hookPlan.removed.filter((o) => o.info.launcher);
@@ -937,13 +955,61 @@ ${memoryStatus}`);
   return 0;
 }
 
+/**
+ * ad init, B1 stage 3: ad's older hook entries in Claude Code's settings.json rewritten by
+ * agent-daemon-memory's install.adoptLegacy (memory steps → its launcher entries, ad's
+ * steps → --ad-only entries), only when its launcher is installed there. Gates: the agent's
+ * shell changes nothing (init-gate, and adoptLegacy's own guard); an older entry running
+ * the rules check while rules exist needs the review token (D16).
+ * @returns {Promise<{note?: string, action?: string, written?: boolean, blocked?: boolean}>}
+ */
+async function adoptLegacyEntries({ settingsPath, hookPath, dryRun }) {
+  let mem;
+  let ents;
+  try {
+    mem = (await import("./memory-api.mjs")).memory();
+    ents = mem.install.entries({ host: "claude-code" });
+  } catch (err) {
+    return { note: `the memory package's hook entries couldn't be read (${err.message}): ad's entries forward the memory steps` };
+  }
+  const { entryAlive } = await import("./hooks/routes.mjs");
+  const inSettings = (e) => path.resolve(e.file) === path.resolve(settingsPath);
+  const launcher = ents.hooks.some((e) => inSettings(e) && e.info?.launcher && e.handler?.if === undefined && entryAlive(e.info));
+  const older = ents.hooks.filter((e) => inSettings(e) && e.legacy);
+  if (!launcher || !older.length) return {};
+  const what = `${older.length} older ad hook entr${older.length === 1 ? "y" : "ies"} in ~/.claude/settings.json`;
+  if (dryRun) return { action: `↻ ${what} → the memory package's launcher (memory steps) and --ad-only entries (ad's steps)` };
+  const IG = await import("./init-gate.mjs");
+  const agentShell = IG.initFromAgentShell();
+  if (agentShell) return { blocked: true, note: `${what} unchanged (${agentShell}): run \`ad init\` in your own terminal to adopt them` };
+  if (older.some((e) => (e.info?.steps ?? []).includes("rules-check"))) {
+    const gate = await IG.initRulesCheckGate();
+    if (!gate.ok) return { blocked: true, note: `${what} unchanged: ${gate.why}` };
+  }
+  let r;
+  try {
+    r = await mem.install.adoptLegacy({ hosts: ["claude-code"], adHook: hookPath });
+  } catch (err) {
+    return { blocked: true, note: `${what} unchanged: ${err.message}` };
+  }
+  const row = r.files.find(inSettings);
+  if (row?.refused) return { blocked: true, note: `${what} unchanged: ${row.refused}` };
+  if (!row?.written) return {};
+  return { written: true, note: `${what} adopted: memory steps run from the package's launcher, ad's steps from --ad-only entries${row.backup ? ` (backup: ${row.backup})` : ""}` };
+}
+
 // ad init's last step (P5.3): offer ad's memory server for Claude Code through the
 // installer (claude mcp add, user scope). Asked only in a terminal; default yes.
 async function offerMemoryInstall({ yes }) {
   const { resolveClaude } = await import("./safe-spawn.mjs");
-  const { readLedger } = await import("./memory-install/ledger.mjs");
-  const { adRoot } = await import("./ad-root.mjs");
-  if (!resolveClaude().resolved || readLedger(adRoot()).hosts["claude-code"]) return;
+  if (!resolveClaude().resolved) return;
+  // Already there: the package's memory server in Claude Code's config (install.entries).
+  try {
+    const { memory } = await import("./memory-api.mjs");
+    if (memory().install.entries({ host: "claude-code" }).mcp.some((m) => m.ours)) return;
+  } catch {
+    return;
+  }
   // Scripts and CI (no terminal) only get the hint: nothing runs `claude` behind their back.
   if (!(process.stdin.isTTY && process.stdout.isTTY)) {
     console.log("\nTo let Claude Code search this memory mid-task: ad memory install --host claude-code");
@@ -956,7 +1022,17 @@ async function offerMemoryInstall({ yes }) {
     rl.close();
     if (a && a !== "y" && a !== "yes") return;
   }
-  await (await import("./memory-install/cli.mjs")).main(["install", "--host", "claude-code", "--yes"]);
+  await runMemoryCli(["install", "--host", "claude-code", "--yes"]);
+}
+
+// The memory installer's commands (install, setup, doctor, accept, repair, status,
+// uninstall) through agent-daemon-memory's public runCli (B1 stage 4, group 3), named as
+// ad's: `ad memory <verb>`. → exit code
+async function runMemoryCli(argv) {
+  const { runCli } = await import(`${PRODUCT.package}/cli`);
+  const { adRoot } = await import("./ad-root.mjs");
+  const { code } = await runCli(argv, { root: adRoot(), env: process.env, commandName: "ad memory" });
+  return code;
 }
 
 /**
@@ -1234,11 +1310,40 @@ async function cmdDoctor({ cwd = process.cwd(), tokens, limit, model } = {}) {
   }
 
   // Check 4b: recall (plan L6) — what it sends from this folder, and other memory next to it.
+  // The hooks send agent-daemon-memory's brief (B1 stage 2), so recall.tokens is the
+  // package's own row (its doctor, read-only); the coexistence rows stay ad's.
+  let pkgRecall = null;
+  try {
+    const { memory } = await import("./memory-api.mjs");
+    const lines = [];
+    await memory().doctor({ cwd, json: true, readOnly: true, out: (l) => lines.push(l) });
+    const row = JSON.parse(lines.join("")).find((r) => r.code === "recall.tokens");
+    // Its hints name the package's npx command; ad's name ad's.
+    if (row) pkgRecall = { name: "recall.tokens", ok: row.ok, note: String(row.note).replace(new RegExp(`npx -y ${PRODUCT.package.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?:@[\\w.+-]+)? `, "g"), "ad ") };
+  } catch {
+    pkgRecall = null;
+  }
   try {
     const { recallDoctorRows } = await import("./memory/recall-doctor.mjs");
-    for (const r of await recallDoctorRows({ cwd, home, command: (v) => `ad ${v}` })) checks.push({ name: r.code, ok: r.ok, note: r.note });
+    for (const r of await recallDoctorRows({ cwd, home, command: (v) => `ad ${v}` })) checks.push(r.code === "recall.tokens" && pkgRecall ? pkgRecall : { name: r.code, ok: r.ok, note: r.note });
   } catch (e) {
-    checks.push({ name: "recall.tokens", ok: true, note: `not checked (${e.message})` });
+    checks.push(pkgRecall ?? { name: "recall.tokens", ok: true, note: `not checked (${e.message})` });
+  }
+
+  // Check 4c (B1 stage 3): the memory package ad runs, and who runs the memory steps per
+  // host: its launcher, ad's dispatcher forwarding them, both or neither.
+  try {
+    const { createRequire } = await import("node:module");
+    const pkg = createRequire(import.meta.url)(`${PRODUCT.package}/package.json`);
+    const { API_VERSION } = await import(`${PRODUCT.package}/api`);
+    checks.push({ name: "memory.package", ok: true, note: `${pkg.name} ${pkg.version} (API v${API_VERSION})` });
+    const { memory } = await import("./memory-api.mjs");
+    const { memoryServing, servingRows } = await import("./memory-hooks-state.mjs");
+    for (const [host, hostName] of [["claude-code", "Claude Code"], ["codex", "Codex"]]) {
+      for (const r of servingRows(memoryServing(memory().install.entries({ host })), { hostName })) checks.push(r);
+    }
+  } catch (e) {
+    checks.push({ name: "memory.package", ok: false, note: `${PRODUCT.package} couldn't be loaded (${e.message}): cd runtime && npm install` });
   }
 
   // Check project-managed Claude instructions and memory quality.
@@ -2729,7 +2834,7 @@ async function main(argv) {
       // The memory installer for other hosts (same code as npx agent-daemon-memory; P5.3).
       if (["install", "setup", "doctor", "accept", "repair", "status", "uninstall"].includes(parsed.positionals?.[0])) {
         const sub = parsed.positionals[0];
-        return (await import("./memory-install/cli.mjs")).main([sub, ...rest.slice(rest.indexOf(sub) + 1)]);
+        return runMemoryCli([sub, ...rest.slice(rest.indexOf(sub) + 1)]);
       }
       return cmdMemory(parsed.positionals?.[0], {
       ...opts,
