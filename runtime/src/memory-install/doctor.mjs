@@ -126,7 +126,8 @@ export async function doctor(opts = {}) {
       db.close();
     }
   } catch (e) {
-    add("db.open", false, e.message);
+    if (e?.code === "AD_STORE_NEWER") add("db.schema", false, `store is newer than this ad (schema v${e.version}, this ad v${e.expected}): update ad`);
+    else add("db.open", false, e.message);
   }
   const stray = path.join(opts.cwd ?? process.cwd(), "episodic.db");
   add("db.stray", !fs.existsSync(stray), fs.existsSync(stray) ? `${stray} is a memory database an older version left in this folder; ad's own is in ${ctx.display(ctx.root)}` : "none in this folder");
