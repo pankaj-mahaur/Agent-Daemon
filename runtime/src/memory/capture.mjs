@@ -140,6 +140,39 @@ export function writeHeartbeat(handle, { host, projectKey, captureRef, now = Dat
   }
 }
 
+/**
+ * A newer ad owns the store: hold the note in the project's journal, as hooks do;
+ * that version drains it. The same rules as a store save: hooks active (auto mode),
+ * a note already waiting, the save limiter. The store is only read, never opened for writing.
+ */
+async function journalForNewerStore(err, { note, text, evidence, scope, host, mode, now, limiter }) {
+  if (mode === "auto") {
+    const { openDatabase } = await import("./driver.mjs");
+    const { defaultDbPath } = await import("./sqlite.mjs");
+    const raw = await openDatabase(defaultDbPath(), { readonly: true }).catch(() => null);
+    try {
+      const ro = raw && { get: (sql, params = []) => raw.prepare(sql).get(...params) };
+      if (ro && hooksActive(ro, host, scope.keys, now)) return { status: "hooks-active", message: TEXTS.hooksActive };
+    } finally {
+      try {
+        raw?.close();
+      } catch {
+        // already closed
+      }
+    }
+  }
+  const { appendLearnings, readJournal } = await import("../hooks/journal.mjs");
+  const waiting = await readJournal({ cwd: scope.dir }).catch(() => ({ entries: [] }));
+  const nk = normKey(text);
+  if ((waiting.entries ?? []).some((x) => typeof x?.text === "string" && normKey(x.text) === nk)) return { status: "duplicate", message: TEXTS.duplicate(neutralizeText(text)) };
+  if (!limiter.take(now)) return { status: "rate-limited", message: TEXTS.rateLimited };
+  // An agent's words: the speaker is the agent.
+  const entry = { type: note.category, text, evidence_quote: evidence, evidence_speaker: "agent", source_speaker: "agent", scope: "project", tags: ["mcp", ...note.files].slice(0, 16) };
+  const w = await appendLearnings({ cwd: scope.dir, entries: [entry] });
+  if (!w.ok) throw err;
+  return { status: "journaled", message: "The memory store belongs to a newer ad: saved to this project's journal; update ad to add it." };
+}
+
 export async function captureExplicit({ kind, fields, scope, host = null, mode = "auto", now = Date.now(), limiter = DEFAULT_LIMITER }) {
   const note = parseFields(kind, fields);
   if (scope?.kind !== "project" || !scope.keys?.length || !scope.dir) return { status: "rejected-unbound", message: TEXTS.unbound };
@@ -155,13 +188,7 @@ export async function captureExplicit({ kind, fields, scope, host = null, mode =
     handle = await db();
   } catch (e) {
     if (e?.code !== "AD_STORE_NEWER") throw e;
-    // A newer ad owns the store: hold the note in the project's journal, as hooks do;
-    // that version drains it. An agent's words: the speaker is the agent.
-    const { appendLearnings } = await import("../hooks/journal.mjs");
-    const entry = { type: kind === "correction" ? "correction" : "pattern", text, evidence_quote: evidence, evidence_speaker: "agent", source_speaker: "agent", scope: "project", tags: ["mcp"] };
-    const w = await appendLearnings({ cwd: scope.dir, entries: [entry] });
-    if (!w.ok) throw e;
-    return { status: "journaled", message: "The memory store belongs to a newer ad: saved to this project's journal; update ad to add it." };
+    return journalForNewerStore(e, { note, text, evidence, scope, host, mode, now, limiter });
   }
   if (!handle) throw new Error("Memory store unavailable (better-sqlite3 not installed). Run ad doctor.");
   if (mode === "auto" && hooksActive(handle, host, scope.keys, now)) return { status: "hooks-active", message: TEXTS.hooksActive };

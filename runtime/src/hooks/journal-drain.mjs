@@ -95,6 +95,12 @@ export async function drainJournal(opts) {
       await db().catch(() => null); // starts the detached upgrade (memory/no-migrate.mjs)
       return { ok: true, drained: 0, applied: null, deferred: s.state };
     }
+  } else if (!opts.dryRun) {
+    // Any other drain (CLI, digest): a store from a newer ad is never this ad's to
+    // fill. The journal stays whole for that version to drain.
+    const { schemaState } = await import("../memory/sqlite.mjs");
+    const s = await schemaState();
+    if (s.state === "newer") return { ok: true, drained: 0, applied: null, deferred: "newer" };
   }
 
   // Dry-run reads in place (must not consume the journal). Real runs claim
