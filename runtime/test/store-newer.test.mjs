@@ -50,6 +50,41 @@ test("open() refuses a newer store and changes nothing", async () => {
   await assert.rejects(open({ dbPath, noMigrate: false, skipPrecheck: true }), { code: "AD_STORE_NEWER" });
 });
 
+test("a newer ad can't upgrade the store between open()'s version check and its first write", async () => {
+  const dbPath = path.join(HOME, "race", "episodic.db");
+  fs.mkdirSync(path.dirname(dbPath), { recursive: true });
+  (await open({ dbPath, noMigrate: false })).close();
+  const { DatabaseSync } = await import("node:sqlite");
+  let other = null;
+  const db = await open({
+    dbPath,
+    noMigrate: false,
+    // The same SQLite library as the other connection: two copies in one process don't see each other's locks.
+    prefer: "node:sqlite",
+    afterVersionRead: () => {
+      // Another process, mid-open: it tries to stamp the store newer right now.
+      const c = new DatabaseSync(dbPath, { timeout: 0 });
+      try {
+        c.exec(`INSERT INTO schema_version (version) VALUES (${NEWER})`);
+        other = "wrote";
+      } catch (e) {
+        other = String(e?.message);
+      } finally {
+        c.close();
+      }
+    }
+  });
+  db.close();
+  assert.match(other, /locked|busy/i, "the version check holds the write lock until the migrations are done");
+});
+
+test("concurrent openers of the same version all succeed", async () => {
+  const dbPath = path.join(HOME, "many", "episodic.db");
+  fs.mkdirSync(path.dirname(dbPath), { recursive: true });
+  const dbs = await Promise.all(Array.from({ length: 6 }, () => open({ dbPath, noMigrate: false })));
+  for (const d of dbs) d.close();
+});
+
 test("doctor shows the store is newer than this ad", async () => {
   const root = path.join(HOME, "doc-root");
   fs.mkdirSync(root, { recursive: true });
