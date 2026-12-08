@@ -39,3 +39,17 @@ test("ad's own help and an unknown verb from the agent's shell name no lowering 
     assert.doesNotMatch(out, LOWERING, `${args.join(" ")}:\n${out.slice(0, 2000)}`);
   }
 });
+
+// B1 stage 5c: ad's memory verbs run the package's CLI (runCli, appId "ad"); its
+// token-gated changes still refuse from the agent's shell with no terminal.
+test("ad rules / safety / forget from the agent's shell change nothing and exit non-zero", () => {
+  const a = agentShell();
+  const env = { HOME: a.h, USERPROFILE: a.h, CLAUDE_CONFIG_DIR: path.join(a.h, ".claude"), CODEX_HOME: path.join(a.h, ".codex"), AD_ROOT: path.join(a.h, ".agent-daemon"), AD_TOOL_SHELL: "1", PATH: process.env.PATH, SystemRoot: process.env.SystemRoot };
+  for (const args of [["rules", "pause", "1"], ["safety", "on"], ["forget", "1"]]) {
+    const r = spawnSync(process.execPath, [path.join(RUNTIME, "src/cli.mjs"), ...args], { env, cwd: a.h, encoding: "utf8", input: "", timeout: 120_000 });
+    const out = `${r.stdout ?? ""}\n${r.stderr ?? ""}`;
+    assert.notEqual(r.status, 0, `${args.join(" ")}:\n${out.slice(0, 2000)}`);
+    assert.doesNotMatch(out, /npx/, `${args.join(" ")} names the package's npx form:\n${out.slice(0, 2000)}`);
+  }
+  assert.equal(fs.existsSync(path.join(a.h, ".agent-daemon", "safety-policy.json")), false);
+});

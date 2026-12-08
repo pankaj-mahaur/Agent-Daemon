@@ -56,20 +56,13 @@ const NO_STORE = {
 };
 
 /** `ad memory held|assign|consolidate …`: the package's verb, named "ad memory"; the exit code. */
-// runCli has no cwd: the verbs read process.cwd(), so ad's --cwd / CLAUDE_PROJECT_DIR folder is
-// entered for the call and left after.
+// ad's --cwd / CLAUDE_PROJECT_DIR folder reaches the verb through runCli's cwd (no chdir).
 export async function memoryVerb(verb, argv, { cwd = process.cwd() } = {}) {
   if (!(await storeAvailable())) {
     console.error(NO_STORE[verb]);
     return 1;
   }
   const { runCli } = await import(`${PRODUCT.package}/cli`);
-  const before = process.cwd();
-  if (cwd !== before) process.chdir(cwd);
-  try {
-    const { code } = await runCli([verb, ...argv], { root: adRoot(), home: os.homedir(), env: process.env, commandName: "ad memory" });
-    return code ?? 0;
-  } finally {
-    if (process.cwd() !== before) process.chdir(before);
-  }
+  const { code } = await runCli([verb, ...argv], { root: adRoot(), home: os.homedir(), env: process.env, commandName: "ad memory", appId: "ad", cwd });
+  return code ?? 0;
 }

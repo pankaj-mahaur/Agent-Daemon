@@ -5,10 +5,9 @@
 // its tools, flags (--project, --host, --capture, --allow-cross-project, --db) and
 // the newer-store journal fallback all live in the package (its "./mcp" entry).
 //
-// The package's server reads process.argv, stdin and stdout itself, so this file
-// runs it in this process (SERVER_PATH) rather than through startServer(), which
-// spawns a child and returns a client handle. ad's state folder reaches it through
-// AD_ROOT / ~/.agent-daemon, the same as before.
+// runServer serves over this process's own stdin/stdout and reads the flags this
+// process was started with. appId "ad" makes the record tools' replies name
+// `ad review` and protects ad's paths; ad's state folder is AD_ROOT / ~/.agent-daemon.
 //
 // Register (Claude Code):
 //   claude mcp add agent-daemon-memory -- node <abs path to this file> --host claude-code
@@ -16,7 +15,8 @@
 // stdout is the protocol channel: anything a module logs goes to stderr.
 console.log = console.error;
 
-import { pathToFileURL } from "node:url";
+import os from "node:os";
+import { adRoot } from "../ad-root.mjs";
 
-const { SERVER_PATH } = await import("agent-daemon-memory/mcp");
-await import(pathToFileURL(SERVER_PATH).href);
+const { runServer } = await import("agent-daemon-memory/mcp");
+await runServer({ appId: "ad", root: adRoot(), home: os.homedir(), env: process.env });

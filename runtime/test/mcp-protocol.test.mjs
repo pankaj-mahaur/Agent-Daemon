@@ -43,6 +43,9 @@ test("record then search: the note comes back unreviewed in this project", async
     { jsonrpc: "2.0", id: 3, method: "tools/call", params: { name: "memory_search", arguments: { query: "widget cache warmed" } } },
   ], 8000, { args: ["--project", PROJ, "--capture", "tools", "--host", "claude-code"] });
   assert.match(text(r[2]), /^Saved for review: /);
+  // appId "ad": the reply names ad's own review command, never the npx form.
+  assert.match(text(r[2]), /ad review/);
+  assert.doesNotMatch(text(r[2]), /npx/);
   assert.match(text(r[3]), /widget cache warmed/);
 });
 
