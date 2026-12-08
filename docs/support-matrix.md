@@ -16,7 +16,7 @@ check, the date) and link it in the Evidence column.
 
 | Host | Route | Status | Evidence |
 |---|---|---|---|
-| Codex | installer | tested live | CI: `runtime/test/memory-host-codex.test.mjs` starts the real Codex binary on the installed entry and calls its tools, with a mock model (release gate b), three OSes, on every PR |
+| Codex | installer | tested live | CI in the agent-daemon-memory repo starts the real Codex binary on the installed entry and calls its tools, with a mock model (release gate b); here `runtime/test/memory-host-codex.test.mjs` checks the installed hooks load |
 | Claude Code | installer | built | `runtime/test/memory-install.test.mjs` against a fake `claude`; owner acceptance pending |
 | Claude Code | plugin | built | the agent-daemon-memory repo's host-packages test; owner acceptance pending |
 | Cursor | installer | built | `runtime/test/memory-install.test.mjs`, install matrix; owner acceptance pending |
