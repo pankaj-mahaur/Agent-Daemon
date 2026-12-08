@@ -3,7 +3,7 @@
 // Pulls past skill_executions rows from the SQLite store and splits them
 // into training (used by reflect+generate) and holdout (used by evaluate).
 
-import { sampleSkillExecutions } from "../../memory/episodic.mjs";
+import { memory, storeAvailable } from "../../memory-api.mjs";
 
 /**
  * @typedef {Object} SkillTrace
@@ -40,7 +40,7 @@ export async function sampleTraces(opts) {
   }
 
   const total = sampleSize + holdoutSize;
-  const rows = await sampleSkillExecutions({ skillName: opts.skillName, total });
+  const rows = (await storeAvailable()) ? await memory().skills.sample({ skillName: opts.skillName, total }) : [];
 
   // Normalize to SkillTrace shape
   const traces = rows.map(r => ({

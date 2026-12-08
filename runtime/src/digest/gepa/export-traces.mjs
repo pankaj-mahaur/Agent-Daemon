@@ -11,7 +11,7 @@
 
 import fs from "node:fs/promises";
 import path from "node:path";
-import { sampleSkillExecutions } from "../../memory/episodic.mjs";
+import { memory, storeAvailable } from "../../memory-api.mjs";
 import { redactSecrets } from "../../security/secret-patterns.mjs";
 
 /**
@@ -29,7 +29,7 @@ export async function exportSkillTraces(opts) {
 
   let traces;
   try {
-    traces = await sampleSkillExecutions({ skillName, total });
+    traces = (await storeAvailable()) ? await memory().skills.sample({ skillName, total }) : [];
   } catch (err) {
     return { ok: false, error: `episodic DB read failed: ${err.message}` };
   }

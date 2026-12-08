@@ -11,7 +11,7 @@ import { triage } from "./triage.mjs";
 import { extractLearnings } from "./extract.mjs";
 import { classify } from "./classify.mjs";
 import { applyLearnings } from "./apply.mjs";
-import { upsertSession, findSkillsNeedingEvolution } from "../memory/episodic.mjs";
+import { memory } from "../memory-api.mjs";
 import { appendSessionLog, buildEntry as buildSessionLogEntry } from "./session-log.mjs";
 import { patchPaths } from "../hooks/io.mjs";
 import { projectDataDir } from "../memory/project-dir.mjs";
@@ -109,7 +109,7 @@ export async function runDigest(opts) {
       // Record the skip so digest-sweep doesn't re-triage this transcript on
       // every run (isSessionDigested treats triaged-skip as settled).
       try {
-        await upsertSession({
+        await memory().store.sessions.upsert({
           id: opts.sessionId || summary.sessionId || "unknown",
           projectPath: opts.cwd,
           startedAt: summary.startTime?.toISOString() || new Date().toISOString(),
@@ -138,7 +138,7 @@ export async function runDigest(opts) {
   // Persist the session row to SQLite (audit trail; survives even if extraction fails)
   if (!opts.dryRun) {
     try {
-      await upsertSession({
+      await memory().store.sessions.upsert({
         id: opts.sessionId || summary.sessionId || "unknown",
         projectPath: opts.cwd,
         startedAt: summary.startTime?.toISOString() || new Date().toISOString(),
@@ -183,7 +183,7 @@ export async function runDigest(opts) {
   // re-processes the transcript on every run.
   async function settleSession(status, reason) {
     try {
-      await upsertSession({
+      await memory().store.sessions.upsert({
         id: opts.sessionId || summary.sessionId || "unknown",
         projectPath: opts.cwd,
         startedAt: summary.startTime?.toISOString() || new Date().toISOString(),
@@ -267,7 +267,7 @@ export async function runDigest(opts) {
   // Mark the session digested in SQLite
   if (!opts.dryRun) {
     try {
-      await upsertSession({
+      await memory().store.sessions.upsert({
         id: opts.sessionId || summary.sessionId || "unknown",
         projectPath: opts.cwd,
         startedAt: summary.startTime?.toISOString() || new Date().toISOString(),
@@ -287,7 +287,7 @@ export async function runDigest(opts) {
   if (!opts.dryRun) {
     try {
       const evolveConfig = await loadEvolveConfig();
-      const needsEvolve = await findSkillsNeedingEvolution({
+      const needsEvolve = await memory().skills.needingEvolution({
         minFailures: evolveConfig.evolve_on_failure_count || 3,
         dayWindow: evolveConfig.evolve_window_days || 30
       });

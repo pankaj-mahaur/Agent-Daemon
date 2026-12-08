@@ -561,8 +561,8 @@ export async function cmdTui(opts = {}) {
     let memoryLine = "not set up";
     try {
       if (opts.memory === false) throw new Error("off");
-      const { stats } = await import("../memory/episodic.mjs");
-      const s = await stats();
+      const { memoryStats } = await import("../memory-api.mjs");
+      const s = await memoryStats();
       if (s.driver) memoryLine = `${s.counts.learnings} learnings`;
     } catch {
       // memory is optional
