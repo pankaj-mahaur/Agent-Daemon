@@ -185,6 +185,11 @@
       "reason": "generated from upstream's slash_command.rs (scripts/codex-slash.mjs); its descriptions are upstream's words and never reach the screen (ad shows its own, from SLASH_COMMANDS)"
     },
     {
+      "path": "runtime/test/codex-*.test.mjs",
+      "rules": ["A", "B"],
+      "reason": "tests of the adapter: they assert what the adapter sends to and reads from the engine"
+    },
+    {
       "path": "runtime/test/engine-real-accounts.test.mjs",
       "rules": ["A", "B"],
       "reason": "P3.1: real-engine account cases; like engine-real, it starts the pinned binary and speaks the protocol to it on purpose"
@@ -396,6 +401,18 @@
       "reason": "the README's one attribution sentence and its API tokens; prose says 'the engine'"
     },
     {
+      "path": "runtime/test/**",
+      "rules": ["A"],
+      "match": "[a-z][A-Za-z0-9]*Codex[A-Za-z0-9]*|Codex[A-Z][A-Za-z0-9]*|codex[A-Z][A-Za-z0-9]*|CODEX_[A-Z_]+|AD_CODEX_[A-Z_]+|codex app-server|engine/codex/|@openai/codex|~/\\.codex|codex-home|\\.codex/|codex-rs/|codex-version|codex\\.exe|codex-session-end\\.mjs|upstream-commands\\.json|codex-slash\\.mjs|codex-schema-snapshot\\.mjs|codex-notifications\\.mjs|fake-codex-app-server\\.mjs|codex-[a-z-]+\\.test\\.mjs|gpt-[\\w.-]*codex[\\w.-]*",
+      "reason": "tests may name the engine's API tokens and files they exercise"
+    },
+    {
+      "path": "runtime/testkit/**",
+      "rules": ["A"],
+      "match": "[a-z][A-Za-z0-9]*Codex[A-Za-z0-9]*|Codex[A-Z][A-Za-z0-9]*|codex[A-Z][A-Za-z0-9]*|CODEX_[A-Z_]+|AD_CODEX_[A-Z_]+|codex app-server|engine/codex/|@openai/codex|~/\\.codex|codex-home|\\.codex/|codex-rs/|codex-version|codex\\.exe|codex-session-end\\.mjs|upstream-commands\\.json|codex-slash\\.mjs|codex-schema-snapshot\\.mjs|codex-notifications\\.mjs|fake-codex-app-server\\.mjs|codex-[a-z-]+\\.test\\.mjs|gpt-[\\w.-]*codex[\\w.-]*",
+      "reason": "tests may name the engine's API tokens and files they exercise"
+    },
+    {
       "path": "bench/correction-bench/**",
       "rules": ["A"],
       "match": "[a-z][A-Za-z0-9]*Codex[A-Za-z0-9]*|CODEX_[A-Z_]+|AD_CODEX_[A-Z_]+",
@@ -418,6 +435,16 @@
       "rules": ["A"],
       "match": "`codex`",
       "reason": "the --host id a user passes for that host; the exact value is the instruction"
+    },
+    {
+      "path": "runtime/src/memory-install/**",
+      "rules": ["A", "C"],
+      "reason": "the memory installer adds ad's memory server to the user's own Codex CLI as one of three hosts: it must name that host, its config file and CODEX_HOME. This is the user's separate install, not ad's engine"
+    },
+    {
+      "path": "runtime/src/mistakes/**",
+      "rules": ["A", "C"],
+      "reason": "the mistakes report (L4a) reads the user's own Codex history (CODEX_HOME, rollouts) as one of two hosts and names that host in the report; this is the user's separate install, not ad's engine"
     },
     {
       "path": "runtime/src/memory/history-import.mjs",
@@ -590,6 +617,21 @@
       "reason": "rule decisions per host: Codex payloads and Codex's deny-only behaviour are what the tests check"
     },
     {
+      "path": "runtime/src/rules/**",
+      "rules": ["A", "C"],
+      "reason": "the rule matcher (L4c) reads calls from the user's own hosts, Codex among them: its shell tool runs through PowerShell on Windows and sends argv arrays; the names describe that host, not ad's engine"
+    },
+    {
+      "path": "runtime/test/rules-*.test.mjs",
+      "rules": ["A"],
+      "reason": "matcher tests build calls in the shapes the user's Codex host sends"
+    },
+    {
+      "path": "runtime/test/fixtures/rules/**",
+      "rules": ["A"],
+      "reason": "the L4c development sets label each call with its host (claude-code or codex), as the held-out corpora do"
+    },
+    {
       "path": "docs/mistakes.md",
       "rules": ["A"],
       "reason": "the guide to `ad mistakes`, which reads the user's own Codex history (CODEX_HOME, sessions, `codex exec`) as one of two hosts; not ad's engine"
@@ -625,6 +667,11 @@
       "reason": "the `ad mistakes` perf gate generates synthetic sessions of the user's hosts"
     },
     {
+      "path": "runtime/test/mistakes-*.test.mjs",
+      "rules": ["A"],
+      "reason": "mistakes-report tests build a fake Codex home and read the L0 Codex rollout fixtures"
+    },
+    {
       "path": "runtime/testkit/agent-history.mjs",
       "rules": ["A"],
       "reason": "writes fake Codex rollouts (the user's host) into a temp home for the mistakes-report tests"
@@ -633,6 +680,11 @@
       "path": "runtime/scripts/mistakes-perf.mjs",
       "rules": ["A"],
       "reason": "generates synthetic Codex rollouts (the user's host) for the mistakes-report perf gate"
+    },
+    {
+      "path": "runtime/test/memory-install*.test.mjs",
+      "rules": ["A"],
+      "reason": "installer tests write and read a fake Codex home (the Codex host's config.toml)"
     },
     {
       "path": ".github/ISSUE_TEMPLATE/beta-acceptance.yml",
@@ -938,6 +990,11 @@
       "rules": ["A"],
       "match": "switch\\?\\.codex",
       "reason": "L7 P3-3/P4: the rule switch's lines for the user's Codex host on Windows (the entry's cost, the /hooks step), printed after a token run (the user's own Codex host, not ad's engine)"
+    },
+    {
+      "path": "runtime/test/l7-p4-*.test.mjs",
+      "rules": ["A"],
+      "reason": "L7 P4: branch rules and the preview on the user's Codex host (deny, transcripts) (the user's own Codex host, not ad's engine)"
     },
     {
       "path": "docs/memory/security.md",
