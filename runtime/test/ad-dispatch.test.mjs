@@ -16,7 +16,20 @@ process.env.USERPROFILE = TMP;
 process.env.AD_ROOT = path.join(TMP, ".agent-daemon");
 process.env.AGENT_DAEMON_DISABLE_SWEEP = "1";
 for (const k of ["CLAUDE_CONFIG_DIR", "CODEX_HOME", "CLAUDE_PROJECT_DIR", "AD_HOOK_HOST"]) delete process.env[k];
-after(() => fs.rmSync(TMP, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }));
+after(async () => {
+  // Close ad's store handle (route advice and ad's fallbacks open it in this process), so Windows can delete it.
+  try {
+    (await import("../src/memory/episodic.mjs")).closeDb();
+  } catch {
+    // nothing was opened
+  }
+  try {
+    fs.rmSync(TMP, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+  } catch (err) {
+    // A handle the package keeps for the process's life (no close in its public hooks API) holds the file on Windows.
+    if (err?.code !== "EBUSY" && err?.code !== "EPERM") throw err;
+  }
+});
 
 const { adDispatch, memoryEventOf, withContext } = await import("../src/hooks/ad-dispatch.mjs");
 const { classifyHandler, launcherServes, AD_STEPS } = await import("../src/hooks/routes.mjs");
