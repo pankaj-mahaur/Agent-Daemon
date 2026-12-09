@@ -11,6 +11,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { lstatOrNull, writeFileNoFollow } from "./stamp.mjs";
 
 const foldCase = (p) => (process.platform === "win32" || process.platform === "darwin" ? p.toLowerCase() : p);
 const within = (child, parent) => {
@@ -144,14 +145,13 @@ function ignoredNotice(override, why, fallback, stderr) {
   if (noticed) return;
   noticed = true;
   const stamp = path.join(fallback, ".ad-root-ignored");
-  try {
-    if (Date.now() - fs.statSync(stamp).mtimeMs < 24 * 3_600_000) return;
-  } catch {
-    // no stamp yet
-  }
+  // (lstat, and a write that never follows a link: a symlink planted at the stamp is refused, and the line is skipped.)
+  const st = lstatOrNull(stamp);
+  if (st && !st.isFile()) return;
+  if (st && Date.now() - st.mtimeMs < 24 * 3_600_000) return;
   try {
     fs.mkdirSync(fallback, { recursive: true });
-    fs.writeFileSync(stamp, `${new Date().toISOString()}\n`);
+    if (!writeFileNoFollow(stamp, `${new Date().toISOString()}\n`)) return;
   } catch {
     // the stamp is best-effort: without it the line shows once per process
   }
