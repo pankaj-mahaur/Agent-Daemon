@@ -26,6 +26,8 @@ low: search for compact ids, then expand only the few worth reading in full.
 | `memory_record_correction(wrong, right, user_words?, scope?, files?, session_id?)` | save a correction the user just gave, **for the user's review** | **yes** — a pending note |
 | `memory_record_learning(text, kind, evidence?, scope?, files?, session_id?)` | save a lasting project fact the user stated, **for the user's review** | **yes** — a pending note |
 
+Since 3.4.0 the server also lists the package's work-mode, verify and wrap-up tools (`memory_mode`, `verify_plan`, `verify_run`, `verify_status`, `verify_trust`, `wrapup_brief`, `wrapup_submit`). They are the package's own: see its [tools reference](https://github.com/pankaj-mahaur/agent-daemon-memory/blob/main/docs/tools.md) for their inputs and effects.
+
 Each tool has a `title`, a closed input schema (integer ids, bounded limits, no extra properties) and MCP annotations. `readOnlyHint` is true for every tool except `memory_get` (it counts a read), `memory_feedback` and the two record tools; none is destructive or open-world. Annotations are hints for the client, not a security boundary.
 
 ## Recording lessons on hosts without hooks
