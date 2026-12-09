@@ -98,9 +98,11 @@ test("a symlink at a daily notice marker is refused: noticeDue says no and the v
   unchanged(victim, "precious");
   stillLink(marker, victim);
   // A normal marker still works: due once, then not for a day.
-  assert.equal(noticeDue("memory-package-selfprotect", { root }), true);
+  // (Times are passed in: a file's timestamp can run a little ahead of Date.now() on a busy runner.)
+  const later = Date.now() + 60_000;
+  assert.equal(noticeDue("memory-package-selfprotect", { root, now: later }), true);
   assert.ok(fs.lstatSync(path.join(root, "hooks", "memory-package-selfprotect.notice")).isFile());
-  assert.equal(noticeDue("memory-package-selfprotect", { root }), false);
+  assert.equal(noticeDue("memory-package-selfprotect", { root, now: later + 1000 }), false);
   noTemps(path.join(root, "hooks"));
 });
 
