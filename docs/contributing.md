@@ -271,7 +271,7 @@ CI has no real login and no working Windows sandbox. Before merging an engine bu
 - **Opt-in live tests:** the real engine, the real Claude Code and the held-out recall gates run only with an environment flag (`AD_REAL_ENGINE=1`, `AD_REAL_CLAUDE=1`, `AD_HELDOUT=1`); the table is in [testing.md](testing.md#run-it).
 - **Scripts with their own tests:** each `runtime/scripts/*.mjs` that computes something exports its pure parts and has a test that runs offline on a fixture (for example `ci-quality.test.mjs`).
 
-While you work, run the files you touched (`node --test test/<name>.test.mjs`); run the whole suite before you open a PR. CI's recent pass rates and flaky tests are in [testing.md](testing.md#ci-quality-numbers).
+While you work, run the files you touched (`node --test test/<name>.test.mjs`); run `npm run ci:local` before every push or PR (below). CI's recent pass rates and flaky tests are in [testing.md](testing.md#ci-quality-numbers).
 
 ---
 
@@ -336,9 +336,9 @@ Body should explain **why**, not what. The diff shows what. Add an entry under `
 - Fill in the pull request template: what changed, why, how you tested it, and the checklist
 - Open PRs early as drafts if you want feedback
 - Squash-merge into `main` (we prefer linear history); only maintainers merge
-- Every PR to `main` must pass CI: `npm test` + the skill linter + the brand lint (`--strict`, see [testing](./testing.md#the-brand-lint)) + the doc-link check on Ubuntu / macOS / Windows × Node 22, the memory install jobs (Node 22.16 and 24, on `node:sqlite`) and the state export / import jobs (each OS imports the other two). The `engine-real` job (real engine vs a mock model, plus the live terminal UI tests) runs alongside; it is non-blocking (`continue-on-error`) while each platform's sandbox behaviour is being recorded, so read its result. The full list: [testing.md](testing.md#ci).
+- **The tests run on your machine, not on GitHub's PR checks.** Run `npm run ci:local` (in `runtime/`) before every push or PR: it is the gate. A PR's GitHub checks are only `lint` and `skills-lint` (about a minute). The full matrix (the whole suite on Ubuntu / macOS / Windows × Node 22, the memory install jobs on Node 22.16 and 24, the state export / import jobs, the real engine, the flows run) runs every night and on demand (`nightly.yml`) and opens a `nightly-ci` issue when it fails. The full list: [testing.md](testing.md#ci).
 - Public copy: run the claims lint (see [The lints](#the-lints)).
-- Before pushing, run the lints above and the tests you touched; the [`ad-ci-readiness`](../.claude/skills/ad-ci-readiness/SKILL.md) project skill mirrors the CI pipeline on your machine and in a Linux container, and holds the release-readiness checklist.
+- Before pushing, run `npm run ci:local`; the [`ad-ci-readiness`](../.claude/skills/ad-ci-readiness/SKILL.md) project skill mirrors the CI pipeline on your machine and in a Linux container, and holds the release-readiness checklist.
 
 ---
 
@@ -385,6 +385,17 @@ Small, self-contained tasks from the project's later list. Comment on an issue (
 ```sh
 node runtime/src/cli.mjs <command> <flags>
 ```
+
+### Run the CI checks locally (`npm run ci:local`)
+
+```bash
+cd runtime
+npm run ci:local                          # lint, skills lint, doc links, brand lint, memory imports, the whole suite (--test-concurrency=<cpus>)
+npm run ci:local -- --quick               # only test files changed vs origin/main, plus their dependents found by name
+npm run ci:local -- --file review         # only test files whose path contains "review" (`*` is a wildcard; repeat --file)
+```
+
+It prints a pass/fail line per step and the time taken, and exits 1 on any failure. It sets `CI=true` for the tests, as GitHub does, so the speed budgets are the CI ones. In an agent's shell (`AD_TOOL_SHELL=1`, which it never unsets) the seam tests that refuse to run there (`SEAM_TESTS` in [`ci-local.mjs`](../runtime/scripts/ci-local.mjs)) are skipped and counted, not failed: run them in your own terminal, or let the nightly cover them.
 
 ### Run a single test file
 

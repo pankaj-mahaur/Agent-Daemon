@@ -1,0 +1,29 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { parseArgs, matchFiles, quickSelection, fmt, SEAM_TESTS } from "../scripts/ci-local.mjs";
+
+test("ci:local arguments: --quick, repeatable --file, unknown refused", () => {
+  assert.deepEqual(parseArgs(["--quick", "--file", "review", "--file=hook*"]), { quick: true, files: ["review", "hook*"], help: false });
+  assert.throws(() => parseArgs(["--file"]), /needs a pattern/);
+  assert.throws(() => parseArgs(["--nope"]), /unknown argument/);
+});
+
+test("--file matches by substring, * is a wildcard", () => {
+  const f = ["test/review.test.mjs", "test/review-gate.test.mjs", "test/hook-latency.test.mjs"];
+  assert.deepEqual(matchFiles(f, ["review"]), f.slice(0, 2));
+  assert.deepEqual(matchFiles(f, ["hook-*.test"]), [f[2]]);
+});
+
+test("--quick picks changed tests, tests named after a changed module, and importers", () => {
+  const tests = ["test/review.test.mjs", "test/review-gate.test.mjs", "test/other.test.mjs", "test/uses.test.mjs", "test/x.test.mjs"];
+  const read = (f) => (f === "test/uses.test.mjs" ? `import { a } from "../src/review.mjs";` : "");
+  const sel = quickSelection(["runtime/src/review.mjs", "runtime/test/x.test.mjs", "docs/a.md", "README.md"], tests, read);
+  assert.deepEqual(sel, ["test/review-gate.test.mjs", "test/review.test.mjs", "test/uses.test.mjs", "test/x.test.mjs"]);
+  assert.deepEqual(quickSelection(["docs/a.md"], tests, read), []);
+});
+
+test("the seam list names test files and fmt reads well", () => {
+  for (const s of SEAM_TESTS) assert.match(s, /^test\/.+\.test\.mjs$/);
+  assert.equal(fmt(900), "900 ms");
+  assert.equal(fmt(65000), "1 min 5 s");
+});
