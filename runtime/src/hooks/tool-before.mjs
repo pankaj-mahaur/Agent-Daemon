@@ -416,8 +416,6 @@ const WRITE_LIGHT = [
   String.raw`(?<![\w.-])(?:${RUN_WORDS.join("|")})(?![\w-])`,
   String.raw`(?:^|[\s;&|(])\.\s+\S`,
   String.raw`(?<![\w-])tar\s+-?[A-Za-z]*x`,
-  String.raw`(?<![\w-])git\s+(?:-\S+\s+)*(?:checkout|restore|apply|am|reset|clean|stash|merge|pull|rebase|cherry-pick|switch|read-tree|update-index)\b`,
-  String.raw`(?<![\w-])(?:npm|pnpm|yarn|bun)\s+(?:-\S+\s+)*(?:run|run-script|exec|x|dlx)\b`,
   String.raw`\x60[^\x60]*(?<![\w-])rev(?![\w-])`,
   String.raw`\$'[^']*\\[xu0-7]`,
 ];
@@ -439,12 +437,12 @@ const WRITE_HEAVY = [
   { word: String.raw`(?<![\w-])env\s+`, tail: String.raw`(?:^|\s)(?:-[A-Za-z]*S|--split-string)`, stop: null },
   { word: String.raw`(?<![\w-])sed\b`, tail: String.raw`(?:/[gpiIm0-9]*[we][gpiIm0-9]*(?=['"\s;}]|$)|[0-9$;{}'"\s]w\s*\S)`, stop: String.raw`\n`, reach: true },
   { word: String.raw`\$\(`, tail: String.raw`(?<![\w-])rev(?![\w-])`, stop: String.raw`\)` },
-  // (printf's escape may sit anywhere later in its segment: wider than the 200 characters of the plain form.)
-  { word: String.raw`printf\s+`, tail: String.raw`\\[xu0-7]`, stop: SEG },
 ];
 // The plain regex form of the whole list: the spec the scan below must agree with on short text.
 const WRITE_FULL = [
   ...WRITE_LIGHT,
+  String.raw`(?<![\w-])git\s+(?:-\S+\s+)*(?:checkout|restore|apply|am|reset|clean|stash|merge|pull|rebase|cherry-pick|switch|read-tree|update-index)\b`,
+  String.raw`(?<![\w-])(?:npm|pnpm|yarn|bun)\s+(?:-\S+\s+)*(?:run|run-script|exec|x|dlx)\b`,
   String.raw`(?<![\w-])sed\b[^;&|\n]*\s(?:-[A-Za-z]*i|--in-place)`,
   String.raw`(?<![\w-])curl\b[^;&|\n]*\s(?:-[A-Za-z]*[oO]\b|--output|--remote-name)`,
   String.raw`(?<![\w-])wget\b[^;&|\n]*\s(?:-[A-Za-z]*[OP]\b|--output-document|--directory-prefix)`,
@@ -463,19 +461,89 @@ const WRITE_LIGHT_RE = new RegExp(WRITE_LIGHT.join("|"), "i");
 const STATE_LIGHT_RE = new RegExp(STATE_LIGHT.join("|"), "im");
 const STRONG_RE = STRONG;
 
-// The segment rules for the protected names with a span after a word.
+// The segment rules for the protected names with an unbounded span after a word.
 const STATE_RULES = [
   { word: "agent-", tail: String.raw`\{`, stop: String.raw`\s` },
-  { word: String.raw`\b(?:rm|rmdir|mv|remove-item|ri|move-item|mi|del|rd|erase)\b`, tail: String.raw`\s(?:${HOME_W}|\/|[A-Za-z]:\\?)[\\/]?(?:\s|$|[;&|)])`, stop: SEG },
   { word: String.raw`${HOME_W}[\\/]`, tail: String.raw`[*?[$]`, stop: String.raw`[\s;&|]` },
   { word: String.raw`settings`, tail: String.raw`\.json`, stop: String.raw`[^\w.-]` },
-  { word: String.raw`systemctl\b`, tail: String.raw`--user`, stop: SEG },
-  { word: String.raw`\bfind\b`, tail: String.raw`\s-(?:delete|exec|ok|fprint|fls)`, stop: SEG },
 ];
 const compile = (rules, flags) =>
   rules.map((r) => ({ word: new RegExp(r.word, "gi"), tail: new RegExp(r.tail, flags), tailAt: new RegExp(r.tail, `${flags}y`), stop: r.stop === null ? null : new RegExp(r.stop, "g"), reach: r.reach === true }));
 const STATE_SCAN = compile(STATE_RULES, "im");
 const WRITE_SCAN = compile(WRITE_HEAVY, "i");
+
+// A word, then a target within `maxGap` characters of it with no command separator between: the
+// verbs and targets are found in one pass each (the nearest verb before a target is the one that
+// counts), not one bounded window per occurrence of the verb, which costs the window times the
+// number of verbs. The distances are the plain regexes' own ({0,256}, {0,64}, {0,200}).
+const NEAR_STATE = [
+  {
+    verb: String.raw`\b(?:rm|rmdir|mv|remove-item|ri|move-item|mi|del|rd|erase)\b`,
+    target: String.raw`\s(?:${HOME_W}|\/|[A-Za-z]:\\?)[\\/]?(?=\s|$|[;&|)])`,
+    maxGap: 256,
+    stop: SEG,
+  },
+  { verb: String.raw`\bfind\b`, target: String.raw`\s-(?:delete|exec|ok|fprint|fls)`, maxGap: 256, stop: SEG },
+  { verb: String.raw`systemctl\b`, target: "--user", maxGap: 64, stop: SEG },
+];
+const NEAR_WRITE = [
+  // (printf's own prefix: white space, an option, a quote; the escape then sits within 200 characters.)
+  { verb: String.raw`printf\s+(?:-\w+\s+)?["']?`, target: String.raw`\\[xu0-7]`, maxGap: 200, stop: String.raw`[|;&\n]` },
+];
+const compileNear = (rules, flags) => rules.map((r) => ({ verb: new RegExp(r.verb, "gi"), target: new RegExp(r.target, `g${flags}`), stop: new RegExp(r.stop, "g"), maxGap: r.maxGap }));
+const STATE_NEAR = compileNear(NEAR_STATE, "im");
+const WRITE_NEAR = compileNear(NEAR_WRITE, "i");
+
+/** Is there a target within the rule's distance after a verb, with no separator between them? One pass over each. */
+function nearHits(text, { verb, target, stop, maxGap }) {
+  verb.lastIndex = 0;
+  stop.lastIndex = 0;
+  target.lastIndex = 0;
+  let vEnd = -1;
+  let lastStop = -1;
+  let nextVerb = verb.exec(text);
+  let nextStop = stop.exec(text);
+  let m;
+  while ((m = target.exec(text))) {
+    const at = m.index;
+    while (nextVerb && nextVerb.index + nextVerb[0].length <= at) {
+      vEnd = nextVerb.index + nextVerb[0].length;
+      nextVerb = verb.exec(text);
+    }
+    while (nextStop && nextStop.index < at) {
+      lastStop = nextStop.index;
+      nextStop = stop.exec(text);
+    }
+    if (vEnd >= 0 && at - vEnd <= maxGap && lastStop < vEnd) return true;
+    if (m[0].length === 0) target.lastIndex++;
+  }
+  return false;
+}
+
+// `git` and the package managers: the verb follows the word and any number of option tokens
+// (`git -c x checkout`). A regex tries every occurrence of the word, and a text whose option tokens
+// hold the word again (`git -x.git -x.git …`) walks the same tokens for each. An occurrence inside
+// those tokens ends at the same place as the one before it, so the walk continues from where the
+// last one ended.
+const CHAIN_RULES = [
+  { word: /(?<![\w-])git(?=\s)/gi, verb: /(?:checkout|restore|apply|am|reset|clean|stash|merge|pull|rebase|cherry-pick|switch|read-tree|update-index)\b/iy },
+  { word: /(?<![\w-])(?:npm|pnpm|yarn|bun)(?=\s)/gi, verb: /(?:run|run-script|exec|x|dlx)\b/iy },
+];
+const CHAIN = /\s+(?:-\S+\s+)*/y;
+function chainHits(text, { word, verb }) {
+  word.lastIndex = 0;
+  let m;
+  while ((m = word.exec(text))) {
+    const from = m.index + m[0].length;
+    CHAIN.lastIndex = from;
+    if (!CHAIN.test(text)) continue;
+    const end = CHAIN.lastIndex;
+    verb.lastIndex = end;
+    if (verb.test(text)) return true;
+    word.lastIndex = Math.max(from, end);
+  }
+  return false;
+}
 
 /** Does `rule`'s word occur in `text` with its tail after it, before the segment's end? One pass: each segment is looked at once. */
 function ruleHits(text, rule) {
@@ -509,8 +577,36 @@ function ruleHits(text, rule) {
   return false;
 }
 
-/** Text over this size, or a scan over this long, is asked about, not waved through. */
-export const UNREAD_LIMITS = Object.freeze({ maxChars: 4 * 1024 * 1024, budgetMs: 300 });
+/**
+ * Text over `maxChars` is not scanned whole, and a scan past `budgetMs` stops: the answer is ask,
+ * after a look at the start and the end of the text for protected names (below). The budget is a
+ * check between rules; every rule is linear in the text (see unreadTextVerdict), so none runs long.
+ */
+export const UNREAD_LIMITS = Object.freeze({ maxChars: 4 * 1024 * 1024, budgetMs: 1500, edgeChars: 64 * 1024 });
+
+/** Does the text name anything protected? (The strong words, the state and host-config names.) */
+function protectedIn(text) {
+  const flat = text.replace(/["'\\^`]/g, "");
+  if (STRONG_RE.test(flat)) return true;
+  for (const t of flat === text ? [text] : [text, flat]) {
+    if (STATE_LIGHT_RE.test(t)) return true;
+    for (const r of STATE_SCAN) if (ruleHits(t, r)) return true;
+    for (const r of STATE_NEAR) if (nearHits(t, r)) return true;
+  }
+  return false;
+}
+
+/** Past a budget the answer is ask; a protected name in the first or last `edgeChars` of the text is still a deny. */
+function overrun(raw) {
+  const e = UNREAD_LIMITS.edgeChars;
+  const edges = raw.length > 2 * e ? [raw.slice(0, e), raw.slice(-e)] : [raw];
+  try {
+    if (edges.some((t) => protectedIn(t))) return "deny";
+  } catch {
+    // an edge that can't be read leaves the answer at ask
+  }
+  return "ask";
+}
 
 /**
  * What to do with text the shell parser did not read whole, or a check ran out of budget on:
@@ -518,33 +614,70 @@ export const UNREAD_LIMITS = Object.freeze({ maxChars: 4 * 1024 * 1024, budgetMs
  * that select self-protection's weak triggers); else "ask" when any write or run signal shows
  * (the user can approve a legitimate long command); else null (a long read-only command is not
  * a bypass, so it stays a fail-open). The scan is linear in the text: regexes with no span after
- * a word run whole, the others once per command segment (ruleHits). Past a size or time budget
- * (UNREAD_LIMITS) the answer is "ask": a check that can't finish never lets a call through unseen.
+ * a word run whole, a span after a word is looked at once per command segment (ruleHits), a
+ * verb and a target within a distance in one pass over each (nearHits), and an option chain
+ * once per chain (chainHits). Past a size or time budget (UNREAD_LIMITS), or on any error, the
+ * answer is "ask" (a "deny" when the text's start or end names something protected): a check
+ * that can't finish never lets a call through unseen.
  * @returns {"deny"|"ask"|null}
  */
 export const unreadTextVerdict = (text, { maxChars = UNREAD_LIMITS.maxChars, budgetMs = UNREAD_LIMITS.budgetMs } = {}) => {
-  const raw = String(text ?? "");
-  if (raw.length > maxChars) return "ask";
-  const deadline = Date.now() + budgetMs;
-  const flat = raw.replace(/["'\\^`]/g, "");
-  const forms = flat === raw ? [raw] : [raw, flat];
-  if (STRONG_RE.test(flat)) return "deny";
-  for (const t of forms) {
-    if (STATE_LIGHT_RE.test(t)) return "deny";
-    for (const r of STATE_SCAN) {
-      if (ruleHits(t, r)) return "deny";
-      if (Date.now() > deadline) return "ask";
+  let raw = "";
+  try {
+    raw = String(text ?? "");
+    if (raw.length > maxChars) return overrun(raw);
+    const deadline = Date.now() + budgetMs;
+    const over = () => Date.now() > deadline;
+    const flat = raw.replace(/["'\\^`]/g, "");
+    const forms = flat === raw ? [raw] : [raw, flat];
+    if (STRONG_RE.test(flat)) return "deny";
+    for (const t of forms) {
+      if (STATE_LIGHT_RE.test(t)) return "deny";
+      for (const r of STATE_SCAN) {
+        if (ruleHits(t, r)) return "deny";
+        if (over()) return overrun(raw);
+      }
+      for (const r of STATE_NEAR) {
+        if (nearHits(t, r)) return "deny";
+        if (over()) return overrun(raw);
+      }
     }
-  }
-  for (const t of forms) {
-    if (WRITE_LIGHT_RE.test(t)) return "ask";
-    for (const r of WRITE_SCAN) {
-      if (ruleHits(t, r)) return "ask";
-      if (Date.now() > deadline) return "ask";
+    for (const t of forms) {
+      if (WRITE_LIGHT_RE.test(t)) return "ask";
+      for (const r of CHAIN_RULES) {
+        if (chainHits(t, r)) return "ask";
+        if (over()) return overrun(raw);
+      }
+      for (const r of WRITE_SCAN) {
+        if (ruleHits(t, r)) return "ask";
+        if (over()) return overrun(raw);
+      }
+      for (const r of WRITE_NEAR) {
+        if (nearHits(t, r)) return "ask";
+        if (over()) return overrun(raw);
+      }
     }
+    return null;
+  } catch {
+    return typeof raw === "string" && raw.length ? overrun(raw) : "ask";
   }
-  return null;
 };
+
+/**
+ * Every check the scan runs, by name, and the source of each whole-text regex part: for the tests that
+ * time each of them on hostile text (a check that is not linear shows there, not in a hook).
+ */
+export const UNREAD_CHECKS = Object.freeze([
+  ["strong", (t) => STRONG_RE.test(t)],
+  ["state-light", (t) => STATE_LIGHT_RE.test(t)],
+  ["write-light", (t) => WRITE_LIGHT_RE.test(t)],
+  ...STATE_SCAN.map((r, i) => [`state-scan-${i}`, (t) => ruleHits(t, r)]),
+  ...STATE_NEAR.map((r, i) => [`state-near-${i}`, (t) => nearHits(t, r)]),
+  ...CHAIN_RULES.map((r, i) => [`chain-${i}`, (t) => chainHits(t, r)]),
+  ...WRITE_SCAN.map((r, i) => [`write-scan-${i}`, (t) => ruleHits(t, r)]),
+  ...WRITE_NEAR.map((r, i) => [`write-near-${i}`, (t) => nearHits(t, r)]),
+]);
+export const UNREAD_PARTS = Object.freeze({ strong: [STRONG.source], state: STATE_LIGHT, write: WRITE_LIGHT });
 
 /** The same verdict from the plain regexes (quadratic on a text that repeats a word): the reference the scan is tested against, short text only. */
 export const unreadTextVerdictPlain = (text) => {
