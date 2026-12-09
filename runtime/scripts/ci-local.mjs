@@ -116,10 +116,22 @@ export function fmt(ms) {
   return `${Math.floor(t / 60)} min ${t % 60} s`;
 }
 
+// Every step runs with a throwaway home, so a local run never touches the real ~/.agent-daemon,
+// the engine home or ~/.claude. Set by main(), removed when it ends.
+let ISOLATED = {};
+export function isolatedEnv(home) {
+  return {
+    HOME: home, USERPROFILE: home, APPDATA: path.join(home, "AppData", "Roaming"), LOCALAPPDATA: path.join(home, "AppData", "Local"),
+    XDG_CONFIG_HOME: path.join(home, ".config"), XDG_DATA_HOME: path.join(home, ".local", "share"),
+    XDG_STATE_HOME: path.join(home, ".local", "state"), XDG_CACHE_HOME: path.join(home, ".cache"),
+    CLAUDE_CONFIG_DIR: path.join(home, ".claude"), CODEX_HOME: path.join(home, ".codex"),
+  };
+}
+
 function run(cmd, args, { cwd, env, quiet = true } = {}) {
   return new Promise((resolve) => {
     const t0 = Date.now();
-    const child = spawn(cmd, args, { cwd, env: { ...process.env, ...env }, stdio: ["ignore", "pipe", "pipe"] });
+    const child = spawn(cmd, args, { cwd, env: { ...process.env, ...ISOLATED, ...env }, stdio: ["ignore", "pipe", "pipe"] });
     let out = "";
     child.stdout.on("data", (d) => { out += d; });
     child.stderr.on("data", (d) => { out += d; });
@@ -154,12 +166,19 @@ async function syntaxCheck() {
 }
 
 async function main() {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "ad-ci-home-"));
+  ISOLATED = isolatedEnv(home);
+  try { return await mainIn(home); } finally { fs.rmSync(home, { recursive: true, force: true }); }
+}
+
+async function mainIn(home) {
   const o = parseArgs(process.argv.slice(2));
   if (o.help) {
     console.log("npm run ci:local [-- --quick] [-- --file <pattern>]...\nSee the header of runtime/scripts/ci-local.mjs.");
     return 0;
   }
   const t0 = Date.now();
+  console.log(`isolated home for every step: ${home} (removed afterwards)`);
   const cpus = os.availableParallelism ? os.availableParallelism() : os.cpus().length;
   const results = [];
   if (!process.version.startsWith("v22.")) console.log(`note: CI runs Node 22, this is ${process.version}: a timing-budget test may differ from CI.`);

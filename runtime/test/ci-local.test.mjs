@@ -27,3 +27,9 @@ test("the seam list names test files and fmt reads well", () => {
   assert.equal(fmt(900), "900 ms");
   assert.equal(fmt(65000), "1 min 5 s");
 });
+
+test("the isolated home points every home variable inside one folder", async () => {
+  const { isolatedEnv } = await import("../scripts/ci-local.mjs");
+  const e = isolatedEnv("/tmp/h");
+  for (const k of ["HOME", "USERPROFILE", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME", "XDG_CACHE_HOME", "CLAUDE_CONFIG_DIR", "CODEX_HOME"]) assert.ok(e[k].startsWith("/tmp/h"), k);
+});

@@ -395,7 +395,7 @@ npm run ci:local -- --quick               # only test files changed vs origin/ma
 npm run ci:local -- --file review         # only test files whose path contains "review" (`*` is a wildcard; repeat --file)
 ```
 
-It prints a pass/fail line per step and the time taken, and exits 1 on any failure. It sets `CI=true` for the tests, as GitHub does, so the speed budgets are the CI ones. In an agent's shell (`AD_TOOL_SHELL=1`, which it never unsets) the seam tests that refuse to run there (`SEAM_TESTS` in [`ci-local.mjs`](../runtime/scripts/ci-local.mjs)) are skipped and counted, not failed: run them in your own terminal, or let the nightly cover them.
+It prints a pass/fail line per step and the time taken, and exits 1 on any failure. Every step runs with `HOME`, `USERPROFILE`, `XDG_*`, `APPDATA`, `CLAUDE_CONFIG_DIR` and the engine's home variable pointed at a fresh temp home, removed afterwards. (`ad`'s own root check reads the passwd home, so a few tests still leave `ad-root-refused-*` markers in the real `~/.agent-daemon/hooks`: the product refusing their fake roots.) It sets `CI=true` for the tests, as GitHub does, so the speed budgets are the CI ones. In an agent's shell (`AD_TOOL_SHELL=1`, which it never unsets) the seam tests that refuse to run there (`SEAM_TESTS` in [`ci-local.mjs`](../runtime/scripts/ci-local.mjs)) are skipped and counted, not failed: run them in your own terminal, or let the nightly cover them.
 
 ### Run a single test file
 
