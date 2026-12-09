@@ -18,9 +18,12 @@ test("agent-daemon-memory/api loads with API v2", async () => {
   assert.equal(typeof api.createMemory, "function");
 });
 
-test("the dependency is pinned to an exact git commit", () => {
+test("the dependency is the npm package, as a range that takes the 3.4 beta", () => {
   const pkg = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
-  assert.match(pkg.dependencies["agent-daemon-memory"], /#[0-9a-f]{40}$/);
+  // Not a git url or a file path: the published package, from 3.4.0's prereleases on.
+  assert.equal(pkg.dependencies["agent-daemon-memory"], "^3.4.0-0");
+  const installed = JSON.parse(readFileSync(require.resolve("agent-daemon-memory/package.json"), "utf8"));
+  assert.match(installed.version, /^3\.(?:[4-9]|\d{2,})\./);
 });
 
 test("ad's store schema equals the pinned product's", async () => {

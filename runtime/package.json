@@ -25,7 +25,7 @@
   },
   "dependencies": {
     "@openai/codex": "0.163.0",
-    "agent-daemon-memory": "github:pankaj-mahaur/agent-daemon-memory#8fd73428bca53d5219565a783506d5eebc91df37",
+    "agent-daemon-memory": "^3.4.0-0",
     "better-sqlite3": "^12.11.1",
     "chokidar": "^4.0.1",
     "jsonc-parser": "3.3.1",
