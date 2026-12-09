@@ -20,10 +20,15 @@ function world() {
   const project = path.join(home, "work", "app");
   mkdirSync(path.join(project, ".git"), { recursive: true });
   mkdirSync(path.join(project, ".agent-daemon", "memory"), { recursive: true });
-  mkdirSync(path.join(home, ".agent-daemon"), { recursive: true });
-  const env = { ...process.env, HOME: home, USERPROFILE: home };
+  mkdirSync(path.join(home, ".agent-daemon", "hooks", "jobs"), { recursive: true });
+  // The home has no memory store, so the hook would start the store upgrade as a detached job
+  // (hooks never migrate) and return at once. That job outlives the hook and writes into this home
+  // (episodic.db, locks/, hooks/hook.log) while cleanup deletes it: ENOTEMPTY, or the home reappearing.
+  // This test is about the injected text, not the store: a fresh single-flight marker (what a
+  // running upgrade leaves) makes the hook start no job, so nothing is left running after it returns.
+  writeFileSync(path.join(home, ".agent-daemon", "hooks", "jobs", "migrate.started"), "test");
+  const env = { ...process.env, HOME: home, USERPROFILE: home, AGENT_DAEMON_DISABLE_SWEEP: "1" };
   for (const k of ["AD_CODEX_HOME", "AD_ENGINE_DIR", "CODEX_HOME", "CLAUDE_PROJECT_DIR", "AD_MEMORY_PROJECT", "AD_ROOT"]) delete env[k];
-  // A detached job the session start launched (rules refresh, context) can still hold the store for a moment on Windows.
   return { root, home, project, env, cleanup: () => rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }) };
 }
 
