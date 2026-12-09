@@ -73,7 +73,7 @@ Read [`docs/architecture.md`](./architecture.md) for the full picture.
 ### Code style
 
 - **Plain ESM modules** (`.mjs`), no TypeScript, no transpilation
-- **Node 22+** features OK (top-level await, `node:test`, `node:util/parseArgs`)
+- **Node 22.16+** (the `agent-daemon-memory` floor; `engines.node` and the installers say the same); features OK (top-level await, `node:test`, `node:util/parseArgs`)
 - **Prefer pure functions** for testable units; side effects (fs, child_process) at the edges
 - **No formal style enforcement** (no Prettier / ESLint config yet) — match surrounding code
 - **JSDoc types** on public APIs where it helps

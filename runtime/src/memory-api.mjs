@@ -26,14 +26,39 @@ export function memory() {
   return current;
 }
 
-/** True when this machine has a SQLite driver for the store (the API throws without one). */
-export async function storeAvailable() {
-  try { return Boolean(await memory().store.open()); } catch { return false; }
+/**
+ * Why the store is or isn't there: { open: true }, { open: false, driver: false } (no SQLite
+ * driver; the API's open() answers false) or { open: false, driver: true, error } (a driver, but
+ * opening threw: a corrupt, locked or newer-than-this-package store file).
+ */
+export async function storeState() {
+  try {
+    return (await memory().store.open()) ? { open: true } : { open: false, driver: false };
+  } catch (e) {
+    return { open: false, driver: true, error: e?.message || String(e) };
+  }
 }
 
-/** Store-wide counts, or { driver: false } without a SQLite driver (what ad's stats() returned). */
+/** True when the store opened (false for no driver and for an open that threw; see storeState). */
+export async function storeAvailable() {
+  return (await storeState()).open;
+}
+
+/**
+ * The one-line reason there is no store, for a command to print: `noDriverText` when there is no
+ * SQLite driver, else the open's own message and where to look. Null when the store is there.
+ */
+export async function storeProblem(noDriverText = "better-sqlite3 not installed — no episodic store") {
+  const s = await storeState();
+  if (s.open) return null;
+  if (!s.driver) return `agent-daemon: ${noDriverText}`;
+  return `agent-daemon: the memory store didn't open (${s.error}); run ad doctor`;
+}
+
+/** Store-wide counts; { driver: false } without a SQLite driver, { driver: false, error } when the open threw. */
 export async function memoryStats(opts = {}) {
-  if (!(await storeAvailable())) return { driver: false };
+  const st = await storeState();
+  if (!st.open) return st.driver ? { driver: false, error: st.error } : { driver: false };
   const { project, ...rest } = await memory().stats(opts);
   return opts.cwd ? { ...rest, project } : rest;
 }

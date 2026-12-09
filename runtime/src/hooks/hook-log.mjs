@@ -65,3 +65,47 @@ export function recentCheckFailures({ root = adRoot(), now = Date.now(), windowM
   }
   return n;
 }
+
+/**
+ * How many times the memory package failed to load or run in a hook in the last `windowMs`
+ * (default 24 h), and the last reason. The dispatcher logs "<event> failed in the memory
+ * package: <why>" and carries on without the package's steps (prompt recall, session brief,
+ * capture), so `ad doctor` is where it shows.
+ */
+export function recentPackageFailures({ root = adRoot(), now = Date.now(), windowMs = 24 * 3_600_000 } = {}) {
+  let text;
+  try {
+    text = fs.readFileSync(hookLogPath(root), "utf8");
+  } catch {
+    return { count: 0, last: null };
+  }
+  let count = 0;
+  let last = null;
+  for (const line of text.split("\n")) {
+    const m = /^(\S+) \S+ \S+ failed in the memory package[^:]*: (.*)$/.exec(line);
+    if (!m) continue;
+    const at = Date.parse(m[1]);
+    if (Number.isFinite(at) && at <= now && now - at <= windowMs) {
+      count++;
+      last = m[2];
+    }
+  }
+  return { count, last };
+}
+
+/**
+ * Whether to tell the user now: true at most once in `everyMs` (default 24 h), recorded in a
+ * marker file next to the hook log. Best-effort: a marker that can't be written means no notice.
+ */
+export function noticeDue(name, { root = adRoot(), now = Date.now(), everyMs = 24 * 3_600_000 } = {}) {
+  try {
+    const marker = path.join(root, "hooks", `${name}.notice`);
+    const st = fs.statSync(marker, { throwIfNoEntry: false });
+    if (st && now - st.mtimeMs < everyMs && st.mtimeMs <= now) return false;
+    fs.mkdirSync(path.dirname(marker), { recursive: true });
+    fs.writeFileSync(marker, new Date(now).toISOString() + "\n");
+    return true;
+  } catch {
+    return false;
+  }
+}

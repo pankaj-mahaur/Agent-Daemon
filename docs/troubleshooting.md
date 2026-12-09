@@ -371,9 +371,9 @@ Your own install keeps its login, sessions and config to itself.
 
 ---
 
-## 21. Windows PowerShell 5.1: the one-liner stops at `Node.js >=22 required`
+## 21. Windows PowerShell 5.1: the one-liner stops at `Node.js >=22.16 required`
 
-**Symptom:** `irm …/install.ps1 | iex` in Windows PowerShell (the blue 5.1 one) says Node is too old although `node -v` shows 22 or later.
+**Symptom:** `irm …/install.ps1 | iex` in Windows PowerShell (the blue 5.1 one) says Node is too old although `node -v` shows 22.16 or later.
 
 **Cause:** before the fix, the installer asked node to split its version with `node -p '…split(".")…'`. 5.1 strips the inner quotes, so the check always read version 0.
 
@@ -1336,6 +1336,22 @@ For harness problems, the [`harness-troubleshoot`](../skills/daemon/harness-trou
 **Cause:** the file is tracked by git (ad never rewrites a tracked file), or it is a journal a session is reading at that moment.
 
 **Fix:** for a tracked file, remove the line yourself and commit. For a journal in use, run `forget` again later; the journal is cleaned then.
+
+## 152. A memory command says "the memory store didn't open (...)"
+
+**Symptom:** `ad memory stats`, `scan`, `migrate`, `held`, `promote`, `ad viewer` or `ad route evolve` print `agent-daemon: the memory store didn't open (<reason>); run ad doctor`, and `ad doctor` shows `episodic DB  didn't open: <reason>` under a SQLite driver row that is fine.
+
+**Cause:** the driver works, but `~/.agent-daemon/episodic.db` (or the file under `AD_ROOT`) can't be opened: the reason says which. `file is not a database` or `malformed` is a damaged file; `database is locked` is another process holding it; a message naming a newer schema means a newer ad or memory package wrote it. This is different from `better-sqlite3 not installed`, which means no SQLite driver at all.
+
+**Fix:** read the reason. Locked: close the other session or process and retry. Newer schema: update ad. Damaged: nothing is deleted for you; copy the file aside, then run `ad memory migrate` or move it away so a new store is created, and import what you need from the copy.
+
+## 153. `ad doctor` shows "Memory package in hooks"
+
+**Symptom:** a `Memory package in hooks` row is not OK, and a prompt or session start printed `the memory package failed to load in a hook (<reason>)` once on stderr.
+
+**Cause:** a hook couldn't load or run `agent-daemon-memory`, so its steps were skipped for that call (prompt recall and capture, the session brief, the rules check). Hooks fail open: your work isn't blocked, but memory isn't recalled or captured meanwhile. The reason is in the hook log (`ad doctor`, `Hook log`), usually a missing or half-installed `runtime/node_modules`.
+
+**Fix:** `cd runtime && npm install` in the ad checkout (or reinstall ad), then run `ad doctor`; the row clears 24 hours after the last failure. The notice itself is printed at most once a day.
 
 ## Still stuck?
 

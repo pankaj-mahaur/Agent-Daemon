@@ -265,3 +265,46 @@ test("spawned: --plugin and --memory-only go to the package whole; an unknown ev
   const m = spawnSync(process.execPath, [HOOK, "session.end", "--memory-only"], { input: "{}", env, encoding: "utf8", timeout: 60_000 });
   assert.deepEqual([m.status, m.stdout], [0, "{}"]);
 });
+
+test("a package that can't load: one stderr line a day on prompt.submit and session.start, the hook still answers, doctor counts it", async () => {
+  const w = world();
+  const root = path.join(w.home, ".agent-daemon");
+  const saved = process.env.AD_ROOT;
+  process.env.AD_ROOT = root;
+  try {
+    await withHome(w.home, async () => {
+      const broken = async () => {
+        throw new Error("Cannot find package 'agent-daemon-memory'");
+      };
+      const call = async (event, payload) => {
+        let stderr = "";
+        let out = "";
+        const code = await adDispatch(event, JSON.stringify({ cwd: w.project, session_id: "s", ...payload }), { forward: broken, write: (s) => (out += s), stderr: { write: (s) => (stderr += s) } });
+        return { stderr, out, code };
+      };
+      const first = await call("prompt.submit", { prompt: "hello" });
+      assert.match(first.stderr, /^agent-daemon: the memory package failed to load in a hook \(Cannot find package 'agent-daemon-memory'\); prompt recall and capture skipped\. Run ad doctor\.\n$/);
+      assert.equal(first.out.includes("agent-daemon: the memory package"), false, "stdout is the host's channel: the notice stays off it");
+      // Once, not every prompt; the same for the session brief inside the day.
+      assert.equal((await call("prompt.submit", { prompt: "again" })).stderr, "");
+      assert.equal((await call("session.start", { source: "startup" })).stderr, "");
+      // Events with no recall or brief to lose stay quiet.
+      assert.equal((await call("subagent.stop", {})).stderr, "");
+      // The log has every failure, and doctor counts them with the last reason.
+      const { recentPackageFailures, noticeDue } = await import("../src/hooks/hook-log.mjs");
+      const f = recentPackageFailures({ root });
+      assert.equal(f.count, 4);
+      assert.match(f.last, /Cannot find package/);
+      assert.equal(recentPackageFailures({ root, now: Date.now() + 2 * 24 * 3_600_000 }).count, 0, "older than a day is not counted");
+      // A day later the notice is due again.
+      assert.equal(noticeDue("memory-package", { root, now: Date.now() + 25 * 3_600_000 }), true);
+      const { hookRouteChecks } = await import("../src/hooks/hook-doctor.mjs");
+      const rows = await hookRouteChecks({ home: w.home, cwd: w.project, claudeVersion: null, root });
+      const row = rows.find((r) => r.name === "Memory package in hooks");
+      assert.ok(row && row.ok === false, JSON.stringify(rows.map((r) => r.name)));
+      assert.match(row.note, /4 time\(s\).*Cannot find package/);
+    });
+  } finally {
+    process.env.AD_ROOT = saved;
+  }
+});

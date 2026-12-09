@@ -4,7 +4,7 @@
 #   curl -fsSL https://raw.githubusercontent.com/pankaj-mahaur/Agent-Daemon/main/install.sh | bash
 #
 # What it does (all idempotent — safe to re-run):
-#   1. Verifies git, node (>=22) and npm are available.
+#   1. Verifies git, node (>=22.16) and npm are available.
 #   2. Clones the repo to $AGENT_DAEMON_DIR (default: ~/.agent-daemon-src),
 #      or `git pull`s if it's already there.
 #   3. npm install + npm link inside runtime/ so the `ad` command works globally.
@@ -20,6 +20,7 @@ REPO_URL="https://github.com/pankaj-mahaur/Agent-Daemon.git"
 INSTALL_DIR="${AGENT_DAEMON_DIR:-$HOME/.agent-daemon-src}"
 AD_VERSION="${AD_VERSION:-}"
 MIN_NODE_MAJOR=22
+MIN_NODE_MINOR=16   # agent-daemon-memory needs 22.16 (built-in SQLite with full-text search)
 
 say()  { printf '\033[1;36m›\033[0m %s\n' "$*"; }
 ok()   { printf '\033[1;32m✓\033[0m %s\n' "$*"; }
@@ -27,12 +28,13 @@ die()  { printf '\033[1;31m✗ %s\033[0m\n' "$*" >&2; exit 1; }
 
 # 1. Prerequisites ----------------------------------------------------------
 command -v git  >/dev/null 2>&1 || die "git is required but not found on PATH."
-command -v node >/dev/null 2>&1 || die "Node.js >=${MIN_NODE_MAJOR} is required but not found on PATH."
+command -v node >/dev/null 2>&1 || die "Node.js >=${MIN_NODE_MAJOR}.${MIN_NODE_MINOR} is required but not found on PATH."
 command -v npm  >/dev/null 2>&1 || die "npm is required but not found on PATH."
 
 NODE_MAJOR="$(node -p 'process.versions.node.split(".")[0]')"
-[ "$NODE_MAJOR" -ge "$MIN_NODE_MAJOR" ] \
-  || die "Node.js >=${MIN_NODE_MAJOR} required, found $(node -v)."
+NODE_MINOR="$(node -p 'process.versions.node.split(".")[1]')"
+{ [ "$NODE_MAJOR" -gt "$MIN_NODE_MAJOR" ] || { [ "$NODE_MAJOR" -eq "$MIN_NODE_MAJOR" ] && [ "$NODE_MINOR" -ge "$MIN_NODE_MINOR" ]; }; } \
+  || die "Node.js >=${MIN_NODE_MAJOR}.${MIN_NODE_MINOR} required, found $(node -v)."
 ok "Prerequisites OK (node $(node -v))"
 
 # On Windows (Git Bash/MSYS) the terminal UI reads keys through Node's VT console

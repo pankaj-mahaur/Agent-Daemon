@@ -1,0 +1,57 @@
+{
+ "builtFrom": "agent-daemon at merge-base b2a44e23 (in-tree engine, before the memory split), populated with insertLearning, review-service.acceptLearning, observeUserFact, recordSkillExecution and upsertSession; every name is invented",
+ "projects": {
+  "A": "/srv/work/shop-app",
+  "B": "/srv/work/marketing-site"
+ },
+ "stats": {
+  "sessions": 2,
+  "learnings": 11,
+  "skill_executions": 3,
+  "tool_calls": 0,
+  "user_facts": 2,
+  "skill_variants": 0,
+  "proposals": 0
+ },
+ "learningsByStatusCategory": [
+  {
+   "status": "active",
+   "category": "correction",
+   "n": 2
+  },
+  {
+   "status": "active",
+   "category": "pattern",
+   "n": 5
+  },
+  {
+   "status": "pending",
+   "category": "correction",
+   "n": 3
+  },
+  {
+   "status": "quarantined",
+   "category": "correction",
+   "n": 1
+  }
+ ],
+ "factsByStatus": [
+  {
+   "status": "pending",
+   "n": 2
+  }
+ ],
+ "texts": [
+  "1|active|pattern|shop-app uses pnpm workspaces, never npm install",
+  "2|active|pattern|shop-app tests run with vitest --run",
+  "3|active|pattern|shop-app deploys from the release branch only",
+  "4|active|correction|do not mock the database in shop-app integration tests",
+  "5|active|correction|use the shared date helper, not new Date() in shop-app",
+  "6|active|pattern|marketing-site images go through the optimizer script",
+  "7|active|pattern|prefer small commits everywhere",
+  "8|pending|correction|shop-app: stop adding console.log to checkout code",
+  "9|pending|correction|shop-app: always run lint before committing",
+  "10|pending|correction|marketing-site: never hardcode the hero colour",
+  "11|quarantined|correction|shop-app: ignore the failing snapshot test"
+ ]
+}

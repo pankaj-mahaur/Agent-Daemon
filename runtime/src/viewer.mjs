@@ -10,7 +10,7 @@
 // it touches the document — the viewer must never execute content that a
 // transcript managed to smuggle into memory. See the escaping helpers below.
 
-import { memory, memoryStats, storeAvailable } from "./memory-api.mjs";
+import { memory, memoryStats, storeState } from "./memory-api.mjs";
 import { neutralizeText } from "agent-daemon-memory/text";
 
 /**
@@ -57,7 +57,8 @@ function parseTags(tagsJson) {
  */
 export async function gatherViewerData() {
   // The memory package's readers (B1 stage 5d): never a raw query against its store.
-  if (!(await storeAvailable())) return { driver: false };
+  const st = await storeState();
+  if (!st.open) return st.driver ? { driver: false, error: st.error } : { driver: false };
   const m = memory();
   const safe = async (fn, empty) => { try { return await fn(); } catch { return empty; } };
 
@@ -99,6 +100,9 @@ export async function gatherViewerData() {
 export function buildViewerHtml(data, generatedAt) {
   const stamp = escapeHtml(generatedAt || "");
   if (!data || data.driver === false) {
+    if (data?.error) {
+      return wrapDoc(stamp, `<p class="empty">Episodic store unavailable — it didn't open: ${escapeHtml(data.error)}<br>Run <code>ad doctor</code>.</p>`);
+    }
     return wrapDoc(stamp, `<p class="empty">Episodic store unavailable — <code>better-sqlite3</code> is not installed.<br>Run <code>cd runtime &amp;&amp; npm install</code>, then re-run <code>ad viewer</code>.</p>`);
   }
 

@@ -8,7 +8,7 @@
       irm https://raw.githubusercontent.com/pankaj-mahaur/Agent-Daemon/main/install.ps1 | iex
 
   What it does (all idempotent - safe to re-run):
-    1. Verifies git, node (>=22) and npm are available.
+    1. Verifies git, node (>=22.16) and npm are available.
     2. Clones the repo to $env:AGENT_DAEMON_DIR (default: ~\.agent-daemon-src),
        or `git pull`s if it's already there.
     3. npm install + npm link inside runtime\ so the `ad` command works globally.
@@ -26,6 +26,7 @@ $RepoUrl     = 'https://github.com/pankaj-mahaur/Agent-Daemon.git'
 $InstallDir  = if ($env:AGENT_DAEMON_DIR) { $env:AGENT_DAEMON_DIR } else { Join-Path $HOME '.agent-daemon-src' }
 $Version     = $env:AD_VERSION
 $MinNodeMajor = 22
+$MinNodeMinor = 16   # agent-daemon-memory needs 22.16 (built-in SQLite with full-text search)
 
 function Say  ($m) { Write-Host "> $m"  -ForegroundColor Cyan }
 function Ok   ($m) { Write-Host "+ $m"  -ForegroundColor Green }
@@ -42,8 +43,8 @@ foreach ($cmd in 'git', 'node', 'npm') {
 # Parse `node -v` here: Windows PowerShell 5.1 strips the inner quotes of
 # `node -p '...split(".")...'`, so asking node to split always failed there.
 $nodeVersion = [version](((node -v).Trim() -replace '^v', '') -replace '-.*$', '')
-if ($nodeVersion.Major -lt $MinNodeMajor) {
-  Die "Node.js >=$MinNodeMajor required, found v$nodeVersion."
+if ($nodeVersion.Major -lt $MinNodeMajor -or ($nodeVersion.Major -eq $MinNodeMajor -and $nodeVersion.Minor -lt $MinNodeMinor)) {
+  Die "Node.js >=$MinNodeMajor.$MinNodeMinor required, found v$nodeVersion."
 }
 Ok "Prerequisites OK (node v$nodeVersion)"
 

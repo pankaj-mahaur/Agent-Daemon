@@ -5,7 +5,8 @@
   "type": "module",
   "bin": {
     "agent-daemon": "./src/cli.mjs",
-    "ad": "./src/cli.mjs"
+    "ad": "./src/cli.mjs",
+    "agent-daemon-memory-mcp": "./src/mcp/memory-server.mjs"
   },
   "main": "./src/cli.mjs",
   "exports": {
@@ -21,7 +22,7 @@
     "sync:constitution": "node scripts/sync-constitution-to-cursor.mjs"
   },
   "engines": {
-    "node": ">=22.0.0"
+    "node": ">=22.16"
   },
   "dependencies": {
     "@openai/codex": "0.163.0",

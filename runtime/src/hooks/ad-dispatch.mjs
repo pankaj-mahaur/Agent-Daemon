@@ -53,7 +53,7 @@ const quietly = async (fn) => {
  * process.stdout themselves, as they always have).
  * @param {string} event
  * @param {string} text  the raw payload
- * @param {{host?: string|null, plugin?: boolean, memoryOnly?: boolean, adOnly?: boolean, over?: boolean, write?: (s: string) => unknown, forward?: Function, projectRoot?: string}} [opts]
+ * @param {{host?: string|null, plugin?: boolean, memoryOnly?: boolean, adOnly?: boolean, over?: boolean, write?: (s: string) => unknown, stderr?: {write: Function}, forward?: Function, projectRoot?: string}} [opts]
  *   forward: (event, text, {host, plugin, over}) → {output} (tests; default dispatchHook)
  */
 export async function adDispatch(event, text, opts = {}) {
@@ -115,6 +115,14 @@ async function lastResort(text, opts) {
   return { output: out ?? {}, text: out ? JSON.stringify(out) : "" };
 }
 
+/** One stderr line, at most once a day: the memory package didn't load, so its steps were skipped. */
+async function packageNotice(event, err, opts) {
+  const { noticeDue } = await import("./hook-log.mjs");
+  if (!noticeDue("memory-package")) return;
+  const why = String(err?.message ?? err).replace(/\s+/g, " ").trim().slice(0, 160);
+  (opts.stderr ?? process.stderr).write(`agent-daemon: the memory package failed to load in a hook (${why}); ${event === "prompt.submit" ? "prompt recall and capture" : "the session brief"} skipped. Run ad doctor.\n`);
+}
+
 async function forwardTo(opts, event, text) {
   // dispatchHook sets and then restores AD_HOOK_*: ad's values stay for ad's steps.
   const saved = ENV_KEYS.map((k) => [k, process.env[k]]);
@@ -124,6 +132,9 @@ async function forwardTo(opts, event, text) {
     return await dispatchHook(event, text, { host: opts.host ?? null, plugin: Boolean(opts.plugin), over: Boolean(opts.over) });
   } catch (err) {
     await log(event, `${event} failed in the memory package${event === "tool.before" ? " (it ran unchecked)" : ""}: ${err?.message ?? err}`);
+    // Prompt recall and the session brief are quiet when they fail: say so once a day on stderr
+    // (hooks stay fail-open; stdout is the host's channel). `ad doctor` shows the count and reason.
+    if (event === "prompt.submit" || event === "session.start") await quietly(() => packageNotice(event, err, opts));
     // tool.before: ad's last resort decides (self-protection, the rules snapshot, or the
     // fail-open notice while rules are active), as ad's own copy of the check did.
     if (event === "tool.before") return quietly(() => lastResort(text, opts));

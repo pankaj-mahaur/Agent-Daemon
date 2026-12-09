@@ -1291,6 +1291,7 @@ async function cmdDoctor({ cwd = process.cwd(), tokens, limit, model } = {}) {
           checks.push({ name: "episodic DB", ok: true, note: `${stats.dbPath} — ${total} rows total` });
           skillExecutionCount = stats.counts.skill_executions;
         }
+        else if (stats.error) checks.push({ name: "episodic DB", ok: false, note: `didn't open: ${stats.error} (a corrupt, locked or newer-than-this-ad store file; the driver itself is fine)` });
       } catch { /* DB not yet created — fine */ }
     } else {
       checks.push({ name: "SQLite driver (episodic memory)", ok: false, note: driver.error || "not installed (cd runtime && npm install)" });
@@ -1833,7 +1834,7 @@ async function cmdRoute(sub, opts) {
       const days = opts.days ? parseInt(opts.days, 10) : 30;
       const analysis = await analyzeRouting({ days });
       if (!analysis.driver) {
-        console.error("agent-daemon: better-sqlite3 not installed — routing evolution unavailable");
+        console.error(await (await import("./memory-api.mjs")).storeProblem("better-sqlite3 not installed — routing evolution unavailable") ?? "agent-daemon: routing evolution unavailable");
         return 1;
       }
       if (analysis.findings.length === 0) {
@@ -1878,9 +1879,14 @@ async function cmdMemory(sub, opts) {
     case "migrate": {
       // The one-time upkeep after an upgrade (note keys, the journal secret scrub),
       // all of it now. ad also runs it from long-lived commands; hooks never do.
-      const r = await (await import("./memory-ops.mjs")).maintenanceRun({ budgetMs: 10 * 60 * 1000, compact: true });
+      const ops = await import("./memory-ops.mjs");
+      const r = await ops.maintenanceRun({ budgetMs: 10 * 60 * 1000, compact: true });
       if (!r) {
-        console.error("agent-daemon: the memory store is unavailable (run ad doctor)");
+        console.error(await ops.storeProblem("better-sqlite3 not installed — no episodic store to migrate") ?? "agent-daemon: the memory store is unavailable (run ad doctor)");
+        return 1;
+      }
+      if (r.error) {
+        console.error(`agent-daemon: the memory upkeep failed (${r.error}); run ad doctor`);
         return 1;
       }
       if (opts.outputJson || opts.json) {
@@ -1903,7 +1909,7 @@ async function cmdMemory(sub, opts) {
       // later runs say so). Hooks never run it.
       const r = await (await import("./memory-ops.mjs")).safetyScanNow();
       if (!r) {
-        console.error("agent-daemon: better-sqlite3 not installed — no episodic store to check");
+        console.error(await (await import("./memory-api.mjs")).storeProblem("better-sqlite3 not installed — no episodic store to check") ?? "agent-daemon: the memory check returned nothing");
         return 1;
       }
       if (opts.outputJson) {
@@ -1933,7 +1939,7 @@ async function cmdMemory(sub, opts) {
     case "stats": {
       const s = await (await import("./memory-api.mjs")).memoryStats();
       if (!s.driver) {
-        console.error("agent-daemon: better-sqlite3 not installed — no episodic stats available");
+        console.error(await (await import("./memory-api.mjs")).storeProblem("better-sqlite3 not installed — no episodic stats available"));
         return 1;
       }
       if (opts.outputJson) {
@@ -1991,7 +1997,9 @@ async function cmdViewer(opts) {
   await fs.writeFile(outPath, html, "utf8");
 
   if (data.driver === false) {
-    console.error("agent-daemon: better-sqlite3 not installed — wrote a placeholder viewer");
+    console.error(data.error
+      ? `agent-daemon: the memory store didn't open (${data.error}); run ad doctor — wrote a placeholder viewer`
+      : "agent-daemon: better-sqlite3 not installed — wrote a placeholder viewer");
   }
   console.log(`agent-daemon: viewer → ${outPath}`);
 

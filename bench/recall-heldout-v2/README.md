@@ -7,6 +7,7 @@ A fresh held-out corpus for prompt-time recall of learnings, written before any 
 - Written 5 Dec 2026 by a clean-room agent (Claude Opus 5.5) that had not seen the recall tuning.
 - It read only the scoring code (`runtime/testkit/recall-eval.mjs`), the gate test, the frozen-corpus test, and the dev-set README for the schema. It did **not** open any file of the old held-out corpora (`runtime/test/corpora/`) or the dev sets (`runtime/test/fixtures/recall-dev/`).
 - Everything is invented. Project and person names are generic.
+- `runtime/testkit/recall-eval.mjs` and the recall code it scored moved to the `agent-daemon-memory` package (B1 stage 5e removed ad's copy), so `run-baseline.mjs` runs only from a checkout before that stage.
 
 ## Pre-registration (written and committed before the corpus and before any run)
 

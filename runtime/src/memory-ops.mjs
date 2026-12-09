@@ -7,7 +7,9 @@
 import os from "node:os";
 import { adRoot } from "./ad-root.mjs";
 import { PRODUCT } from "./product.mjs";
-import { memory, storeAvailable, withStore } from "./memory-api.mjs";
+import { memory, storeAvailable, storeProblem, withStore } from "./memory-api.mjs";
+
+export { storeProblem };
 
 /** The one-time check of older notes (long-lived commands; never a hook). What ran, or null. */
 export async function safetyScanOnce({ err = process.stderr } = {}) {
@@ -26,12 +28,15 @@ export async function safetyScanNow() {
   return withStore((m) => m.safety.scan({ once: false }), null);
 }
 
-/** The one-time upkeep after an upgrade; what ran, or null without a store (never throws). */
+/**
+ * The one-time upkeep after an upgrade; what ran, null without a store, or { error } with the
+ * cause when the upkeep itself threw (never throws; `ad memory migrate` prints the cause).
+ */
 export async function maintenanceRun(opts = {}) {
   try {
     return await withStore((m) => m.maintenance.run(opts), null);
-  } catch {
-    return null;
+  } catch (e) {
+    return { error: e?.message || String(e) };
   }
 }
 
@@ -42,8 +47,9 @@ export async function reviewCounts(cwd) {
 
 /** `ad memory promote fact:<id>`: the exit code (1 without a store). */
 export async function promote(ref, io) {
-  if (!(await storeAvailable())) {
-    console.error("agent-daemon: better-sqlite3 not installed — no episodic store");
+  const problem = await storeProblem();
+  if (problem) {
+    console.error(problem);
     return 1;
   }
   return memory().review.promote({ ref, io });
@@ -101,16 +107,17 @@ export async function memoryCli(argv, { cwd = process.cwd(), commandName = "ad" 
 }
 
 const NO_STORE = {
-  held: "agent-daemon: better-sqlite3 not installed — no episodic store",
-  assign: "agent-daemon: better-sqlite3 not installed — no episodic store",
-  consolidate: "agent-daemon: better-sqlite3 not installed — consolidation unavailable",
+  held: "better-sqlite3 not installed — no episodic store",
+  assign: "better-sqlite3 not installed — no episodic store",
+  consolidate: "better-sqlite3 not installed — consolidation unavailable",
 };
 
 /** `ad memory held|assign|consolidate …`: the package's verb, named "ad memory"; the exit code. */
 // ad's --cwd / CLAUDE_PROJECT_DIR folder reaches the verb through runCli's cwd (no chdir).
 export async function memoryVerb(verb, argv, { cwd = process.cwd() } = {}) {
-  if (!(await storeAvailable())) {
-    console.error(NO_STORE[verb]);
+  const problem = await storeProblem(NO_STORE[verb]);
+  if (problem) {
+    console.error(problem);
     return 1;
   }
   const { runCli } = await import(`${PRODUCT.package}/cli`);

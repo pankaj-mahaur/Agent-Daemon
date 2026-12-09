@@ -27,6 +27,8 @@ Install with `npm ci` (or `npm install`) in `runtime/`, devDependencies included
 
 `AD_WRITE_FIXTURE=1` on `test/engine-real.test.mjs` also refreshes `test/fixtures/engine-items-0.163.json` (what the session record maps).
 
+`test/upgrade-store.test.mjs` is the upgrade path: it opens `test/fixtures/upgrade-store/old-engine-store.snapshot`, a store written by ad's old in-tree engine (the merge base of the memory split, schema 5; invented names, 11 learnings of three kinds, 2 facts, 3 skill runs, 2 sessions), through the memory package and checks every row and count against `manifest.json`. To rebuild the snapshot, check out that commit, populate a store in a temp `AD_ROOT` with its `insertLearning`, `acceptLearning`, `observeUserFact`, `recordSkillExecution` and `upsertSession`, and copy `episodic.db` here with a new manifest. `test/memory-store-open-failure.test.mjs` plants a junk `episodic.db` and checks that each command names the open failure, not a missing driver.
+
 ## The layers
 
 | Layer | Where | What it proves |
