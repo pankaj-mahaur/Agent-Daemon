@@ -12,7 +12,16 @@
 //                     file named after the changed module, or one that imports it
 //   --file <pattern>  only test files whose path contains <pattern> (`*` matches anything);
 //                     repeat it for several. The lints still run.
+//   --allow-real-home without a filesystem sandbox (see below) the full suite is refused;
+//                     this runs it anyway, knowing it can write into the real ~/.agent-daemon
 //   --help
+//
+// Isolation: every step runs with a throwaway HOME (and USERPROFILE, XDG_*, CLAUDE_CONFIG_DIR,
+// the engine's home variable). `ad` reads the passwd home on purpose, so that is not enough:
+// on Linux with bubblewrap (`bwrap`) every step also runs inside `bwrap --dev-bind / /` with a
+// temp dir bound over the real ~/.agent-daemon, ~/.claude, ~/.claude.json, ~/.codex, ~/.gemini,
+// ~/.cursor and ~/.config/Code/User. Elsewhere (macOS, Windows, no bwrap) the full suite needs
+// --allow-real-home; --quick and --file run with a warning.
 //
 // AD_TOOL_SHELL=1 (an agent's shell) is never unset. The seam tests below refuse to run there
 // by design, so they are skipped and counted, not failed: run them in your own terminal, or
@@ -37,7 +46,7 @@ export const SEAM_TESTS = [
 ];
 
 export function parseArgs(argv) {
-  const o = { quick: false, files: [], help: false };
+  const o = { quick: false, files: [], help: false, allowRealHome: false };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === "--quick") o.quick = true;
@@ -45,6 +54,7 @@ export function parseArgs(argv) {
       if (!argv[i + 1] || argv[i + 1].startsWith("--")) throw new Error("--file needs a pattern");
       o.files.push(argv[++i]);
     } else if (a.startsWith("--file=")) o.files.push(a.slice(7));
+    else if (a === "--allow-real-home") o.allowRealHome = true;
     else if (a === "--help" || a === "-h") o.help = true;
     else throw new Error(`unknown argument ${a}`);
   }
@@ -119,6 +129,35 @@ export function fmt(ms) {
 // Every step runs with a throwaway home, so a local run never touches the real ~/.agent-daemon,
 // the engine home or ~/.claude. Set by main(), removed when it ends.
 let ISOLATED = {};
+let SANDBOX = null; // bwrap argv prefix, or null
+const KNOWN_REAL_HOME_WRITERS = ["test/memory-scope.test.mjs", "test/mcp-capture.test.mjs", "test/l7-s4-sweep.test.mjs"];
+
+// bwrap prefix that hides the real tool homes behind temp dirs; null when it can't be used.
+export function sandboxArgs(binds, { platform = process.platform, probe = true } = {}) {
+  if (platform !== "linux") return null;
+  if (probe) {
+    const r = spawnSync("bwrap", ["--dev-bind", "/", "/", "--", "true"], { encoding: "utf8" });
+    if (r.status !== 0) return null;
+  }
+  const args = ["--dev-bind", "/", "/", "--die-with-parent"];
+  for (const [src, dst] of binds) args.push("--bind", src, dst);
+  return args;
+}
+
+// The real paths to cover (under $HOME and the passwd home) and temp sources for them.
+export function bindPlan(realHomes, scratch, { exists = fs.existsSync } = {}) {
+  const rels = [".agent-daemon", ".claude", ".claude.json", ".codex", ".gemini", ".cursor"];
+  const binds = [];
+  let n = 0;
+  for (const h of [...new Set(realHomes)]) {
+    for (const rel of [...rels, ...(exists(path.join(h, ".config", "Code", "User")) ? [path.join(".config", "Code", "User")] : [])]) {
+      const dst = path.join(h, rel);
+      const src = path.join(scratch, String(n++));
+      binds.push([src, dst, rel === ".claude.json"]);
+    }
+  }
+  return binds;
+}
 export function isolatedEnv(home) {
   return {
     HOME: home, USERPROFILE: home, APPDATA: path.join(home, "AppData", "Roaming"), LOCALAPPDATA: path.join(home, "AppData", "Local"),
@@ -131,6 +170,7 @@ export function isolatedEnv(home) {
 function run(cmd, args, { cwd, env, quiet = true } = {}) {
   return new Promise((resolve) => {
     const t0 = Date.now();
+    if (SANDBOX) { args = [...SANDBOX, "--", cmd, ...args]; cmd = "bwrap"; }
     const child = spawn(cmd, args, { cwd, env: { ...process.env, ...ISOLATED, ...env }, stdio: ["ignore", "pipe", "pipe"] });
     let out = "";
     child.stdout.on("data", (d) => { out += d; });
@@ -166,9 +206,32 @@ async function syntaxCheck() {
 }
 
 async function main() {
+  const o0 = parseArgs(process.argv.slice(2));
   const home = fs.mkdtempSync(path.join(os.tmpdir(), "ad-ci-home-"));
+  const scratch = path.join(home, ".binds");
+  fs.mkdirSync(scratch);
   ISOLATED = isolatedEnv(home);
-  try { return await mainIn(home); } finally { fs.rmSync(home, { recursive: true, force: true }); }
+  const realHomes = [process.env.HOME, os.userInfo().homedir].filter(Boolean);
+  const plan = bindPlan(realHomes, scratch);
+  const created = []; // mount points that did not exist: removed again at the end
+  for (const [src, dst, isFile] of plan) {
+    if (isFile) { fs.writeFileSync(src, "{}\n"); if (!fs.existsSync(dst)) { fs.writeFileSync(dst, ""); created.push(dst); } }
+    else { fs.mkdirSync(src, { recursive: true }); if (!fs.existsSync(dst)) { fs.mkdirSync(dst, { recursive: true }); created.push(dst); } }
+  }
+  SANDBOX = o0.help ? null : sandboxArgs(plan.map(([a, b]) => [a, b]));
+  try {
+    if (!SANDBOX && !o0.help) {
+      console.log(`WARNING: no filesystem sandbox (needs Linux with bubblewrap on PATH): the real ~/.agent-daemon, ~/.claude and ~/.codex can be touched. ad reads the passwd home on purpose, so the temp HOME does not stop it. Known to write there: ${KNOWN_REAL_HOME_WRITERS.join(", ")} (and possibly others).`);
+      if (!o0.quick && !o0.files.length && !o0.allowRealHome) {
+        console.log("refused: the full suite needs --allow-real-home here. --quick and --file run without it.");
+        return 1;
+      }
+    }
+    return await mainIn(home);
+  } finally {
+    fs.rmSync(home, { recursive: true, force: true });
+    for (const d of created) { try { fs.rmdirSync(d); } catch { try { fs.unlinkSync(d); } catch { /* in use or not ours */ } } }
+  }
 }
 
 async function mainIn(home) {
@@ -178,7 +241,7 @@ async function mainIn(home) {
     return 0;
   }
   const t0 = Date.now();
-  console.log(`isolated home for every step: ${home} (removed afterwards)`);
+  console.log(`isolated home for every step: ${home} (removed afterwards); filesystem sandbox: ${SANDBOX ? "bwrap, real tool homes bound to temp dirs" : "none"}`);
   const cpus = os.availableParallelism ? os.availableParallelism() : os.cpus().length;
   const results = [];
   if (!process.version.startsWith("v22.")) console.log(`note: CI runs Node 22, this is ${process.version}: a timing-budget test may differ from CI.`);

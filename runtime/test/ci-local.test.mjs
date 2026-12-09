@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { parseArgs, matchFiles, quickSelection, fmt, SEAM_TESTS } from "../scripts/ci-local.mjs";
 
 test("ci:local arguments: --quick, repeatable --file, unknown refused", () => {
-  assert.deepEqual(parseArgs(["--quick", "--file", "review", "--file=hook*"]), { quick: true, files: ["review", "hook*"], help: false });
+  assert.deepEqual(parseArgs(["--quick", "--file", "review", "--file=hook*"]), { quick: true, files: ["review", "hook*"], help: false, allowRealHome: false });
   assert.throws(() => parseArgs(["--file"]), /needs a pattern/);
   assert.throws(() => parseArgs(["--nope"]), /unknown argument/);
 });
@@ -32,4 +32,15 @@ test("the isolated home points every home variable inside one folder", async () 
   const { isolatedEnv } = await import("../scripts/ci-local.mjs");
   const e = isolatedEnv("/tmp/h");
   for (const k of ["HOME", "USERPROFILE", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME", "XDG_CACHE_HOME", "CLAUDE_CONFIG_DIR", "CODEX_HOME"]) assert.ok(e[k].startsWith("/tmp/h"), k);
+});
+
+test("the sandbox covers each real tool home, and only on Linux", async () => {
+  const { bindPlan, sandboxArgs } = await import("../scripts/ci-local.mjs");
+  const plan = bindPlan(["/h", "/h", "/p"], "/s", { exists: (x) => x === "/h/.config/Code/User" });
+  const dsts = plan.map((b) => b[1]);
+  for (const rel of [".agent-daemon", ".claude", ".claude.json", ".codex", ".gemini", ".cursor"]) for (const h of ["/h", "/p"]) assert.ok(dsts.includes(`${h}/${rel}`), `${h}/${rel}`);
+  assert.ok(dsts.includes("/h/.config/Code/User") && !dsts.includes("/p/.config/Code/User"));
+  assert.equal(plan.find((b) => b[1] === "/h/.claude.json")[2], true);
+  assert.equal(sandboxArgs([], { platform: "win32" }), null);
+  assert.deepEqual(sandboxArgs([["/a", "/b"]], { platform: "linux", probe: false }), ["--dev-bind", "/", "/", "--die-with-parent", "--bind", "/a", "/b"]);
 });
