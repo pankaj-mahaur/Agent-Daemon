@@ -67,6 +67,7 @@ Map each change to the docs that describe it, and update every one that is now w
   - `skills/daemon/ad-harness` — how to hand work to the harness, when commands or safety defaults change.
   Skills ship to users' `~/.claude/skills/`: no personal names, paths, client projects or secrets in them.
 - **What was learned this session.** For each gotcha, decision or correction that cost time: one line in `.agent-daemon/memory/activeContext.md` (local project memory) and, if it changes how to work here, a line in the matching skill. Learnings are facts with the reason ("X happens because Y; do Z"), not a diary.
+- **`npm run ci:local` before every push or PR, unasked.** GitHub runs no tests on a PR or push to `main` (only lint and skills-lint); the full OS matrix runs nightly (`nightly.yml`). `--quick` runs the changed test files and their dependents, `--file <pattern>` one file. In an agent's shell (`AD_TOOL_SHELL=1`) it skips the seam tests that refuse there and says how many: run those in your own terminal.
 - **In a worktree,** write learnings to shared notes, never to a new `.agent-daemon/` in the worktree root: tests that resolve the repo's folder would pick it up and fail.
 
 ### 5. Hygiene: nothing personal, internal or generated reaches GitHub
@@ -87,7 +88,7 @@ git grep -nIE "sk-[A-Za-z0-9]{20}|ghp_[A-Za-z0-9]{20}|AKIA[0-9A-Z]{16}|BEGIN [A-
 ```bash
 node runtime/scripts/check-doc-links.mjs           # every relative doc link points at a tracked file
 node --test runtime/test/launch-checks.test.mjs     # privacy/security pages, MIT, no analytics
-cd runtime && npm test
+cd runtime && npm run ci:local                   # the gate: lints + the whole suite in parallel; GitHub runs only the lints on a PR
 AD_REAL_ENGINE=1 node --test --test-concurrency=1 --test-force-exit test/tui-live.test.mjs   # after app/session/view/engine changes
 ```
 - **In a worktree,** run `npm ci` in `runtime/` and `npm rebuild better-sqlite3` before `npm test`: without them imports fail (`jsonc-parser`) or load the main checkout's native build (`invalid ELF header`). Failures loading the native module are setup, not the change.

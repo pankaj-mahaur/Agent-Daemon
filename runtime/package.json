@@ -22,6 +22,7 @@
   "scripts": {
     "test": "node --test",
     "lint": "node --check src/**/*.mjs",
+    "ci:local": "node scripts/ci-local.mjs",
     "lint:skills": "node scripts/lint-skills.mjs",
     "lint:brand": "node scripts/check-brand.mjs --strict",
     "sync:constitution": "node scripts/sync-constitution-to-cursor.mjs"
