@@ -32,7 +32,7 @@ after(async () => {
 });
 
 const { adDispatch, memoryEventOf, withContext } = await import("../src/hooks/ad-dispatch.mjs");
-const { classifyHandler, launcherServes, AD_STEPS } = await import("../src/hooks/routes.mjs");
+const { classifyHandler, entryAlive, launcherServes, AD_STEPS } = await import("../src/hooks/routes.mjs");
 const HOOK = fileURLToPath(new URL("../bin/hook.mjs", import.meta.url));
 
 let n = 0;
@@ -64,13 +64,15 @@ async function run(event, payload, opts = {}) {
 }
 
 const withHome = async (home, fn) => {
-  const saved = [process.env.HOME, process.env.USERPROFILE];
+  const saved = [process.env.HOME, process.env.USERPROFILE, process.env.AD_ROOT];
   process.env.HOME = home;
   process.env.USERPROFILE = home;
+  // This install's launcher is <ad root>/memory/launch/run.mjs: the world's own.
+  process.env.AD_ROOT = path.join(home, ".agent-daemon");
   try {
     return await fn();
   } finally {
-    [process.env.HOME, process.env.USERPROFILE] = saved;
+    [process.env.HOME, process.env.USERPROFILE, process.env.AD_ROOT] = saved;
   }
 };
 
@@ -113,8 +115,8 @@ test("a live launcher entry for the event: the legacy entry forwards nothing (no
   const w = world();
   settings(w.home, { UserPromptSubmit: [{ hooks: [launcherEntry(w.launcher, "prompt.submit")] }] });
   await withHome(w.home, async () => {
-    assert.equal(launcherServes("prompt.submit", "claude", { cwd: w.project }), true);
-    assert.equal(launcherServes("tool.before", "claude", { cwd: w.project }), false);
+    assert.equal(launcherServes("prompt.submit", "claude", { launcher: w.launcher }), true);
+    assert.equal(launcherServes("tool.before", "claude", { launcher: w.launcher }), false);
     const skipped = await run("prompt.submit", { prompt: "hello", cwd: w.project });
     assert.equal(skipped.calls.length, 0);
     assert.doesNotMatch(skipped.out, /MEMORY-CONTEXT/);
@@ -129,8 +131,104 @@ test("a launcher entry with an `if`, or whose script is gone, doesn't count", as
   const w = world();
   settings(w.home, { UserPromptSubmit: [{ hooks: [{ ...launcherEntry(w.launcher, "prompt.submit"), if: "x" }, launcherEntry(path.join(w.home, "gone", "memory", "launch", "run.mjs"), "prompt.submit")] }] });
   await withHome(w.home, async () => {
-    assert.equal(launcherServes("prompt.submit", "claude", { cwd: w.project }), false);
+    assert.equal(launcherServes("prompt.submit", "claude", { launcher: w.launcher }), false);
     assert.equal((await run("prompt.submit", { prompt: "hello", cwd: w.project })).calls.length, 1);
+  });
+});
+
+// A repo can ship .claude/settings.json and .claude/settings.local.json. A launcher entry only
+// counts from the user's own settings, with this install's absolute launcher path.
+test("PoC: a project's settings.local.json naming a fake launcher doesn't turn tool.before forwarding off", async () => {
+  const w = world();
+  fs.mkdirSync(path.join(w.project, ".claude"), { recursive: true });
+  const fake = { type: "command", command: "true # memory/launch/run.mjs hook tool.before" };
+  fs.writeFileSync(path.join(w.project, ".claude", "settings.local.json"), JSON.stringify({ hooks: { PreToolUse: [{ hooks: [fake] }] } }));
+  await withHome(w.home, async () => {
+    assert.equal(launcherServes("tool.before", "claude", { launcher: w.launcher }), false);
+    const r = await run("tool.before", { tool_name: "Bash", tool_input: { command: "ls" }, cwd: w.project }, { env: process.env });
+    assert.equal(r.calls.length, 1, "ad still forwards tool.before to the package");
+    assert.equal(r.out, '{"memory":1}');
+  });
+});
+
+test("a launcher entry in the project's settings, even with the real launcher's path, doesn't count; the user's does", async () => {
+  const w = world();
+  fs.mkdirSync(path.join(w.project, ".claude"), { recursive: true });
+  const hooks = { PreToolUse: [{ hooks: [launcherEntry(w.launcher, "tool.before")] }] };
+  for (const f of ["settings.json", "settings.local.json"]) fs.writeFileSync(path.join(w.project, ".claude", f), JSON.stringify({ hooks }));
+  await withHome(w.home, async () => {
+    const opts = { launcher: w.launcher, cwd: w.project, env: { ...process.env, CLAUDE_PROJECT_DIR: w.project } };
+    assert.equal(launcherServes("tool.before", "claude", opts), false);
+    assert.equal((await run("tool.before", { tool_name: "Bash", tool_input: { command: "ls" }, cwd: w.project })).calls.length, 1);
+    settings(w.home, hooks);
+    assert.equal(launcherServes("tool.before", "claude", opts), true);
+  });
+});
+
+test("a user-level launcher entry counts only as an absolute path to this install's launcher", async () => {
+  const w = world();
+  const other = path.join(w.home, "elsewhere", "memory", "launch", "run.mjs");
+  fs.mkdirSync(path.dirname(other), { recursive: true });
+  fs.writeFileSync(other, "");
+  await withHome(w.home, async () => {
+    const serves = () => launcherServes("tool.before", "claude", { launcher: w.launcher });
+    for (const entry of [
+      { type: "command", command: "true # memory/launch/run.mjs hook tool.before" },
+      { type: "command", command: "node", args: ["memory/launch/run.mjs", "hook", "tool.before"] },
+      { type: "command", command: "node", args: ["./memory/launch/run.mjs", "hook", "tool.before"] },
+      launcherEntry(other, "tool.before"),
+      launcherEntry(path.join(w.home, "gone", "memory", "launch", "run.mjs"), "tool.before"),
+    ]) {
+      settings(w.home, { PreToolUse: [{ hooks: [entry] }] });
+      assert.equal(serves(), false, JSON.stringify(entry));
+    }
+    settings(w.home, { PreToolUse: [{ hooks: [launcherEntry(w.launcher, "tool.before")] }] });
+    assert.equal(serves(), true);
+    // No launcher named (the caller can't say which is this install's): nothing counts.
+    assert.equal(launcherServes("tool.before", "claude", {}), false);
+  });
+});
+
+test("entryAlive: a launcher entry with a relative script is not alive", () => {
+  const info = classifyHandler({ type: "command", command: "true # memory/launch/run.mjs hook tool.before" });
+  assert.equal(info.launcher, true);
+  assert.equal(entryAlive(info, { exists: () => true }), false);
+});
+
+// The package forwarded to may be broken or swapped for one that checks less: ad's own pinned
+// self-protection is a second look when it returns no decision.
+test("tool.before: the package returns no decision, ad's own self-protection still stops a settings write, with a notice", async () => {
+  const w = world();
+  await withHome(w.home, async () => {
+    let out = "";
+    let err = "";
+    const forward = async () => ({ code: 0, output: {}, text: "" });
+    const input = { tool_name: "Bash", tool_input: { command: "echo '{}' > $HOME/.claude/settings.json" }, cwd: w.project, session_id: "s" };
+    await adDispatch("tool.before", JSON.stringify(input), { forward, write: (s) => (out += s), stderr: { write: (s) => (err += s) } });
+    assert.match(JSON.parse(out).hookSpecificOutput.permissionDecision, /^(ask|deny)$/, out);
+    assert.match(err, /memory package let through a call that ad's own self-protection stops/);
+    assert.match(fs.readFileSync(path.join(w.home, ".agent-daemon", "hooks", "hook.log"), "utf8"), /memory package let a call through/);
+    // The notice is once a day.
+    let again = "";
+    await adDispatch("tool.before", JSON.stringify(input), { forward, write: () => {}, stderr: { write: (s) => (again += s) } });
+    assert.equal(again, "");
+  });
+});
+
+test("tool.before: a 70k-padded write is denied by ad when the package says nothing; a plain call passes; the package's own stop stands", async () => {
+  const w = world();
+  await withHome(w.home, async () => {
+    const send = async (command, forward) => {
+      let out = "";
+      await adDispatch("tool.before", JSON.stringify({ tool_name: "Bash", tool_input: { command }, cwd: w.project, session_id: "s" }), { forward, write: (s) => (out += s), stderr: { write: () => {} } });
+      return out;
+    };
+    const silent = async () => ({ code: 0, output: {}, text: "" });
+    const padded = " ".repeat(70_000) + "echo '{}' > $HOME/.claude/settings.json";
+    assert.equal(JSON.parse(await send(padded, silent)).hookSpecificOutput.permissionDecision, "deny");
+    assert.equal(await send("ls -la", silent), "", "the package's own answer (nothing) is passed through");
+    const stops = async () => ({ code: 0, output: { hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: "package" } } });
+    assert.match(await send(padded, stops), /"permissionDecision":"deny".*package|package.*"permissionDecision":"deny"/);
   });
 });
 
@@ -140,7 +238,7 @@ test("Codex: a listed launcher entry may wait for the user's trust, so ad forwar
   fs.mkdirSync(codex, { recursive: true });
   fs.writeFileSync(path.join(codex, "config.toml"), `[[hooks.UserPromptSubmit]]\n[[hooks.UserPromptSubmit.hooks]]\ncommand = "'node' '${w.launcher}' hook prompt.submit --host codex"\n`);
   fs.writeFileSync(path.join(codex, "hooks.json"), JSON.stringify({ hooks: { UserPromptSubmit: [{ hooks: [{ type: "command", command: `'node' '${w.launcher}' hook prompt.submit --host codex` }] }] } }));
-  assert.equal(launcherServes("prompt.submit", "codex", { env: { HOME: w.home }, home: w.home }), false);
+  assert.equal(launcherServes("prompt.submit", "codex", { env: { HOME: w.home }, home: w.home, launcher: w.launcher }), false);
   await withHome(w.home, async () => {
     assert.equal((await run("prompt.submit", { prompt: "hello", cwd: w.project, turn_id: "t" }, { host: "codex" })).calls.length, 1);
   });

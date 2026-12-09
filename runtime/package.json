@@ -14,6 +14,11 @@
     "./adapters/claude-code": "./src/adapters/claude-code.mjs",
     "./digest/triage": "./src/digest/triage.mjs"
   },
+  "files": [
+    "bin",
+    "src",
+    "profiles"
+  ],
   "scripts": {
     "test": "node --test",
     "lint": "node --check src/**/*.mjs",
@@ -26,7 +31,7 @@
   },
   "dependencies": {
     "@openai/codex": "0.163.0",
-    "agent-daemon-memory": "^3.4.0-0",
+    "agent-daemon-memory": "3.4.0",
     "better-sqlite3": "^12.11.1",
     "chokidar": "^4.0.1",
     "jsonc-parser": "3.3.1",

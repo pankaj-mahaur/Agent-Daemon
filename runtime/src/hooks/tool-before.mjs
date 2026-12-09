@@ -392,6 +392,29 @@ export const selfProtectTriggered = (input) => {
 /** A strong trigger in the call's text (or raw payload text). */
 export const strongTrigger = (text) => STRONG.test(String(text ?? "").replace(/["'\\^`]/g, ""));
 
+// A write signal in text the shell parser did not read whole (a command over the parser's size
+// limit): a redirection, or a program that writes or edits a file or runs code.
+const WRITE_OP = new RegExp(
+  [
+    String.raw`(?<![=-])>(?!\s*&\s*\d)(?!\s*/dev/(?:null|std(?:out|err))\b)`,
+    String.raw`(?<![\w-])(?:tee|mv|cp|ln|dd|install|truncate|rsync|jq|perl|ruby|python[\d.]*|py|set-content|add-content|out-file|sc|move-item|copy-item|new-item)(?![\w-])`,
+    String.raw`(?<![\w-])sed\b[^;&|\n]*\s-[A-Za-z]*i|(?<![\w-])sed\b[^;&|\n]*--in-place`,
+    String.raw`(?<![\w-])(?:node|nodejs|bun|deno)\s+(?:-[A-Za-z]*[ep]\b|--(?:eval|print)\b)`,
+  ].join("|"),
+  "i",
+);
+/**
+ * Text the shell parser did not read whole, or a check ran out of budget on, is denied when it
+ * mentions anything protected (the strong words, or the state and host-config names that
+ * select self-protection's weak triggers) or holds a write signal (WRITE_OP). Without any of
+ * these it stays a fail-open: a long command with no write to look at is not a bypass.
+ */
+export const unreadTextDenied = (text) => {
+  const raw = String(text ?? "");
+  const flat = raw.replace(/["'\\^`]/g, "");
+  return STRONG.test(flat) || STATE_TRIGGER.test(raw) || STATE_TRIGGER.test(flat) || WRITE_OP.test(raw) || WRITE_OP.test(flat);
+};
+
 /** The decision self-protection prints: the model is told to tell the user; nothing lowering is named (S4). */
 export function selfProtectDecision(sp, input, host = "claude") {
   return toolDecision(sp.decision, {

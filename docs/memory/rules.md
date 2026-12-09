@@ -115,7 +115,15 @@ would change ad itself:
 - changes to the variables ad uses (`AD_TOOL_SHELL`, `AD_MEMORY_DB`);
 - writes to the Windows folder;
 - writes to startup and persistence files (shell profiles, autostart entries);
-- programs built at run time that run one of ad's commands.
+- programs built at run time that run one of ad's commands;
+- a command too long to be checked in full (over 64 KB, or too many nested parts) that names
+  a protected file or folder (a host's settings, `.claude`, `.codex`, `hooks.json`,
+  `config.toml`, ad's state) or holds a write (`>`, `>>`, `tee`, `mv`, `cp`, `ln`, `sed -i`,
+  `jq`, `python`, `node -e`, `dd`, `install`): padding a command with spaces or a comment does
+  not get it past the check. A long command with neither is left to run.
+
+If the memory package ad forwards to returns no decision for a call, ad runs its own
+self-protection on the call as well and stops what it stops, noting it once a day.
 
 Claude Code asks or stops as for a rule; bypass and don't-ask modes and Codex
 stop. To make such a change yourself, run the command or edit the file in your own

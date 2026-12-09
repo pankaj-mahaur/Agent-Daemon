@@ -44,7 +44,9 @@ test("storeState / storeProblem / memoryStats tell an open that threw from no dr
     assert.equal(st.driver, true);
     assert.ok(st.error, "the open's own message");
     const problem = await api.storeProblem();
-    assert.match(problem, new RegExp(st.error.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
+    // The message is the open's own, with its paths shortened: the store's absolute path never shows.
+    assert.match(problem, new RegExp(api.shortPaths(st.error, HOME).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
+    assert.ok(!problem.includes(ROOT) && !problem.includes(HOME), problem);
     assert.match(problem, /ad doctor/);
     assert.doesNotMatch(problem, /not installed/);
     assert.equal(await api.storeAvailable(), false);
@@ -60,12 +62,23 @@ test("storeState / storeProblem / memoryStats tell an open that threw from no dr
   }
 });
 
+test("shortPaths: the home folder reads ~, any other absolute path is its last part, URLs stay", async () => {
+  const { shortPaths } = await import("../src/memory-api.mjs");
+  assert.equal(shortPaths("unable to open database file /home/u/.agent-daemon/episodic.db", "/home/u"), "unable to open database file ~/.agent-daemon/episodic.db");
+  assert.equal(shortPaths("locked (/var/lib/ad/episodic.db)", "/home/u"), "locked (episodic.db)");
+  assert.equal(shortPaths("open C:\\Users\\u\\.agent-daemon\\episodic.db", "C:\\Users\\u"), "open ~\\.agent-daemon\\episodic.db");
+  assert.equal(shortPaths("open D:\\data\\ad\\episodic.db now", "C:\\Users\\u"), "open episodic.db now");
+  assert.equal(shortPaths("see https://example.com/a/b and a/b", "/home/u"), "see https://example.com/a/b and a/b");
+  assert.equal(shortPaths("no path here", "/home/u"), "no path here");
+});
+
 for (const args of [["memory", "stats"], ["memory", "migrate"], ["memory", "scan"], ["memory", "promote", "fact:1"], ["memory", "held"], ["route", "evolve"]]) {
   test(`ad ${args.join(" ")} names the open failure and ad doctor, not a missing driver`, async () => {
     const { code, out } = await cli(args);
     assert.notEqual(code, 0, out);
     assert.match(out, /the memory store didn't open \(.+\); run ad doctor/, out);
     assert.doesNotMatch(out, /better-sqlite3 not installed/, out);
+    assert.ok(!out.includes(HOME), `the store's absolute path is not printed: ${out}`);
   });
 }
 

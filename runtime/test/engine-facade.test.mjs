@@ -576,11 +576,13 @@ test("a temp launch folder (ad's root inside a project) is removed when the engi
   const root = mkdtempSync(join(tmpdir(), "ad-facade-launch-"));
   const saved = { AD_ROOT: process.env.AD_ROOT, TMPDIR: process.env.TMPDIR, HOME: process.env.HOME };
   mkdirSync(join(root, "proj", ".git"), { recursive: true });
-  mkdirSync(join(root, "h"));
-  process.env.HOME = join(root, "h"); // a faked home: ad's root is AD_ROOT, not a per-test folder
+  // ad's root inside a project: a home folder that sits in the work tree (an AD_ROOT there is
+  // ignored, so the default ~/.agent-daemon is what lands inside).
+  mkdirSync(join(root, "proj", "h"));
+  process.env.HOME = join(root, "proj", "h");
   writeFileSync(join(root, "proj", ".git", "HEAD"), "ref: refs/heads/main\n");
   mkdirSync(join(root, "tmp"));
-  process.env.AD_ROOT = join(root, "proj", "ad");
+  delete process.env.AD_ROOT;
   process.env.TMPDIR = join(root, "tmp");
   let engine;
   try {

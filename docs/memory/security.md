@@ -111,10 +111,28 @@ what looks like a key in one row, from your own terminal, after you type the row
 - **No telemetry.** `ad memory report --share` prints numbers for you to copy;
   it sends nothing.
 
+## What a repository can and can't change
+
+A repository you open can ship `.claude/settings.json` and `.claude/settings.local.json`.
+Neither can switch ad's checks off:
+
+- **Launcher entries.** ad's hook skips its own tool check only when *your* settings file
+  (`~/.claude/settings.json`) holds the memory launcher's entry, with the absolute path of this
+  install's launcher (`~/.agent-daemon/memory/launch/run.mjs`) that exists. A project's entry, a
+  relative path, or another folder's launcher never counts.
+- **`AD_ROOT`.** An `AD_ROOT` inside the project, the working folder or any git work tree is
+  ignored; ad uses `~/.agent-daemon`. Set it to a folder outside your projects.
+- **Long commands.** A shell command over 64 KB that names a protected file or writes is
+  stopped, not waved through ([rules](rules.md#self-protection)).
+- **A broken package.** If the memory package returns no decision for a call, ad's own
+  self-protection runs as a second check.
+
 ## Supply chain
 
 - **The npm package:**
   - has exact dependency pins and no install scripts;
+  - is pinned exactly by ad (`agent-daemon-memory` `3.4.0` in `runtime/package.json`, no range),
+    and ad's npm package lists only `bin`, `src` and `profiles` (no tests or test kit);
   - publishes from CI with npm provenance, only when the owner dispatches the
     release workflow.
 - **Plugins** carry their server with no dependencies to install.

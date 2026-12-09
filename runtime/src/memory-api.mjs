@@ -45,6 +45,21 @@ export async function storeAvailable() {
 }
 
 /**
+ * An error message with its absolute paths shortened for a screen or a pasted report: a path
+ * under the home folder reads `~/…`, any other is its last part (the store file's name).
+ */
+export function shortPaths(message, home = os.homedir()) {
+  let t = String(message ?? "");
+  const fwd = (p) => String(p).replace(/\\/g, "/");
+  const h = home ? fwd(home).replace(/\/+$/, "") : "";
+  if (h.length > 1) {
+    const esc = h.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/\//g, "[\\\\/]");
+    t = t.replace(new RegExp(`${esc}(?=[\\\\/]|$|[\\s'"):,;])`, "gi"), "~");
+  }
+  return t.replace(/(?:(?<!\w)[A-Za-z]:[\\/]|(?<![\w~.:/-])\/)[^\s'"():;,]+/g, (m) => fwd(m).replace(/\/+$/, "").split("/").pop() || m);
+}
+
+/**
  * The one-line reason there is no store, for a command to print: `noDriverText` when there is no
  * SQLite driver, else the open's own message and where to look. Null when the store is there.
  */
@@ -52,7 +67,7 @@ export async function storeProblem(noDriverText = "better-sqlite3 not installed 
   const s = await storeState();
   if (s.open) return null;
   if (!s.driver) return `agent-daemon: ${noDriverText}`;
-  return `agent-daemon: the memory store didn't open (${s.error}); run ad doctor`;
+  return `agent-daemon: the memory store didn't open (${shortPaths(s.error)}); run ad doctor`;
 }
 
 /** Store-wide counts; { driver: false } without a SQLite driver, { driver: false, error } when the open threw. */

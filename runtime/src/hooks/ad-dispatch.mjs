@@ -112,7 +112,7 @@ async function lastResort(text, opts) {
       out = await failed("couldn't check this call against your rules", input);
     }
   }
-  return { output: out ?? {}, text: out ? JSON.stringify(out) : "" };
+  return { output: out ?? {}, text: out ? JSON.stringify(out) : "", ranOwn: true };
 }
 
 /** One stderr line, at most once a day: the memory package didn't load, so its steps were skipped. */
@@ -147,6 +147,41 @@ async function forwardTo(opts, event, text) {
   }
 }
 
+// The package's tool.before answer carries a decision that already stops or asks.
+const decidesStop = (r) => {
+  let out = r?.output;
+  if (!out && typeof r?.text === "string" && r.text.trim()) {
+    try {
+      out = JSON.parse(r.text);
+    } catch {
+      out = null;
+    }
+  }
+  const d = out?.hookSpecificOutput?.permissionDecision;
+  return d === "deny" || d === "ask" || out?.decision === "block";
+};
+
+/**
+ * The package returned no stop for a tool.before call: run ad's own pinned self-protection too.
+ * → the decision to print, or null (nothing to add). When it stops a call the package let by,
+ * that goes to the hook log, and to stderr once a day: the package may be broken or swapped.
+ */
+async function secondCheck(input, r, host, opts) {
+  if (decidesStop(r)) return null;
+  const tb = await import("./tool-before.mjs");
+  if (!tb.selfProtectTriggered(input)) return null;
+  const sp = (await import("./self-protect.mjs")).selfProtect(input, { host });
+  if (!sp || (sp.decision !== "deny" && sp.decision !== "ask")) return null;
+  await log("tool.before", `the memory package let a call through that ad's own self-protection stops (${sp.class}); ad stopped it`);
+  try {
+    const { noticeDue } = await import("./hook-log.mjs");
+    if (noticeDue("memory-package-selfprotect")) (opts.stderr ?? process.stderr).write("agent-daemon: the memory package let through a call that ad's own self-protection stops; ad stopped it. The package may be out of date or replaced: run ad doctor.\n");
+  } catch {
+    // the notice is best-effort
+  }
+  return tb.selfProtectDecision(sp, input, host);
+}
+
 async function dispatchOne(event, text, opts, write) {
   const print = (obj) => write(JSON.stringify(obj ?? {}));
   // The package's answer as it wrote it (tool.before with no decision writes nothing); `{}` when skipped.
@@ -168,10 +203,12 @@ async function dispatchOne(event, text, opts, write) {
     // ad's engine (--host ad) has its own hooks file: no launcher entry is ever in it.
     if (opts.host !== "ad") {
       const { launcherServes } = await import("./routes.mjs");
-      const cwd = (host === "claude" ? process.env.CLAUDE_PROJECT_DIR : null) || input?.cwd || undefined;
+      const { adRoot } = await import("../ad-root.mjs");
+      const { launcherFile } = await import("../memory/launch/dists.mjs");
       let served = false;
       try {
-        served = launcherServes(memEvent, host, { cwd, toolName: input?.tool_name ?? null });
+        // Only the user's own settings and this install's launcher count (a project's file could spoof one).
+        served = launcherServes(memEvent, host, { toolName: input?.tool_name ?? null, launcher: launcherFile(adRoot()) });
       } catch (err) {
         await log(event, `couldn't read the hook settings (forwarded anyway): ${err?.message ?? err}`);
       }
@@ -193,7 +230,18 @@ async function dispatchOne(event, text, opts, write) {
       print({});
       return 0;
     }
-    case "tool.before":
+    case "tool.before": {
+      const r = await memory();
+      // A second look: the package forwarded to, broken or swapped for a copy that checks less, may
+      // return no decision. ad's own pinned self-protection then runs here too.
+      const second = r && !r.ranOwn ? await quietly(() => secondCheck(input, r, host, opts)) : null;
+      if (second) {
+        write(JSON.stringify(second));
+        return 0;
+      }
+      verbatim(r);
+      return 0;
+    }
     case "subagent.stop":
       verbatim(await memory());
       return 0;
