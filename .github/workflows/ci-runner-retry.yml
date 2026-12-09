@@ -1,7 +1,7 @@
 # W8: re-run PR and push runs that have waited 15+ minutes for a runner (queued with
 # 0 jobs, or a job such as a macOS leg queued with no runner). A runner wait is not a
-# failure: see docs/testing.md, "Runner waits". Release runs (release-memory.yml,
-# engine-upgrade.yml) are only reported, never re-run: the owner dispatches them again.
+# failure: see docs/testing.md, "Runner waits". Release runs
+# (engine-upgrade.yml) are only reported, never re-run: the owner dispatches them again.
 # Each run is retried at most 3 attempts; the logic is runtime/scripts/ci-runner-retry.mjs.
 
 name: ci runner retry

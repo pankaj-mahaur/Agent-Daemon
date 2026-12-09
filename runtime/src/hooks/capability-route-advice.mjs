@@ -17,7 +17,6 @@ import path from "node:path";
 import fs from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { readStdinJson, passthrough, advise } from "./io.mjs";
-import { recordRouteAdvice } from "../memory/episodic.mjs";
 import { loadRouteMaps, compileEntryRegex } from "../route-map.mjs";
 import { isGeneratedPrompt } from "./generated-prompts.mjs";
 
@@ -233,7 +232,7 @@ export async function routeAdviceContext(input) {
 
 async function tryRecordRoute(event) {
   try {
-    await recordRouteAdvice(event);
+    await (await import("../memory-api.mjs")).memory().routeAdvice.record(event);
   } catch {
     // Telemetry is non-critical.
   }

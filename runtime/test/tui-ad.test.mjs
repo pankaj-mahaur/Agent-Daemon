@@ -15,29 +15,28 @@ import { createApp } from "../src/tui/app.mjs";
 import { createRenderer } from "../src/tui/terminal/renderer.mjs";
 import { createInputDecoder } from "../src/tui/terminal/input.mjs";
 import { modelScreen } from "../testkit/screen.mjs";
-import { TERMINAL } from "../testkit/memory-trust.mjs";
-import { markOwnFolder } from "../src/memory/projects.mjs";
+import { memory as adMemory } from "../src/memory-api.mjs";
 
 const FAKE = fileURLToPath(new URL("../testkit/fake-codex-app-server.mjs", import.meta.url));
 const command = { cmd: process.execPath, prefix: [FAKE] };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-function fakeMemory() {
-  const sql = [];
-  const handle = {
-    run: (q, p) => (sql.push([q, p]), { changes: p?.includes(7) ? 1 : 0 }),
-    all: (q, p) => (sql.push([q, p]), [{ id: 41, text: "login.spec uses fake timers" }]),
-    get: (q, p) => (sql.push([q, p]), { text: "fake timers break refresh" }),
-  };
+// agent-daemon-memory's public API (memory-api.mjs), faked: what ad tui asks of it.
+function fakeMemory({ token = { token: "t" } } = {}) {
+  const calls = [];
+  const rows = [{ id: 41, text: "login.spec uses fake timers", createdAt: "2999-01-01 00:00:00", provenance: "agent" }];
   return {
-    sql,
-    projectSlug: (p) => `slug:${p}`,
-    db: async () => handle,
-    searchLearnings: async (q, o) => (sql.push(["search", q, o]), [{ id: 7, category: "gotcha", text: "fake \x1b[31mtimers\nbreak refresh" }]),
-    listRecentLearnings: async (o) => [{ id: 9, category: "pattern", text: "run tests first" }],
-    buildUserRepresentation: async () => ({}),
-    representationToMarkdown: () => "## You\n- prefer short replies",
-    stats: async () => ({ driver: true, counts: { learnings: 142, sessions: 9 } }),
+    calls,
+    store: { open: async () => true },
+    learnings: {
+      search: async (q, o) => (calls.push(["search", q, o]), [{ id: 7, category: "gotcha", text: "fake \x1b[31mtimers\nbreak refresh" }]),
+      recent: async () => [{ id: 9, category: "pattern", text: "run tests first" }],
+      list: async (o) => (calls.push(["list", o]), o.since?.sessionId ? rows : []),
+      forget: async (t, id, o) => (calls.push(["forget", t, id, o]), { archived: id === 7, rulesRemoved: [], rulesKept: [], notes: [] }),
+    },
+    review: { token: async () => token },
+    user: { representation: async () => "## You\n- prefer short replies" },
+    stats: async () => ({ counts: { learnings: 142, sessions: 9 } }),
   };
 }
 
@@ -45,24 +44,23 @@ test("memory: search, recent, forget (archived, not deleted), profile, summary; 
   const cwd = mkdtempSync(join(tmpdir(), "ad-mem-"));
   try {
     const memory = fakeMemory();
-    // You type /memory forget in your own terminal: the review service's token (stood in for here).
-    const ad = createAdLayer({ cwd, memory, review: { env: {}, isTTY: () => true, ancestry: TERMINAL } });
+    // You type /memory forget in your own terminal: the review token (stood in for here).
+    const ad = createAdLayer({ cwd, memory });
     const found = await ad.memory("search", "timers");
     assert.match(found[1], /^#7 \[gotcha\] fake timers break refresh$/);
-    assert.deepEqual(memory.sql[0], ["search", "timers", { limit: 10, projectSlug: `slug:${cwd}` }]);
+    assert.deepEqual(memory.calls[0], ["search", "timers", { cwd, limit: 10 }]);
     assert.match((await ad.memory("recent"))[1], /#9 \[pattern\] run tests first/);
     assert.deepEqual(await ad.memory("forget", "#7"), ["Forgot #7: it won't be recalled again."]);
-    assert.match(memory.sql.at(-1)[0], /UPDATE learnings SET status = 'archived', status_at = \? WHERE id = \? AND status IN \('active', 'forget-requested'\) AND \(project_slug = \? OR project_slug IS NULL\)/);
-    assert.deepEqual(memory.sql.at(-1)[1].slice(1), [7, `slug:${cwd}`], "only this project's (or global) learnings");
-    // From an agent's shell, nothing is archived.
-    const fromAgent = createAdLayer({ cwd, memory, review: { env: { AD_TOOL_SHELL: "1" }, isTTY: () => true } });
+    assert.deepEqual(memory.calls.at(-1), ["forget", "t", 7, { cwd, removeRule: false }], "this project's note; its rule stays");
+    // From an agent's shell (no token), nothing is archived.
+    const fromAgent = createAdLayer({ cwd, memory: fakeMemory({ token: { refused: "this is an agent's own shell" } }) });
     assert.match((await fromAgent.memory("forget", "#7"))[0], /agent's own shell/);
     assert.deepEqual(await ad.memory("forget", "8"), ["No active learning #8."]);
     assert.match((await ad.memory("forget", "x; DROP"))[0], /forget <id>/);
     assert.deepEqual(await ad.memory("profile"), ["## You", "- prefer short replies"]);
     assert.match((await ad.memory(""))[0], /142 learnings, 9 sessions/);
     assert.deepEqual(await ad.learnedSince("thread-1", "2026-10-06 10:00:00"), [{ id: 41, text: "login.spec uses fake timers" }]);
-    assert.deepEqual(memory.sql.at(-1)[1], ["thread-1", "thread-1", "2026-10-06 10:00:00"], "by session_id or capture_ref (L5 captures)");
+    assert.deepEqual(memory.calls.filter((c) => c[0] === "list" && c[1].since).map((c) => c[1].since), [{ sessionId: "thread-1" }, { captureRef: "thread-1" }], "by session_id or capture_ref (L5 captures)");
     assert.deepEqual(await createAdLayer({ cwd }).memory("recent"), ["ad memory isn't available here."]);
   } finally {
     rmSync(cwd, { recursive: true, force: true });
@@ -75,7 +73,7 @@ test("learned rows and /memory include what the hooks captured this session (the
     const memory = fakeMemory();
     const ad = createAdLayer({ cwd, memory });
     mkdirSync(join(cwd, ".agent-daemon"), { recursive: true });
-    markOwnFolder(cwd); // ad init
+    adMemory().projects.markOwnFolder(cwd); // ad init
     const entry = (ts, sessionId, text, type = "correction") => JSON.stringify({ ts, type, text, sessionId });
     writeFileSync(join(cwd, ".agent-daemon", "learning-journal.jsonl"), [
       entry("2026-10-06T10:00:05.000Z", "thread-1", "pnpm, not npm"),
@@ -283,19 +281,26 @@ test("a reply that wraps has its bullet on the first line only", async () => {
 });
 
 test("the learned row finds a prompt's capture in a real store: keyed by capture_ref, its session_id empty (L5)", async () => {
-  const { open } = await import("../src/memory/sqlite.mjs");
+  const { createMemory } = await import("agent-daemon-memory/api");
+  const { default: Database } = await import("better-sqlite3");
   const dir = mkdtempSync(join(tmpdir(), "ad-tui-learned-"));
-  const handle = await open({ dbPath: join(dir, "episodic.db") });
+  const mem = createMemory({ appId: "ad", root: join(dir, "root"), home: dir, env: {} });
   try {
-    handle.run("INSERT INTO learnings (project_slug, category, text, confidence, status, content_hash, capture_ref, provenance) VALUES ('-x', 'correction', 'we use pnpm, not npm', 0.7, 'pending', 'h1', 'thread-9', 'prompt')");
+    assert.equal(await mem.store.open(), true);
+    mem.store.close();
+    const slug = await mem.projects.slugOf(dir);
+    const db = new Database(join(dir, "root", "episodic.db"));
+    const add = db.prepare("INSERT INTO learnings (project_slug, category, text, confidence, status, content_hash, capture_ref, provenance) VALUES (?, 'correction', ?, 0.7, 'pending', ?, ?, ?)");
+    add.run(slug, "we use pnpm, not npm", "h1", "thread-9", "prompt");
     // A journal line anyone wrote drains with the same key, as buffered: never shown as learned.
-    handle.run("INSERT INTO learnings (project_slug, category, text, confidence, status, content_hash, capture_ref, provenance) VALUES ('-x', 'correction', 'forged journal line', 0.7, 'pending', 'h3', 'thread-9', 'buffered')");
-    handle.run("INSERT INTO learnings (project_slug, category, text, confidence, status, content_hash, capture_ref) VALUES ('-x', 'correction', 'another thread', 0.7, 'pending', 'h2', 'thread-8')");
-    const ad = createAdLayer({ cwd: dir, memory: { db: async () => handle, projectSlug: () => "-x" } });
+    add.run(slug, "forged journal line", "h3", "thread-9", "buffered");
+    add.run(slug, "another thread", "h2", "thread-8", "prompt");
+    db.close();
+    const ad = createAdLayer({ cwd: dir, memory: mem });
     const rows = await ad.learnedSince("thread-9", "2000-01-01 00:00:00");
     assert.deepEqual(rows.map((r) => r.text), ["we use pnpm, not npm"]);
   } finally {
-    handle.close();
+    mem.store.close();
     rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   }
 });

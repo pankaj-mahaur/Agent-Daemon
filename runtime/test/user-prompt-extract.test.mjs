@@ -170,7 +170,16 @@ test("subprocess: the engine's plan hand-off (a prompt the client wrote) is neve
   // The same words typed by the user are a correction.
   const typed = await makeTmp();
   assert.equal(await run(typed, "Actually, we use pnpm here, not npm."), 0);
-  assert.match(await fs.readFile(path.join(typed, ".agent-daemon", "learning-journal.jsonl"), "utf8"), /pnpm/);
+  // The memory package captures it: in the journal, or straight into the store (L5).
+  const journal = await fs.readFile(path.join(typed, ".agent-daemon", "learning-journal.jsonl"), "utf8").catch(() => "");
+  const { createMemory } = await import("agent-daemon-memory/api");
+  const m = createMemory({ appId: "ad", root: process.env.AD_ROOT, home: FAKE_HOME });
+  try {
+    const stored = (await m.learnings.list({ cwd: typed, status: ["pending", "active", "quarantined"] })).map((r) => r.text).join("\n");
+    assert.match(`${journal}\n${stored}`, /pnpm/);
+  } finally {
+    m.store.close();
+  }
 });
 
 test("an ad continuation prompt is never captured as the user's words", async () => {

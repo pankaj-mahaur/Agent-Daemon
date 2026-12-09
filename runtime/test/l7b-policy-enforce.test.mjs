@@ -26,7 +26,6 @@ for (const k of ["AD_ROOT", "AD_MEMORY_DB", "AD_MEMORY_PROJECT", "CLAUDE_PROJECT
 
 const { open } = await import("../src/memory/sqlite.mjs");
 const rules = await import("../src/memory/rules-service.mjs");
-const policy = await import("../src/memory/starter-policy.mjs");
 const { buildSnapshot } = await import("../src/memory/guards-build.mjs");
 const { loadGuards, writeGuards, activePath } = await import("../src/hooks/guards.mjs");
 const { toolBefore } = await import("../src/hooks/tool-before.mjs");
@@ -74,49 +73,6 @@ function setup({ projectRules = [], global = ALL_POL, paused = false, pausedAll 
 }
 const bash = (command, cwd, extra = {}) => ({ session_id: "s", cwd, tool_name: "Bash", tool_input: { command }, permission_mode: "default", ...extra });
 const opts = (g, extra = {}) => ({ root: g.root, homes: [g.home], gitRead: { currentBranch: () => "feat/x", defaultBranches: () => ["main"] }, log: () => {}, ...extra });
-
-test("off by default: a fresh store has no policy row, and its snapshot no policy rule", async () => {
-  const { h, root } = await store();
-  assert.equal(policy.policyState(h).state, "off");
-  assert.deepEqual(policy.policyRules(h), []);
-  const snap = buildSnapshot(h, { root });
-  assert.equal(snap.ruleCount, 0);
-  assert.deepEqual(snap.global.rules, []);
-});
-
-test("on and off need the review token; on adds one ask rule per family, idempotent", async () => {
-  const { h, root } = await store();
-  assert.throws(() => policy.policyOn(h, null), /token/);
-  assert.throws(() => policy.policyOn(h, {}), /token/);
-  await assert.rejects(policy.setPolicy(h, null, true, { root }), /token/);
-  assert.equal(policy.policyState(h).state, "off");
-  const t = testReviewToken();
-  const on = await policy.setPolicy(h, t, true, { root });
-  assert.equal(on.added.length, 4);
-  assert.equal(on.ruleCount, 4);
-  const rows = h.all("SELECT * FROM rules ORDER BY id");
-  for (const r of rows) {
-    assert.equal(r.source, "policy");
-    assert.equal(r.scope, "all");
-    assert.equal(r.decision, "ask");
-    assert.equal(r.learning_id, null);
-    assert.equal(r.kind, "command");
-  }
-  assert.deepEqual(policy.policyOn(h, t).added, [], "idempotent");
-  assert.equal(policy.policyState(h).state, "on");
-  // guards.json holds them as global rules; the sentinel counts them (the fail-closed switch).
-  const g = loadGuards({ root }).snapshot;
-  assert.deepEqual(g.global.rules.map((r) => r.rule.family).sort(), [...policy.POLICY_FAMILIES].sort());
-  assert.equal(g.ruleCount, 4);
-  assert.equal(JSON.parse(fs.readFileSync(activePath(root), "utf8")).ruleCount, 4);
-  assert.equal(g.projects._policy, undefined, "no project named _policy");
-  // Off: exactly its own rules leave (no UNEXPECTED_DROP), with the token only.
-  await assert.rejects(policy.setPolicy(h, null, false, { root }), /token/);
-  const off = await policy.setPolicy(h, t, false, { root });
-  assert.equal(off.removed.length, 4);
-  assert.equal(policy.policyState(h).state, "off");
-  assert.equal(loadGuards({ root }).snapshot.ruleCount, 0);
-});
 
 test("a policy pattern only through the policy route: never a learning's rule, never deny or one project", async () => {
   const { h } = await store();

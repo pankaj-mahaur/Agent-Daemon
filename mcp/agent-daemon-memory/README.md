@@ -26,6 +26,8 @@ low: search for compact ids, then expand only the few worth reading in full.
 | `memory_record_correction(wrong, right, user_words?, scope?, files?, session_id?)` | save a correction the user just gave, **for the user's review** | **yes** — a pending note |
 | `memory_record_learning(text, kind, evidence?, scope?, files?, session_id?)` | save a lasting project fact the user stated, **for the user's review** | **yes** — a pending note |
 
+Since 3.4.0 the server also lists the package's work-mode, verify and wrap-up tools (`memory_mode`, `verify_plan`, `verify_run`, `verify_status`, `verify_trust`, `wrapup_brief`, `wrapup_submit`). They are the package's own: see its [tools reference](https://github.com/pankaj-mahaur/agent-daemon-memory/blob/main/docs/tools.md) for their inputs and effects.
+
 Each tool has a `title`, a closed input schema (integer ids, bounded limits, no extra properties) and MCP annotations. `readOnlyHint` is true for every tool except `memory_get` (it counts a read), `memory_feedback` and the two record tools; none is destructive or open-world. Annotations are hints for the client, not a security boundary.
 
 ## Recording lessons on hosts without hooks
@@ -178,7 +180,7 @@ path placeholder — replace `<repo>` with your clone path.
 
 ## Implementation notes
 
-- Hand-rolled JSON-RPC 2.0 over stdio (newline-delimited), with no SDK dependency. `runtime/src/mcp/protocol.mjs` handles the two eras, `tools.mjs` holds the definitions, `render.mjs` the text, and `runtime/src/memory/service.mjs` the data.
+- Hand-rolled JSON-RPC 2.0 over stdio (newline-delimited), with no SDK dependency. The protocol, tool definitions, rendering and data live in the `agent-daemon-memory` package; `runtime/src/mcp/memory-server.mjs` starts its `runServer` as app `ad`.
 - Flags: `--project <dir>`, `--host <id>` (`ad`, `claude-code`, `codex`, `cursor`, `vscode`, `gemini`, `opencode`, `windsurf`, `agent-plugins`), `--capture auto|tools|hooks|off` (default `auto`), `--allow-cross-project` (launch config only: serves every project's notes; no tool argument can turn it on), `--db <file>` (default: `episodic.db` in ad's root, or an existing one where an older ad put it).
 - At start the server runs the one-time memory upkeep that hooks never run: filling the note keys of older rows, and scrubbing secrets from learning journals written before the secret filter (`ad memory migrate` runs the same now).
 - Concurrent with the hook writers: better-sqlite3 + WAL handles one writer /

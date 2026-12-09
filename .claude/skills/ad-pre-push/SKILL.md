@@ -67,7 +67,7 @@ Map each change to the docs that describe it, and update every one that is now w
   - `skills/daemon/ad-harness` — how to hand work to the harness, when commands or safety defaults change.
   Skills ship to users' `~/.claude/skills/`: no personal names, paths, client projects or secrets in them.
 - **What was learned this session.** For each gotcha, decision or correction that cost time: one line in `.agent-daemon/memory/activeContext.md` (local project memory) and, if it changes how to work here, a line in the matching skill. Learnings are facts with the reason ("X happens because Y; do Z"), not a diary.
-- **In a worktree,** write learnings to shared notes, never to a new `.agent-daemon/` in the worktree root: the journal-drain and capture tests resolve the repo's folder and fail (ENOENT on `sessions.jsonl`).
+- **In a worktree,** write learnings to shared notes, never to a new `.agent-daemon/` in the worktree root: tests that resolve the repo's folder would pick it up and fail.
 
 ### 5. Hygiene: nothing personal, internal or generated reaches GitHub
 
@@ -86,8 +86,7 @@ git grep -nIE "sk-[A-Za-z0-9]{20}|ghp_[A-Za-z0-9]{20}|AKIA[0-9A-Z]{16}|BEGIN [A-
 
 ```bash
 node runtime/scripts/check-doc-links.mjs           # every relative doc link points at a tracked file
-node --test runtime/test/launch-checks.test.mjs     # privacy/security pages, MIT everywhere, no analytics, no network in the memory package
-node --test runtime/test/claim-cross-project.test.mjs   # the approved "never served in another project" sentence still holds; if it fails, the sentence leaves the copy
+node --test runtime/test/launch-checks.test.mjs     # privacy/security pages, MIT, no analytics
 cd runtime && npm test
 AD_REAL_ENGINE=1 node --test --test-concurrency=1 --test-force-exit test/tui-live.test.mjs   # after app/session/view/engine changes
 ```
@@ -95,8 +94,8 @@ AD_REAL_ENGINE=1 node --test --test-concurrency=1 --test-force-exit test/tui-liv
 - **A new ledger or plan item kind** needs a line in install's preview renderer (`pendingWhat`) and a test that no preview line prints `undefined`.
 - **A new `reviewToken(` caller** goes in `test/review-gate.test.mjs`'s callers list and `test/l7-self-protect.test.mjs`'s SITES; check first that self-protection already denies the verb from the agent's shell.
 - **A test that puts a temp path into a Bash command** quotes it or uses forward slashes: on Windows, unquoted backslashes are Bash escapes (`rm -rf D:\a\b` runs `rm -rf D:ab`). Parse a spawned hook's stdout through a helper that reports status, signal, stdout and stderr.
-- **The memory package's closure scanner** reads `export"` / `import"` inside string literals as module specifiers: write such strings (`"learnings export"`) as template literals, or the build reports a bogus bare import.
-- **Anything `report.mjs` imports lands in the plugin's server tree:** keep CLI-only work in its own module, loaded only by the CLIs.
+- **The memory package and its plugins are released from pankaj-mahaur/agent-daemon-memory, not here** (stage 5a removed ad's build and release scripts). A push here never publishes memory; moving ad to a new package release is a pin bump in `runtime/package.json` plus the full suite.
+- **Deleting a file:** check its importers first, including `new URL("./x.mjs", import.meta.url)`, `new Worker(...)` and `path.join(..., "x.mjs")` spawn targets (job files, launcher copies), and remove its `runtime/scripts/brand-allowlist.json` entries (`check-brand.mjs` lists the stale ones).
 - Pushing to a branch with an open PR, opening one, or releasing: run the `ad-ci-readiness` skill too (the CI pipeline mirrored here and in a Linux container, the PR's CI read per test, the release-readiness checklist).
 - Stage files by name (never `git add -A`), never `--no-verify`, commit with the attribution trailer, push the feature branch (never `main` directly). After a PR: bind it, read CI (the real-engine job may fail without failing the run — read its result).
 - Report to the user in one short block: docs updated, skills updated, learnings recorded, hygiene result, verification result, what was pushed.

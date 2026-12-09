@@ -10,7 +10,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { stripPrivate, screenLearning } from "../src/digest/sanitize.mjs";
-import { extractFromText } from "../src/hooks/extractors.mjs";
 import { extractFromAgentBlock } from "../src/digest/extract.mjs";
 
 /* --------------------------- stripPrivate --------------------------- */
@@ -69,20 +68,6 @@ test("screenLearning passes text that merely mentions privacy without the tag", 
 });
 
 /* ----------------------- end-to-end extractor ----------------------- */
-
-test("extractFromText never emits a learning from inside a <private> block", () => {
-  const text = "remember: use forward slashes in tags <private>remember: the prod password is hunter2</private>";
-  const learnings = extractFromText(text, { speaker: "user" });
-  const joined = JSON.stringify(learnings);
-  assert.doesNotMatch(joined, /hunter2/, "private secret must not be captured");
-  assert.doesNotMatch(joined, /password/);
-  assert.ok(learnings.some(l => /forward slashes/.test(l.text)), "public note still captured");
-});
-
-test("extractFromText returns [] when the whole input is private", () => {
-  const learnings = extractFromText("<private>remember: nothing should escape this</private>", { speaker: "user" });
-  assert.deepEqual(learnings, []);
-});
 
 test("digest agent-block path strips <private> before parsing the block", () => {
   // The valid digest block survives; a private secret in the same assistant

@@ -298,19 +298,6 @@ test("Codex: roots PowerShell or cmd would misread get no hooks; POSIX paths are
   assert.equal(C.codexCommand("/home/a\\b/run.mjs", "x", "linux"), 'node "/home/a\\b/run.mjs" hook x --host codex');
 });
 
-test("Codex marker check: quiet when the user set another value or wrote it another way", async () => {
-  const { codexMarkerMissing } = await import("../src/memory/codex-marker.mjs");
-  const t = home({ config: USER_TOML });
-  assert.equal(await S.setup({ ctx: t.ctx, hosts: ["codex"] }), 0);
-  for (const text of ['[shell_environment_policy.set]\nAD_TOOL_SHELL = "0"\n', "[shell_environment_policy]\nset = { AD_TOOL_SHELL = \"1\" }\n", '[shell_environment_policy.set]\n"AD_TOOL_SHELL" = "1"\n']) {
-    fs.writeFileSync(t.config, text);
-    assert.equal(codexMarkerMissing(t.env.AD_ROOT), null, text);
-  }
-  fs.writeFileSync(t.config, USER_TOML);
-  assert.ok(codexMarkerMissing(t.env.AD_ROOT));
-  fs.rmSync(t.config);
-  assert.ok(codexMarkerMissing(t.env.AD_ROOT), "the whole file gone");
-});
 
 test("uninstall keeps the user's comments: inside a container ad created, and around ad's group", async () => {
   const t = home({ config: "" });
@@ -377,39 +364,6 @@ test("install --no-setup: the MCP entry only, without setup's preview or files",
   assert.ok(fs.existsSync(u.hooksFile));
 });
 
-test("trust doctor: each of ad's Codex hooks is pending, trusted, modified, disabled, changed — or can't be confirmed on a newer Codex", async () => {
-  const t = home({ config: "" });
-  assert.equal(await S.setup({ ctx: t.ctx, hosts: ["codex"] }), 0);
-  const states = () => Object.fromEntries(S.codexTrust(t.ctx).map((x) => [x.item.locator.event, x.state]));
-  assert.deepEqual(states(), { "session.start": "pending", "prompt.submit": "pending", "tool.before": "pending" });
-  const rows = S.codexTrust(t.ctx);
-  const key = (ev) => rows.find((x) => x.item.locator.event === ev).key;
-  // Codex resolves the folder (macOS /var → /private/var, Windows short names) but keeps the file name.
-  const real = path.join(fs.realpathSync.native(path.dirname(t.hooksFile)), path.basename(t.hooksFile));
-  assert.equal(key("session.start"), `${real}:session_start:0:0`, "Codex's positional key");
-  // Trust as Codex records it (trusted_hash under hooks.state), a stale hash, and a hook turned off.
-  const ss = t.json().hooks.SessionStart[0].hooks[0];
-  const tb = t.json().hooks.PreToolUse[0];
-  const state = [
-    `[hooks.state.${JSON.stringify(key("session.start"))}]`, `trusted_hash = "${S.codexTrustHash("SessionStart", null, ss)}"`,
-    `[hooks.state.${JSON.stringify(key("tool.before"))}]`, `trusted_hash = "${S.codexTrustHash("PreToolUse", "Bash", tb.hooks[0])}"`,
-    `[hooks.state.${JSON.stringify(key("prompt.submit"))}]`, "enabled = false", "",
-  ].join("\n");
-  fs.appendFileSync(t.config, state);
-  assert.deepEqual(states(), { "session.start": "trusted", "prompt.submit": "disabled", "tool.before": "modified" });
-  assert.equal(S.codexTrust(t.ctx, { codexVersion: "99.0.0" }).find((x) => x.item.locator.event === "tool.before").state, "unknown");
-  assert.equal(S.codexTrust(t.ctx, { codexVersion: "99.0.0" }).find((x) => x.item.locator.event === "session.start").state, "trusted", "an equal hash is trusted on any version");
-  // Doctor says it in words.
-  const { doctor } = await import("../src/memory-install/doctor.mjs");
-  t.lines.length = 0;
-  await doctor({ ctx: t.ctx });
-  assert.match(t.text(), /✗ Codex hooks\.trust: trusted: session\.start; Codex won't run tool\.before until you review it again in \/hooks; turned off in \/hooks: prompt\.submit/);
-  // The user edits ad's entry: theirs now, not a trust question.
-  const j = t.json();
-  j.hooks.SessionStart[0].hooks[0].command += " --mine";
-  fs.writeFileSync(t.hooksFile, JSON.stringify(j, null, 2));
-  assert.equal(states()["session.start"], "changed");
-});
 
 test("the trust hash is checked on the engine ad pins", async () => {
   const pkg = JSON.parse(fs.readFileSync(path.join(RUNTIME, "package.json"), "utf8"));

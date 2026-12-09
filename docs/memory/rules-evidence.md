@@ -74,7 +74,7 @@ The test gives the matcher a rule and a call, and asks two questions:
 
 ## Reproduce it
 
-You need Node 22 or newer and a clone of the repository.
+You need Node 22.16 or newer and a clone of the repository.
 
 ```sh
 git clone https://github.com/pankaj-mahaur/Agent-Daemon

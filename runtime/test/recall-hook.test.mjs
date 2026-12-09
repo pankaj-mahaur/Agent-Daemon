@@ -28,8 +28,9 @@ const H = await import("../testkit/recall-hook.mjs");
 const { waitForRecallJobs, cwdsUnder } = await import("../testkit/recall-jobs.mjs");
 const { openFilesUnder } = await import("../testkit/open-files.mjs");
 
-const { estimateTokens, UNTRUSTED_LINE } = await import("../src/memory/recall-render.mjs");
-const { writeContext } = await import("../src/memory/recall-context.mjs");
+const { estimateTokens, UNTRUSTED_LINE } = await import("agent-daemon-memory/text");
+const { recallContext } = await import("../testkit/recall-context.mjs");
+const { writeContext } = await recallContext();
 
 const DAY = 86_400_000;
 const ago = (d) => new Date(Date.now() - d * DAY).toISOString();
@@ -164,7 +165,7 @@ test("the hook never runs git; it starts the context job, and the next session u
     assert.deepEqual(fs.readdirSync(path.join(AD, "recall", "jobs")).filter((f) => /^\d+$/.test(f)).filter((pid) => { try { process.kill(Number(pid), 0); return true; } catch { return false; } }), []);
     assert.deepEqual(cwdsUnder(p2), [], "nothing works inside the project folder any more");
     // the job writes the cache in the background
-    const { readContext } = await import("../src/memory/recall-context.mjs");
+    const { readContext } = await recallContext();
     let ctx;
     for (let i = 0; i < 100; i++) {
       ctx = readContext(p2, { root: AD });

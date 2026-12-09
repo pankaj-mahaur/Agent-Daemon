@@ -10,10 +10,8 @@
 // it touches the document — the viewer must never execute content that a
 // transcript managed to smuggle into memory. See the escaping helpers below.
 
-import { db } from "./memory/episodic.mjs";
-import { routeAdviceStats, stats } from "./memory/episodic.mjs";
-import { neutralizeText } from "./digest/sanitize.mjs";
-import { acceptedSql } from "./memory/trust.mjs";
+import { memory, memoryStats, storeState } from "./memory-api.mjs";
+import { neutralizeText } from "agent-daemon-memory/text";
 
 /**
  * Escape the five HTML-significant characters. Applied to EVERY value rendered
@@ -58,40 +56,33 @@ function parseTags(tagsJson) {
  * @returns {Promise<object>}
  */
 export async function gatherViewerData() {
-  const handle = await db();
-  if (!handle) return { driver: false };
+  // The memory package's readers (B1 stage 5d): never a raw query against its store.
+  const st = await storeState();
+  if (!st.open) return st.driver ? { driver: false, error: st.error } : { driver: false };
+  const m = memory();
+  const safe = async (fn, empty) => { try { return await fn(); } catch { return empty; } };
 
-  const safeAll = (sql, params = []) => {
-    try { return handle.all(sql, params); } catch { return []; }
-  };
-
-  const s = await stats().catch(() => ({ driver: true, counts: {}, retrieval: null, dbPath: handle.path }));
-
-  const sessions = safeAll(
-    `SELECT id, project_slug, started_at, ended_at, digest_status,
-            user_turns, assistant_turns, tool_calls, edits
-       FROM sessions ORDER BY started_at DESC LIMIT 50`
-  );
-  const learnings = safeAll(
-    `SELECT id, category, text, confidence, project_slug, tags, derivation,
-            observed_count, retrieval_count, created_at
-       FROM learnings WHERE ${acceptedSql()} AND COALESCE(applied_to, '') NOT LIKE 'quarantined%'
-      ORDER BY created_at DESC LIMIT 200`
-  );
-  const proposals = safeAll(
-    `SELECT id, kind, title, status, created_at
-       FROM proposals ORDER BY created_at DESC LIMIT 50`
-  );
+  const s = await safe(() => memoryStats(), { driver: true, counts: {}, retrieval: null });
+  const sessions = (await safe(() => m.store.sessions.list({ limit: 50 }), [])).map((x) => ({
+    id: x.id, project_slug: x.projectSlug, started_at: x.startedAt, ended_at: x.endedAt, digest_status: x.digestStatus,
+    user_turns: x.userTurns, assistant_turns: x.assistantTurns, tool_calls: x.toolCalls, edits: x.edits,
+  }));
+  // Accepted notes of every project (its text rendered as an agent would see it).
+  const learnings = (await safe(() => m.learnings.list({ all: true, status: "active", limit: 200 }), [])).map((l) => ({
+    id: l.id, category: l.category, text: l.text, confidence: l.confidence, project_slug: l.projectSlug, tags: l.tags,
+    derivation: l.derivation, observed_count: l.observedCount, retrieval_count: l.retrievalCount, created_at: l.createdAt,
+  }));
+  const proposals = (await safe(() => m.proposals.list({ limit: 50 }), [])).map((x) => ({ id: x.id, kind: x.kind, title: x.title, status: x.status, created_at: x.createdAt }));
   let routes = { rows: [], totals: { advised: 0, followed: 0, diverged: 0, ignored: 0 }, constraintOverrides: 0 };
-  try { routes = await routeAdviceStats({ days: 30 }); } catch { /* keep empty */ }
+  try { routes = await m.routeAdvice.stats({ days: 30 }); } catch { /* keep empty */ }
 
   return {
     driver: true,
-    dbPath: s.dbPath || handle.path,
+    dbPath: s.dbPath ?? null,
     counts: s.counts || {},
     retrieval: s.retrieval || null,
     sessions,
-    learnings: learnings.map(l => ({ ...l, tagList: parseTags(l.tags) })),
+    learnings: learnings.map(l => ({ ...l, tagList: Array.isArray(l.tags) ? l.tags : parseTags(l.tags) })),
     proposals,
     routes
   };
@@ -109,6 +100,9 @@ export async function gatherViewerData() {
 export function buildViewerHtml(data, generatedAt) {
   const stamp = escapeHtml(generatedAt || "");
   if (!data || data.driver === false) {
+    if (data?.error) {
+      return wrapDoc(stamp, `<p class="empty">Episodic store unavailable — it didn't open: ${escapeHtml(data.error)}<br>Run <code>ad doctor</code>.</p>`);
+    }
     return wrapDoc(stamp, `<p class="empty">Episodic store unavailable — <code>better-sqlite3</code> is not installed.<br>Run <code>cd runtime &amp;&amp; npm install</code>, then re-run <code>ad viewer</code>.</p>`);
   }
 

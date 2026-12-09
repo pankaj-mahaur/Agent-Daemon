@@ -13,7 +13,7 @@ import { spawnSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
 import { HOOK_PATH } from "../src/hooks/routes.mjs";
 import { writeGuards } from "../src/hooks/guards.mjs";
-import { specifiers } from "../scripts/build-memory-package.mjs";
+import { specifiers } from "../testkit/import-graph.mjs";
 
 const canTrace = typeof (await import("node:module")).registerHooks === "function";
 const BANNED = ["/cli-full.mjs", "/cli.mjs", "/memory/sqlite.mjs", "/memory/driver.mjs", "/memory/episodic.mjs", "/memory/projects.mjs", "/lock.mjs", "better-sqlite3", "node:sqlite"];
@@ -62,7 +62,10 @@ test("the dispatcher has no static imports (L7: a module that fails to load reac
   const src = fs.readFileSync(HOOK_PATH, "utf8");
   const statics = [...src.matchAll(/^import\s[^;]*?from\s+["']([^"']+)["']/gm)].map((m) => m[1]);
   assert.deepEqual(statics, []);
-  assert.match(src, /^const io = \(\) => import\("\.\.\/src\/hooks\/io\.mjs"\);$/m);
+  // B1 stage 2: the body (ad's steps, and the memory steps forwarded to agent-daemon-memory) loads on first use.
+  assert.match(src, /await import\("\.\.\/src\/hooks\/ad-dispatch\.mjs"\)/);
+  const body = fs.readFileSync(new URL("../src/hooks/ad-dispatch.mjs", import.meta.url), "utf8");
+  assert.deepEqual([...body.matchAll(/^import\s[^;]*?from\s+["']([^"']+)["']/gm)].map((m) => m[1]), []);
   // The stdin reader's own graph is small and has no store.
   const io = fs.readFileSync(new URL("../src/hooks/io.mjs", import.meta.url), "utf8");
   assert.ok(specifiers(io).every((s) => s.startsWith("node:") || s === "../memory/host-ids.mjs"), "io.mjs imports");

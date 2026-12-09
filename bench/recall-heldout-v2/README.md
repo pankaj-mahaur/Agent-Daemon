@@ -7,6 +7,7 @@ A fresh held-out corpus for prompt-time recall of learnings, written before any 
 - Written 5 Dec 2026 by a clean-room agent (Claude Opus 5.5) that had not seen the recall tuning.
 - It read only the scoring code (`runtime/testkit/recall-eval.mjs`), the gate test, the frozen-corpus test, and the dev-set README for the schema. It did **not** open any file of the old held-out corpora (`runtime/test/corpora/`) or the dev sets (`runtime/test/fixtures/recall-dev/`).
 - Everything is invented. Project and person names are generic.
+- The scoring code named here (`runtime/testkit/recall-eval.mjs`) and the recall it scored moved to the `agent-daemon-memory` package (B1 stage 5e removed ad's copy), and the package exports no scorer. The rule below is kept as pre-registered; ad no longer runs it, and `BASELINE.md` is the one recorded run, made before the move.
 
 ## Pre-registration (written and committed before the corpus and before any run)
 
@@ -33,6 +34,6 @@ This section was committed on its own, before the corpus files existed. The git 
 
 - `notes.jsonl`: one learning per line: `id`, `project`, `text`, `created`.
 - `prompts.jsonl`: one prompt per line: `id`, `project`, `prompt`, `relevant` (ids), `acceptable` (ids), `tag`.
-- `run-baseline.mjs`: loads the two files, runs the rule above, prints totals and per-tag splits. Prints no items.
+- `check-corpus.mjs`: checks the two files against `MANIFEST.json` (exit 1 on a change); `--manifest` rewrites it, for a new corpus version only. Prints counts and hashes, no items.
 - `MANIFEST.json`: sha256 of each corpus file (LF-normalised, same as the frozen-corpus test).
 - `BASELINE.md`: the one recorded run.

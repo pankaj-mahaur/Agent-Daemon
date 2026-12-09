@@ -26,7 +26,7 @@ export const PRODUCT = Object.freeze({
 /** The product's final name (owner, 28 Nov 2026): the release ships under it and no other. */
 export const FINAL_NAME = "agent-daemon-memory";
 
-/** Names considered and dropped: the release refuses one (scripts/release-name-gate.mjs); the neutraliser still treats it as a command word. */
+/** Names considered and dropped: the memory release refuses one; the neutraliser still treats it as a command word. */
 export const RETIRED_NAMES = Object.freeze(["teachonce"]);
 
 /** What a user types for a verb, pinned to the installed version (no version skew, offline once cached). */

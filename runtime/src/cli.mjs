@@ -74,34 +74,31 @@ async function tui(args) {
   return cmdTui({ cwd: values.cwd || process.cwd(), model: values.model, account: values.account, effort: values.effort, sandbox: values.sandbox, resume: values.resume, last: values.last, noAltScreen: values["no-alt-screen"] === true, prompt: positionals.join(" ").trim() || null, clientVersion: version() });
 }
 
+// One memory verb through agent-daemon-memory's runCli; ad's --cwd <dir> is the folder it runs for.
+async function packageCli(args, commandName) {
+  let cwd = process.cwd();
+  const i = args.indexOf("--cwd");
+  if (i >= 0 && args[i + 1]) {
+    cwd = args[i + 1];
+    args = [...args.slice(0, i), ...args.slice(i + 2)];
+  }
+  const { runCli } = await import("agent-daemon-memory/cli");
+  const { code } = await runCli(args, { appId: "ad", commandName, cwd });
+  return code ?? 0;
+}
+
 async function launch() {
   const [command, ...rest] = argv;
   if (command === "tui") return tui(rest);
   // Read-only and offline (L4a): routed before the full command module, which
   // may set up ad's own folders.
-  if (command === "mistakes") {
-    const { runMistakes } = await import("./mistakes/cli.mjs");
-    return runMistakes(rest);
+  // The memory verbs agent-daemon-memory owns (B1 stage 5c): run in this process through the
+  // package's runCli with appId "ad", so every notice names ad's commands. Routed before the
+  // full command module, which may set up ad's own folders.
+  if (command === "mistakes" || command === "rules" || command === "learnings" || command === "safety" || ["remember", "forget", "restore"].includes(command) || (command === "config" && ["review", "recall", "history-preview"].includes(rest[0]))) {
+    return packageCli([command, ...rest], "ad");
   }
-  // L5: the memory verbs (memory/memory-cli.mjs), before the full command module.
-  if (["remember", "forget", "restore"].includes(command) || (command === "config" && ["review", "recall", "history-preview"].includes(rest[0]))) {
-    const { memoryVerbMain } = await import("./memory/memory-cli.mjs");
-    return memoryVerbMain(command, rest, { command: (v) => `ad ${v}` });
-  }
-  // L8: `ad memory report` takes the report's own flags (--weeks, --share-link, --purge too).
-  if (command === "memory" && rest[0] === "view") return (await import("./memory/viewer-cli.mjs")).viewMain(rest.slice(1), { command: (v) => `ad memory ${v}` });
-  if (command === "memory" && rest[0] === "report") {
-    if (rest.includes("--purge")) return (await import("./memory/report-purge.mjs")).reportPurgeMain(rest.slice(1));
-    const { reportMain } = await import("./memory/report.mjs");
-    return reportMain(rest.slice(1));
-  }
-  // L7: rules (memory/rules-cli.mjs), before the full command module (its own flags).
-  if (command === "rules") return (await import("./memory/rules-cli.mjs")).rulesMain(rest, { command: (v) => `ad ${v}`, cmdName: "ad" });
-  // L8: your learnings (memory/learnings-cli.mjs), before the full command module.
-  if (command === "learnings") {
-    const { learningsMain } = await import("./memory/learnings-cli.mjs");
-    return learningsMain(rest[0], rest.slice(1), { command: (v) => `ad ${v}` });
-  }
+  if (command === "memory" && (rest[0] === "view" || rest[0] === "report")) return packageCli(rest, "ad memory");
   // The hand-off to the engine's own UI left the product in 3.0 (design C4): a tombstone says what replaced it.
   if (command === LEGACY.command) {
     const { tombstoneEngineUiCommand } = await import("./engine/attribution.mjs");

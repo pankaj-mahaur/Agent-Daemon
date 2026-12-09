@@ -51,67 +51,8 @@ test("re-observed learning reinforces: confidence bump + observed_count", async 
   });
 });
 
-test("consolidation finds near-duplicate clusters and picks the strongest survivor", async () => {
-  await withTmpHome(async (root, ep) => {
-    const con = await import("../src/memory/consolidate.mjs");
-    await ep.insertLearning({ category: "gotcha", projectSlug: "proj-x", confidence: 0.8,
-      text: "chokidar misses new file events on Windows so polling mode is required" });
-    await ep.insertLearning({ category: "gotcha", projectSlug: "proj-x", confidence: 0.5,
-      text: "chokidar misses new file events on Windows — polling mode required" });
-    await ep.insertLearning({ category: "gotcha", projectSlug: "proj-x", confidence: 0.7,
-      text: "completely unrelated learning about database migrations and schemas" });
 
-    acceptAllPending(await ep.db()); // consolidation works on accepted notes
-    const analysis = await con.analyzeConsolidation({ projectSlug: "proj-x" });
-    ep.closeDb();
-    assert.equal(analysis.driver, true);
-    assert.equal(analysis.mergeClusters.length, 1, "one duplicate cluster");
-    const cluster = analysis.mergeClusters[0];
-    assert.ok(Math.abs(cluster.survivor.confidence - 0.8) < 1e-9, "highest-confidence row survives");
-    assert.equal(cluster.duplicates.length, 1);
-  });
-});
 
-test("applyMerges supersedes duplicates and sums observed_count onto the survivor", async () => {
-  await withTmpHome(async (root, ep) => {
-    const con = await import("../src/memory/consolidate.mjs");
-    await ep.insertLearning({ category: "pattern", projectSlug: "proj-y", confidence: 0.9,
-      text: "use the project linter configuration instead of editor defaults everywhere" });
-    await ep.insertLearning({ category: "pattern", projectSlug: "proj-y", confidence: 0.4,
-      text: "use the project linter configuration instead of editor defaults" });
-
-    acceptAllPending(await ep.db());
-    const analysis = await con.analyzeConsolidation({ projectSlug: "proj-y" });
-    assert.equal(analysis.mergeClusters.length, 1);
-    await assert.rejects(con.applyMerges(analysis, null), /review token/, "retiring accepted notes needs the review token");
-    const superseded = await con.applyMerges(analysis, testReviewToken());
-    assert.equal(superseded, 1);
-
-    const handle = await ep.db();
-    const survivor = handle.get("SELECT observed_count, status FROM learnings WHERE id = ?", [analysis.mergeClusters[0].survivor.id]);
-    const dup = handle.get("SELECT status, superseded_by FROM learnings WHERE id = ?", [analysis.mergeClusters[0].duplicates[0].id]);
-    ep.closeDb();
-    assert.equal(survivor.status, "active");
-    assert.equal(survivor.observed_count, 2, "duplicate's observation absorbed");
-    assert.equal(dup.status, "superseded");
-    assert.equal(dup.superseded_by, analysis.mergeClusters[0].survivor.id);
-  });
-});
-
-test("contradiction detection pairs a statement with its negation", async () => {
-  await withTmpHome(async (root, ep) => {
-    const con = await import("../src/memory/consolidate.mjs");
-    await ep.insertLearning({ category: "decision", projectSlug: "proj-z", confidence: 0.8,
-      text: "use polling mode for the transcript watcher on Windows machines" });
-    await ep.insertLearning({ category: "decision", projectSlug: "proj-z", confidence: 0.7,
-      text: "never use polling mode for the transcript watcher on Windows machines" });
-
-    acceptAllPending(await ep.db());
-    const analysis = await con.analyzeConsolidation({ projectSlug: "proj-z" });
-    ep.closeDb();
-    assert.equal(analysis.contradictions.length, 1, "negation pair flagged");
-  });
-});
 
 test("user fact observation upserts: re-observation bumps count and accrues projects", async () => {
   await withTmpHome(async (root, ep) => {

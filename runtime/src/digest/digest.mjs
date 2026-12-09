@@ -9,12 +9,8 @@ import fs from "node:fs/promises";
 import { summarize } from "../adapters/index.mjs";
 import { triage } from "./triage.mjs";
 import { extractLearnings } from "./extract.mjs";
-import { classify } from "./classify.mjs";
-import { applyLearnings } from "./apply.mjs";
-import { upsertSession, findSkillsNeedingEvolution } from "../memory/episodic.mjs";
-import { appendSessionLog, buildEntry as buildSessionLogEntry } from "./session-log.mjs";
+import { memory } from "../memory-api.mjs";
 import { patchPaths } from "../hooks/io.mjs";
-import { projectDataDir } from "../memory/project-dir.mjs";
 
 // File-bearing tools — their inputs name the files in play during the session.
 const FILE_TOOLS = new Set(["Edit", "Write", "NotebookEdit", "MultiEdit", "Read"]);
@@ -99,17 +95,24 @@ export async function runDigest(opts) {
     console.error(`agent-daemon: transcript [${adapter}] — turns=${summary.userTurns}/${summary.assistantTurns} tools=${summary.toolCalls} edits=${summary.edits} duration=${(summary.durationMs / 60000).toFixed(1)}min`);
   }
 
+  // The per-session audit line for a run that applies nothing (the memory package's
+  // session log, through ingest.run with no learnings), with why.
+  const logOnly = async (reason) => {
+    try {
+      await memory().ingest.run({ learnings: [], sessionId: opts.sessionId || summary.sessionId, cwd: opts.cwd, source: adapter, summary, logReason: reason });
+    } catch { /* the log is best-effort */ }
+  };
+
   // Step 2 — triage
   const t = triage(summary);
   if (!t.shouldDigest && !opts.force) {
     console.error(`agent-daemon: skipped (${t.reason})${opts.verbose ? " — pass --force to bypass" : ""}`);
     if (!opts.dryRun) {
-      const entry = buildSessionLogEntry({ summary, adapter, sessionId: opts.sessionId, triage: t });
-      await appendSessionLog({ cwd: opts.cwd, entry });
+      await logOnly(t.reason);
       // Record the skip so digest-sweep doesn't re-triage this transcript on
       // every run (isSessionDigested treats triaged-skip as settled).
       try {
-        await upsertSession({
+        await memory().store.sessions.upsert({
           id: opts.sessionId || summary.sessionId || "unknown",
           projectPath: opts.cwd,
           startedAt: summary.startTime?.toISOString() || new Date().toISOString(),
@@ -138,7 +141,7 @@ export async function runDigest(opts) {
   // Persist the session row to SQLite (audit trail; survives even if extraction fails)
   if (!opts.dryRun) {
     try {
-      await upsertSession({
+      await memory().store.sessions.upsert({
         id: opts.sessionId || summary.sessionId || "unknown",
         projectPath: opts.cwd,
         startedAt: summary.startTime?.toISOString() || new Date().toISOString(),
@@ -167,13 +170,7 @@ export async function runDigest(opts) {
     console.error(`agent-daemon: extraction failed — ${extractResult.error}`);
     await writeFailureReport(opts, summary, t, extractResult);
     if (!opts.dryRun) {
-      const entry = buildSessionLogEntry({
-        summary, adapter,
-        sessionId: opts.sessionId,
-        triage: t,
-        extractResult: { ...extractResult, source: extractResult.source || "extract-error" }
-      });
-      await appendSessionLog({ cwd: opts.cwd, entry });
+      await logOnly(`extraction failed: ${extractResult.error}`);
     }
     return 1;
   }
@@ -183,7 +180,7 @@ export async function runDigest(opts) {
   // re-processes the transcript on every run.
   async function settleSession(status, reason) {
     try {
-      await upsertSession({
+      await memory().store.sessions.upsert({
         id: opts.sessionId || summary.sessionId || "unknown",
         projectPath: opts.cwd,
         startedAt: summary.startTime?.toISOString() || new Date().toISOString(),
@@ -202,13 +199,7 @@ export async function runDigest(opts) {
   if (extractResult.skipReason) {
     if (opts.verbose) console.error(`agent-daemon: ${extractResult.skipReason}`);
     if (!opts.dryRun) {
-      const entry = buildSessionLogEntry({
-        summary, adapter,
-        sessionId: opts.sessionId,
-        triage: t,
-        extractResult: { ...extractResult, source: extractResult.source || "no-block-found" }
-      });
-      await appendSessionLog({ cwd: opts.cwd, entry });
+      await logOnly(extractResult.skipReason);
       await settleSession("no-block", extractResult.skipReason);
     }
     return 0;
@@ -217,13 +208,7 @@ export async function runDigest(opts) {
   if (extractResult.learnings.length === 0) {
     if (opts.verbose) console.error(`agent-daemon: 0 learnings extracted (source: ${extractResult.source || "none"})`);
     if (!opts.dryRun) {
-      const entry = buildSessionLogEntry({
-        summary, adapter,
-        sessionId: opts.sessionId,
-        triage: t,
-        extractResult
-      });
-      await appendSessionLog({ cwd: opts.cwd, entry });
+      await logOnly(`0 learnings extracted (${extractResult.source || "none"})`);
       await settleSession("no-learnings", "extraction produced 0 learnings");
     }
     return 0;
@@ -246,28 +231,30 @@ export async function runDigest(opts) {
     // skills directory may not be in projectRoot — that's fine, classifier will route conservatively
   }
 
-  const classified = classify(extractResult.learnings, { availableSkills });
-
   // File-aware memory: tag every learning with the files in play this session
   // so later sessions can recall "what did we learn about X.ts" and the
   // SessionStart working-set boost can prioritize relevant history.
   const sessionFiles = touchedFiles(summary, opts.cwd);
 
-  // Step 5 — apply (write memory or queue proposals)
-  const applyResult = await applyLearnings({
-    classified,
+  // Step 4-5 — classify and apply (write memory or queue proposals), and the per-session
+  // audit line with triage's reason: the memory package's ingest.run (its store, its screens).
+  const { applied: applyResult } = await memory().ingest.run({
+    learnings: extractResult.learnings,
     sessionId: opts.sessionId || summary.sessionId,
     sessionSummary: extractResult.sessionSummary,
     cwd: opts.cwd,
+    source: adapter,
     sessionFiles,
+    availableSkills,
+    summary,
     dryRun: opts.dryRun,
-    verbose: opts.verbose
+    logReason: t.reason
   });
 
   // Mark the session digested in SQLite
   if (!opts.dryRun) {
     try {
-      await upsertSession({
+      await memory().store.sessions.upsert({
         id: opts.sessionId || summary.sessionId || "unknown",
         projectPath: opts.cwd,
         startedAt: summary.startTime?.toISOString() || new Date().toISOString(),
@@ -287,7 +274,7 @@ export async function runDigest(opts) {
   if (!opts.dryRun) {
     try {
       const evolveConfig = await loadEvolveConfig();
-      const needsEvolve = await findSkillsNeedingEvolution({
+      const needsEvolve = await memory().skills.needingEvolution({
         minFailures: evolveConfig.evolve_on_failure_count || 3,
         dayWindow: evolveConfig.evolve_window_days || 30
       });
@@ -318,15 +305,6 @@ export async function runDigest(opts) {
     if (applyResult.proposalsQueued > 0) {
       console.error(`           review: agent-daemon review --cwd "${opts.cwd}"`);
     }
-    // Append the per-session audit line.
-    const entry = buildSessionLogEntry({
-      summary, adapter,
-      sessionId: opts.sessionId,
-      triage: t,
-      extractResult,
-      applyResult
-    });
-    await appendSessionLog({ cwd: opts.cwd, entry });
   }
 
   return 0;
@@ -343,7 +321,7 @@ async function loadEvolveConfig() {
 }
 
 async function writeFailureReport(opts, summary, t, extractResult) {
-  const reportDir = path.join(projectDataDir(opts.cwd), "logs");
+  const reportDir = path.join(memory().projects.dataDir(opts.cwd), "logs");
   await fs.mkdir(reportDir, { recursive: true });
   const stamp = new Date().toISOString().replace(/[:.]/g, "-");
   const reportPath = path.join(reportDir, `digest-failure-${stamp}.md`);

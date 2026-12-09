@@ -1,8 +1,8 @@
 // ad's own capabilities inside the terminal UI (plan Part 9): memory you can
 // see and edit, rows for what ad learned, GEPA proposals, a background loop,
 // the team board and the scheduler. Everything that touches ad's stores comes
-// in through `memory` (the episodic module) and file paths, so tests run on
-// temp folders and fakes.
+// in through `memory` (agent-daemon-memory's public API, memory-api.mjs) and file
+// paths, so tests run on temp folders and fakes.
 //
 //   createAdLayer({cwd, home, memory, cli, spawnFn, now}) → {
 //     memory(sub, arg), learnedSince(threadId, sinceIso), proposals(),
@@ -13,7 +13,7 @@ import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, openSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
-import { journalPath } from "../hooks/journal.mjs";
+import { memory as adMemory } from "../memory-api.mjs";
 import { sanitize } from "./terminal/sanitize.mjs";
 import { redactSecrets } from "../security/secret-patterns.mjs";
 
@@ -23,11 +23,10 @@ const short = (t, n = 140) => {
   return s.length > n ? `${s.slice(0, n - 1)}\u{2026}` : s;
 };
 
-// review: what the review service's token checks ({ env, isTTY, ancestry }); tests stand in for the terminal.
+// ad tui can't ask for ad review's dialog code (its own screen owns the terminal): the token's ask answers nothing.
 const TUI_NO_CODE = "in an editor's terminal, forgetting needs ad review's dialog code, which ad tui can't ask for yet. Run ad tui in a terminal outside your editor.";
 
-export function createAdLayer({ cwd, home = homedir(), memory = null, cli = null, spawnFn = spawn, now = () => Date.now(), review = {} } = {}) {
-  const slug = memory?.projectSlug ? memory.projectSlug(cwd) : null;
+export function createAdLayer({ cwd, home = homedir(), memory = null, cli = null, spawnFn = spawn, now = () => Date.now() } = {}) {
   const adDir = path.join(cwd, ".agent-daemon");
 
   /* ------------------------------------------------------------ */
@@ -43,7 +42,8 @@ export function createAdLayer({ cwd, home = homedir(), memory = null, cli = null
   function pending() {
     let raw = "";
     try {
-      raw = readFileSync(journalPath(cwd), "utf8");
+      // The memory package's capture folder for this project (its learning journal).
+      raw = readFileSync(path.join(adMemory().projects.dataDir(cwd), "learning-journal.jsonl"), "utf8");
     } catch {
       return [];
     }
@@ -65,23 +65,19 @@ export function createAdLayer({ cwd, home = homedir(), memory = null, cli = null
     const s = String(sub).toLowerCase();
     if (s === "search") {
       if (!arg.trim()) return ["/memory search <words>"];
-      const rows = await memory.searchLearnings(arg, { limit: 10, projectSlug: slug });
+      const rows = await memory.learnings.search(arg, { cwd, limit: 10 });
       return rows.length ? [`Memory matching \u{201c}${short(arg, 60)}\u{201d}:`, ...rows.map(row)] : [`Nothing in memory matches \u{201c}${short(arg, 60)}\u{201d}.`];
     }
     if (s === "recent") {
-      const rows = await memory.listRecentLearnings({ limit: 10, projectSlug: slug });
+      const rows = await memory.learnings.recent({ cwd, limit: 10 });
       const waiting = pending().slice(-10).reverse();
       const out = rows.length ? ["Recent learnings:", ...rows.map(row)] : [];
       // A prompt's capture goes straight to the store (L5): it waits there for review, not in the journal.
       let review = [];
-      const handle = slug ? await memory.db() : null;
-      if (handle) {
-        try {
-          const { pendingSql, flaggedSql } = await import("../memory/trust.mjs");
-          review = handle.all(`SELECT id, category, text FROM learnings WHERE ${pendingSql()} AND NOT ${flaggedSql()} AND project_slug = ? ORDER BY id DESC LIMIT 10`, [slug]);
-        } catch {
-          review = []; // an older store: the journal list below still shows what was captured
-        }
+      try {
+        review = await memory.learnings.list({ cwd, status: "pending", excludeQuarantinedPending: true, limit: 10 });
+      } catch {
+        review = []; // an older store: the journal list below still shows what was captured
       }
       if (review.length) out.push("Waiting for your review (ad review):", ...review.map(row));
       if (waiting.length) out.push("Captured, saved to memory when ad next starts:", ...waiting.map((e) => `  [${clean(e.type ?? "note")}] ${short(masked(e.text))}`));
@@ -90,35 +86,25 @@ export function createAdLayer({ cwd, home = homedir(), memory = null, cli = null
     if (s === "forget") {
       const id = Number(String(arg).replace(/^#/, ""));
       if (!Number.isInteger(id) || id <= 0) return ["/memory forget <id> (the #number from /memory search or recent)"];
-      const handle = await memory.db();
-      if (!handle) return ["ad memory isn't set up (ad doctor)."];
-      // Archived, not deleted: `ad memory` can still show it, and nothing else depends on the row going away.
-      // Only this project's (or global) learnings: an id from another project is left alone. You
-      // typed it here, in your own terminal: the review service's token (memory/review-service.mjs).
-      const { archiveLearning, reviewToken } = await import("../memory/review-service.mjs");
-      // ad tui can't ask for the dialog code yet (an editor's terminal, a broken chain): say where it works.
-      const gate = await reviewToken({ dialog: async () => ({ ok: false, text: TUI_NO_CODE }), ...review });
-      if (gate.refused) return [`/memory forget: ${gate.refused}`];
-      // Its lines in the memory files go too (the project's, and the global user.md): session start injects both.
-      const projectFile = await (await import("../digest/apply.mjs")).resolveProjectMemoryPath(cwd).catch(() => null);
-      const R = await import("../memory/rule-removal.mjs");
-      const before = R.ruleOwners(handle);
-      const changed = archiveLearning(handle, gate.token, id, slug, { memoryFile: [projectFile, path.join(home, ".agent-daemon", "user.md")] });
-      // L7 D2: its rule stays until removed with the typed code (not read here yet); afterReview rebuilds.
-      const kept = changed && [...before.values()].includes(id) ? R.rulesLeftBy(handle, before, [id]).map((r) => r.id) : [];
-      const notes = [];
-      if (typeof handle.transaction === "function") await R.settleRun({ handle, token: gate.token, out: (l) => notes.push(l), confirm: async () => ({ ok: false, text: "not here" }), cmdName: "ad" });
-      return [changed ? `Forgot #${id}: it won't be recalled again.` : `No active learning #${id}.`, ...(kept.length ? [`Rule ${kept.join(", ")} stays: keep it, or remove it in your own terminal.`] : []), ...notes];
+      if (!(await memory.store.open().catch(() => false))) return ["ad memory isn't set up (ad doctor)."];
+      // Archived, not deleted: `ad memory` can still show it. Only this project's (or global)
+      // learnings; its lines in the project's memory file and user.md go too (session start
+      // injects both). You typed it here, in your own terminal: the review token.
+      const gate = await memory.review.token({ ask: async () => "", out: () => {} });
+      if (!gate?.token) return [`/memory forget: ${gate?.refused ?? TUI_NO_CODE}`];
+      // L7 D2: a rule the note owned stays (its removal takes the typed code, not asked here).
+      const r = await memory.learnings.forget(gate.token, id, { cwd, removeRule: false });
+      const kept = r.rulesKept ?? [];
+      return [r.archived ? `Forgot #${id}: it won't be recalled again.` : `No active learning #${id}.`, ...(kept.length ? [`Rule ${kept.join(", ")} stays: keep it, or remove it in your own terminal.`] : []), ...(r.notes ?? [])];
     }
     if (s === "profile") {
-      const profile = await memory.buildUserRepresentation({ projectSlug: slug });
-      const md = memory.representationToMarkdown(profile, { compact: true, neutralize: masked });
+      const md = masked((await memory.user.representation({ cwd, format: "markdown", compact: true })) ?? "");
       const lines = clean(md) ? sanitize(md, "transcript").split("\n").filter((l) => l.trim()) : [];
       return lines.length ? lines.slice(0, 30) : ["No profile yet: ad builds one as you work."];
     }
-    const st = await memory.stats();
-    if (!st.driver) return ["ad memory isn't set up (ad doctor)."];
+    if (!(await memory.store.open().catch(() => false))) return ["ad memory isn't set up (ad doctor)."];
     const waiting = pending().length;
+    const st = await memory.stats();
     return [`ad memory: ${st.counts.learnings} learnings, ${st.counts.sessions} sessions${waiting ? `, ${waiting} captured (saved when ad next starts)` : ""}.`, "/memory search <words> \u{b7} /memory recent \u{b7} /memory forget <id> \u{b7} /memory profile"];
   }
 
@@ -126,14 +112,19 @@ export function createAdLayer({ cwd, home = homedir(), memory = null, cli = null
   async function learnedSince(threadId, sinceIso) {
     if (!threadId) return [];
     let rows = [];
-    const handle = memory ? await memory.db() : null;
-    if (handle) {
+    if (memory) {
       try {
         // A prompt's capture (L5) goes straight to the store, keyed by the prompt's session in capture_ref.
         // Only a typed prompt's own capture by that key: a journal line (anyone can write one) drains with a
         // capture_ref too, but as `buffered`.
-        const { ownWordsSql } = await import("../memory/trust.mjs");
-        rows = handle.all(`SELECT id, text FROM learnings WHERE (session_id = ? OR (capture_ref = ? AND ${ownWordsSql()})) AND created_at > ? AND status IN ('active', 'pending') AND COALESCE(applied_to, '') NOT LIKE 'quarantined%' ORDER BY id`, [threadId, threadId, sinceIso]);
+        const q = { cwd, excludeQuarantinedPending: true, limit: 500 };
+        const bySession = await memory.learnings.list({ ...q, since: { sessionId: threadId } });
+        const byCapture = (await memory.learnings.list({ ...q, since: { captureRef: threadId } })).filter((r) => ["user-prompt", "prompt"].includes(r.provenance));
+        const seenIds = new Set();
+        rows = [...bySession, ...byCapture]
+          .filter((r) => String(r.createdAt) > String(sinceIso) && !seenIds.has(r.id) && seenIds.add(r.id))
+          .sort((x, y) => x.id - y.id)
+          .map((r) => ({ id: r.id, text: r.text }));
       } catch {
         rows = [];
       }

@@ -19,6 +19,8 @@ npm link          # optional: puts `ad` on your PATH
 cd runtime/node_modules/better-sqlite3 && npx prebuild-install
 ```
 
+**The memory package.** `agent-daemon-memory` comes from npm, as the range `^3.4.0-0` (the `beta` dist-tag carries 3.4.0; the range takes prereleases of 3.4.0 and later 3.x). ad may import it only through its exports map (`.`, `/api`, `/hooks`, `/mcp`, `/cli`, `/package.json`); `node runtime/scripts/check-memory-imports.mjs` fails on any deeper path, and `runtime/test/memory-dependency.test.mjs` checks the API version and that both sides use the same store schema. To move to a new release, change the range in `runtime/package.json`, run `npm install` in `runtime/`, and keep `SCHEMA_VERSION` in `runtime/src/memory/sqlite.mjs` equal to the package's. ad's code reaches the store through one shared instance, `memory()` in `runtime/src/memory-api.mjs` (built lazily on ad's state folder, rebuilt when `AD_ROOT` changes); new callers use it instead of `runtime/src/memory/*`.
+
 A test that fails loading it (`invalid ELF header`, `NODE_MODULE_VERSION`, `Could not locate the bindings file`) is a setup problem, not your change. A git worktree has no `runtime/node_modules` of its own: run the same steps in its `runtime/`.
 
 Verify:
@@ -71,7 +73,7 @@ Read [`docs/architecture.md`](./architecture.md) for the full picture.
 ### Code style
 
 - **Plain ESM modules** (`.mjs`), no TypeScript, no transpilation
-- **Node 22+** features OK (top-level await, `node:test`, `node:util/parseArgs`)
+- **Node 22.16+** (the `agent-daemon-memory` floor; `engines.node` and the installers say the same); features OK (top-level await, `node:test`, `node:util/parseArgs`)
 - **Prefer pure functions** for testable units; side effects (fs, child_process) at the edges
 - **No formal style enforcement** (no Prettier / ESLint config yet) — match surrounding code
 - **JSDoc types** on public APIs where it helps
@@ -288,7 +290,7 @@ A host is an agent the memory server installs into; `HOSTS` lists the current on
 
 1. Add a row to `HOSTS` in [`runtime/src/memory-install/hosts.mjs`](../runtime/src/memory-install/hosts.mjs): `id`, `name`, a `driver` (`cli`, `json` or `toml`), `detect(ctx)`, `defaultCapture`, `entry(ctx, capture)` and `where()`. Read the host's config facts from its vendor docs and record the date in the header comment.
 2. Edit the host's config only through the text-preserving helpers (`edit-json.mjs`, `edit-toml.mjs`): add only new lines, remove only those, and verify the edit by re-parsing.
-3. Test in a fake home only (HOME, USERPROFILE, APPDATA, XDG_CONFIG_HOME and the host's own variable); the installer matrix, `runtime/scripts/memory-install-matrix.mjs`, must stay at its gate.
+3. Test in a fake home only (HOME, USERPROFILE, APPDATA, XDG_CONFIG_HOME and the host's own variable); the installer matrix lives in the agent-daemon-memory repo and must stay at its gate there.
 4. Add the host to [`docs/support-matrix.md`](support-matrix.md) as `built`. It becomes `tested live` only after a real copy of the host started the server and its tools answered; marketing copy names only tested-live hosts.
 
 ## Adding a rule family

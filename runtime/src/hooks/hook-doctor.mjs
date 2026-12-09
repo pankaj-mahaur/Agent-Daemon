@@ -238,6 +238,9 @@ export async function hookRouteChecks({ home = os.homedir(), cwd = process.cwd()
     if (row) rows.push(row);
     const { recentCheckFailures } = await import("./hook-log.mjs");
     rows.push(...ruleCheckRows({ sources: srcs, rules: ruleCount(guards.snapshot), failures: recentCheckFailures({ root }) }));
+    const { recentPackageFailures } = await import("./hook-log.mjs");
+    const pkg = recentPackageFailures({ root });
+    if (pkg.count) rows.push({ name: "Memory package in hooks", ok: false, note: `failed to load or run ${pkg.count} time(s) in the last 24 h, so its steps (prompt recall, capture, session brief, rules check) were skipped; last: ${pkg.last}. Check the install (cd runtime && npm install), then run ad doctor again` });
     rows.push(logRow(hookLogTail(5, { root })));
   } catch (e) {
     rows.push({ name: "Hook routes", ok: true, note: `not checked (${e.message})` });

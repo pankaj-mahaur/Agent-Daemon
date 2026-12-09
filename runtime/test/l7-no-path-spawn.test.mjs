@@ -35,7 +35,7 @@ function graph(starts) {
 // The tool.before path: the modules bin/hook.mjs loads for it (its other events load theirs
 // only on their own branches), and the launcher's guard copy entry.
 const TOOL_BEFORE = ["src/hooks/io.mjs", "src/hooks/hook-log.mjs", "src/hooks/routes.mjs", "src/hooks/host-capabilities.mjs", "src/hooks/tool-before.mjs", "src/hooks/guards.mjs", "src/hooks/self-protect.mjs", "src/memory/launch/run.mjs"];
-const JOBS = ["src/memory/guards-refresh-job.mjs", "src/memory/migrate-job.mjs", "src/memory/recall-context-job.mjs"];
+const JOBS = ["src/memory/guards-refresh-job.mjs", "src/memory/migrate-job.mjs"];
 
 // Modules in these graphs that may import child_process, and how each picks its program.
 const SPAWNERS = {
@@ -94,7 +94,7 @@ test("the tool.before graph spawns nothing found through PATH, and only tmux-ses
   assert.match(ts, /export const TRUSTED_TMUX = \["\/usr\/bin\/tmux", "\/bin\/tmux", "\/usr\/local\/bin\/tmux"\]/);
 });
 
-test("the background jobs' graphs (guards-refresh, migrate, recall-context) spawn nothing found through PATH", () => {
+test("the background jobs' graphs (guards-refresh, migrate) spawn nothing found through PATH", () => {
   for (const job of JOBS) assert.deepEqual(check(graph([job])), [], job);
 });
 

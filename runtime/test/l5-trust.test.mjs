@@ -249,10 +249,7 @@ test("purge keeps counts but drops the link to the gone note", async () => {
   assert.equal(h.get("SELECT learning_id FROM events WHERE id = ?", [ev]).learning_id, null);
 });
 
-test("provenance on new rows: the drained journal is buffered, the digest digest, the MCP tool path agent", async () => {
-  const src = (f) => readFileSync(fileURLToPath(new URL(`../src/${f}`, import.meta.url)), "utf8");
-  assert.match(src("hooks/journal-drain.mjs"), /provenance: "buffered"/);
-  assert.match(src("memory/capture.mjs"), /provenance: "agent"/);
+test("provenance on new rows: an unknown value is stored as none (the journal drain and capture are the package's)", async () => {
   const h = await store();
   const { writeLearning } = await import("../src/memory/episodic.mjs");
   const id = Number(writeLearning(h, { ...newRow("forged"), provenance: "user-prompt-but-not-really" }));
@@ -269,14 +266,10 @@ function* walk(dir) {
   }
 }
 
-test("only capture-prompt.mjs and forget.mjs import the provisional writer; no other code writes 'provisional'", () => {
-  const ALLOWED_IMPORTERS = new Set(["memory/capture-prompt.mjs", "memory/forget.mjs"]);
+test("only forget.mjs (and the package's capture) import the provisional writer; no other code writes 'provisional'", () => {
+  const ALLOWED_IMPORTERS = new Set(["memory/forget.mjs"]);
   const WRITE = /(?:status\s*=\s*'provisional'|status:\s*["'`]provisional["'`]|\bIN\s*\([^)]*'provisional'|THEN\s+'provisional'|VALUES\s*\([^)]*'provisional')/i;
   const READS = new Set(["memory/trust.mjs", "memory/purge.mjs", "memory/review-mode.mjs", "portability/export.mjs", "memory/review-service.mjs", "memory/review-queue.mjs"]);
-  // capture-prompt.mjs returns "provisional" as a result status; it may never write it in SQL.
-  const SQL_WRITE = /(?:SET\s+status\s*=\s*'provisional'|VALUES\s*\([^)]*'provisional'|THEN\s+'provisional')/i;
-  assert.doesNotMatch(readFileSync(path.join(SRC, "memory/capture-prompt.mjs"), "utf8"), SQL_WRITE);
-  READS.add("memory/capture-prompt.mjs");
   for (const file of walk(SRC)) {
     const rel = path.relative(SRC, file).split(path.sep).join("/");
     const text = readFileSync(file, "utf8");
@@ -287,7 +280,7 @@ test("only capture-prompt.mjs and forget.mjs import the provisional writer; no o
 });
 
 test("the MCP server's closure never reaches the provisional writer or the prompt capture", async () => {
-  const { closure } = await import("../scripts/build-memory-package.mjs");
+  const { closure } = await import("../testkit/import-graph.mjs");
   const { files } = closure(["src/mcp/memory-server.mjs"]);
   assert.ok(files.includes("src/mcp/memory-server.mjs"));
   assert.ok(!files.includes("src/memory/provisional-write.mjs"), "the MCP server can reach writeProvisional");
@@ -350,9 +343,9 @@ test("rememberAccepted: no project, nothing written; a hidden note it can't acce
 });
 
 test("only the review service and the provisional writer write the user's proven provenance", () => {
-  // remember.mjs names it only for a first-party verdict (provenanceOf; the provisional writer stores it).
-  const ALLOWED = new Set(["memory/provisional-write.mjs", "memory/review-service.mjs", "memory/trust.mjs", "memory/episodic.mjs", "memory/sqlite.mjs", "memory/capture-prompt.mjs", "hooks/remember.mjs", "memory/checklist-rows.mjs"]);
+  const ALLOWED = new Set(["memory/provisional-write.mjs", "memory/review-service.mjs", "memory/trust.mjs", "memory/episodic.mjs", "memory/sqlite.mjs", "memory/capture-prompt.mjs", "memory/checklist-rows.mjs", "tui/ad-layer.mjs"]);
   // checklist-rows.mjs only labels rows by provenance ("you typed", "you ran remember"); it writes none.
+  // tui/ad-layer.mjs only reads it: the learned row shows a prompt's own capture (the package writes it).
   for (const file of walk(SRC)) {
     const rel = path.relative(SRC, file).split(path.sep).join("/");
     if (ALLOWED.has(rel)) continue;

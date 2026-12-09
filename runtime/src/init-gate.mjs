@@ -5,18 +5,17 @@
 //
 //   initFromAgentShell() → why ("AD_TOOL_SHELL", "no terminal", "<agent> runs it") | null
 //
-// The signals: the marker setup writes into Claude Code's env (AD_TOOL_SHELL=1), no
-// terminal on stdin and stdout (an agent's shell tool has none), or an agent among this
-// process's ancestors (the review gate's own probe).
+// The signals: the marker setup writes into Claude Code's env, no terminal on stdin and
+// stdout (an agent's shell tool has none), or an agent among this process's ancestors:
+// agent-daemon-memory's review.terminalProof() (the review gate's own probe). Tests pass
+// `proof`.
 
-import { probeAncestry } from "./memory/ancestry.mjs";
 import { ourHandlers } from "./hooks/routes.mjs";
 
-export function initFromAgentShell({ env = process.env, isTTY = () => Boolean(process.stdin.isTTY && process.stdout.isTTY), probe = probeAncestry } = {}) {
+export async function initFromAgentShell({ env = process.env, proof } = {}) {
   if (env.AD_TOOL_SHELL === "1") return "AD_TOOL_SHELL";
-  if (!isTTY()) return "no terminal";
-  const v = probe();
-  return v?.verdict === "agent" ? `${v.agent ?? "an agent"} runs it` : null;
+  const p = proof ? proof() : (await import("./memory-api.mjs")).memory().review.terminalProof();
+  return p?.ok ? null : (p?.why ?? "no terminal");
 }
 
 /** Does the plan change or remove ad init's own tool.before entries (the launcher's stays as it is)? */
@@ -32,13 +31,12 @@ export async function initRulesCheckGate({ root, token, tty } = {}) {
   const at = root ?? (await import("./ad-root.mjs")).adRoot();
   const rules = G.readActive({ root: at }) !== null || (G.loadGuards({ root: at }).snapshot?.ruleCount ?? 0) > 0;
   if (!rules) return { ok: true };
-  const { confirmTypedCode, openTty } = await import("./memory/typed-code.mjs");
-  const svc = await import("./memory/review-service.mjs");
+  const { confirmTypedCode, openTty } = await import("./typed-code.mjs");
   const term = tty === undefined ? openTty() : tty;
   try {
     const ask = term ? (q) => term.ask(q) : async () => "";
-    const t = await (token ?? (() => svc.reviewToken({ ask, out: (l) => console.log(l) })))();
-    if (!t?.token || !svc.isReviewToken(t.token)) return { ok: false, why: `your rules check stays as it is: changing it while rules exist needs your own terminal (${t?.refused ?? "not your own terminal"})` };
+    const t = await (token ?? (async () => (await import("./memory-api.mjs")).memory().review.token({ ask, out: (l) => console.log(l) })))();
+    if (!t?.token) return { ok: false, why: `your rules check stays as it is: changing it while rules exist needs your own terminal (${t?.refused ?? "not your own terminal"})` };
     const c = await confirmTypedCode({ what: "Rewrite ad's rules check in Claude Code while rules exist", proven: t.dialogProven === true, tty: term });
     return c.ok ? { ok: true } : { ok: false, why: `your rules check stays as it is: ${c.text}` };
   } finally {

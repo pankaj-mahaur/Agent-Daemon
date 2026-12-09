@@ -185,27 +185,35 @@ export function withLesson(text, lesson, date) {
   return nl === "\n" ? out : out.replace(/\n/g, "\r\n");
 }
 
-/** Record a resolved proposal in the proposals table (the header of review.mjs says so). */
-async function recordProposal(handle, { file, kind, status, diff, run, now }) {
+/**
+ * Record a resolved proposal: `recordDecision` (the caller's, through the memory package's
+ * API with the review token: skills/review-host.mjs) gets the row; without one the filed
+ * proposal is the record.
+ */
+async function recordProposal(recordDecision, { file, kind, status, diff, run }) {
+  if (typeof recordDecision !== "function") return;
   try {
-    const h = handle ?? (await (await import("../memory/episodic.mjs")).db());
-    if (!h) return;
-    h.run("INSERT INTO proposals (kind, title, description, diff, source_run_id, status, resolved_at) VALUES (?, ?, ?, ?, ?, ?, ?)", [kind, path.basename(file), null, diff ?? null, run ?? null, status, now.toISOString()]);
+    await recordDecision({ kind, title: path.basename(file), diff: diff ?? null, run: run ?? null, status });
   } catch {
     // no store: the filed proposal is the record
   }
 }
 
 // Move a proposal from proposed/ to applied/ or rejected/, with the outcome in its frontmatter.
-async function fileProposal(file, folder, fields) {
+// inPlace: the outcome is written into the file where it is (a caller moves it after).
+async function fileProposal(file, folder, fields, { inPlace = false } = {}) {
   const text = await fs.readFile(file, "utf8");
   const lines = Object.entries(fields).map(([k, v]) => `${k}: ${v}`);
   const nl = /\r\n/.test(text) ? "\r\n" : "\n";
   const front = /^---\r?\n[\s\S]*?(\r?\n)---[ \t]*(\r?\n|$)/.exec(text);
   const next = front ? `${text.slice(0, front.index + front[0].indexOf(`${front[1]}---`))}${nl}${lines.join(nl)}${text.slice(front.index + front[0].indexOf(`${front[1]}---`))}` : `---${nl}${lines.join(nl)}${nl}---${nl}${text}`;
   const dir = path.join(path.dirname(path.dirname(file)), folder);
-  await fs.mkdir(dir, { recursive: true });
   const dst = path.join(dir, path.basename(file));
+  if (inPlace) {
+    await fs.writeFile(file, next);
+    return dst;
+  }
+  await fs.mkdir(dir, { recursive: true });
   await fs.writeFile(dst, next);
   await fs.rm(file, { force: true });
   return dst;
@@ -303,7 +311,7 @@ export async function previewSkillProposal(file, { cwd, home = homeDir(), bundle
  * → { ok, text, version?, needsSkill? }
  */
 export async function applySkillProposal(file, opts = {}) {
-  const { cwd, home = homeDir(), env = process.env, now = new Date(), handle = null, expect, confirmDrift = async () => false, confirmLegacy = async () => false } = opts;
+  const { cwd, home = homeDir(), env = process.env, now = new Date(), recordDecision = null, fileInPlace = false, expect, confirmDrift = async () => false, confirmLegacy = async () => false } = opts;
   const p = await previewSkillProposal(file, { ...opts, home, now });
   if (!p.ok) return p;
   const { name } = p;
@@ -335,17 +343,17 @@ export async function applySkillProposal(file, opts = {}) {
   } catch (e) {
     failed = e;
   }
-  await fileProposal(file, "applied", { resolved: "accepted", version });
-  await recordProposal(handle, { file, kind: p.kind, status: "accepted", diff: p.diff, run: p.meta.run, now });
+  await fileProposal(file, "applied", { resolved: "accepted", version }, { inPlace: fileInPlace });
+  await recordProposal(recordDecision, { file, kind: p.kind, status: "accepted", diff: p.diff, run: p.meta.run });
   if (failed) return { ok: true, version, hosts: [], text: LIBRARY_TEXTS.publishFailed(name, version, failed) };
   return { ok: true, version, hosts, text: `✓ ${name} v${version} accepted and published to: ${hosts.join(", ")}. Undo: ad skill undo ${name}` };
 }
 
 /** Reject: the file goes to rejected/ (kept as evidence) and the proposals table says so. */
-export async function rejectSkillProposal(file, { handle = null, now = new Date() } = {}) {
+export async function rejectSkillProposal(file, { recordDecision = null } = {}) {
   const parsed = parseProposal(await fs.readFile(file, "utf8"));
   const dst = await fileProposal(file, "rejected", { resolved: "rejected" });
-  await recordProposal(handle, { file, kind: parsed.meta?.kind ?? "skill-update", status: "rejected", run: parsed.meta?.run, now });
+  await recordProposal(recordDecision, { file, kind: parsed.meta?.kind ?? "skill-update", status: "rejected", run: parsed.meta?.run });
   return dst;
 }
 

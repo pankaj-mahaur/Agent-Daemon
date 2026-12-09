@@ -23,7 +23,6 @@ const { substitute } = await import("../testkit/rule-examples.mjs");
 const SP = await import("../src/hooks/self-protect.mjs");
 const TB = await import("../src/hooks/tool-before.mjs");
 const { writeGuards, activePath } = await import("../src/hooks/guards.mjs");
-const { closure } = await import("../scripts/build-memory-package.mjs");
 
 // Items whose check comes with a later part (each says which).
 const PENDING = {};
@@ -162,42 +161,20 @@ test("tool.before: self-protection first, deny wins either way, an ask on Codex 
   assert.equal(run("ad rules resume --all").permissionDecision, "deny");
 });
 
-test("a self-protection check that breaks lets the call run (fail-open) and logs it, even for a call naming ad itself", () => {
-  const tree = fs.mkdtempSync(path.join(TMP, "tree-"));
-  for (const rel of closure(["bin/hook.mjs"]).files) {
-    fs.mkdirSync(path.dirname(path.join(tree, rel)), { recursive: true });
-    fs.copyFileSync(path.join(RUNTIME, rel), path.join(tree, rel));
-  }
-  fs.writeFileSync(path.join(tree, "package.json"), JSON.stringify({ type: "module" }));
-  fs.writeFileSync(path.join(tree, "src", "hooks", "self-protect.mjs"), 'throw new Error("planted");\n');
-  const home = fs.mkdtempSync(path.join(TMP, "h-"));
-  const run = (command) => {
-    const r = spawnSync(process.execPath, [path.join(tree, "bin", "hook.mjs"), "tool.before"], { input: JSON.stringify({ session_id: "s", cwd: home, tool_name: "Bash", tool_input: { command }, permission_mode: "default" }), env: { ...process.env, HOME: home, USERPROFILE: home, AD_ROOT: path.join(home, ".agent-daemon") }, encoding: "utf8", windowsHide: true });
-    assert.equal(r.status, 0, r.stderr);
-    return r.stdout.trim() ? JSON.parse(r.stdout).hookSpecificOutput : null;
-  };
-  for (const command of ["ad remember x", "node ~/.agent-daemon/memory/launch/run.mjs hook x", "tmux new -d 'npm run dev'", "npm test"]) {
-    assert.equal(run(command)?.permissionDecision, undefined, command);
-  }
-  const log = path.join(home, ".agent-daemon", "hooks", "hook.log");
-  assert.match(fs.readFileSync(log, "utf8"), /tool\.before couldn't check a call against the rules \(it ran unchecked\): planted/);
-});
 
-test("every reviewToken( call site maps to verbs self-protection keeps from the agent's shell", () => {
+test("every reviewToken( (or the package's review.token() call site maps to verbs self-protection keeps from the agent's shell", () => {
   // file → the verbs whose run it gates (token-only: denied bare; token-variant: denied wrapped)
   const SITES = {
     "src/review.mjs": { token: ["ad review", "teachonce review"] },
-    "src/cli-full.mjs": { token: ["ad consolidate --apply-merges", "ad consolidate --apply-stale"] },
-    "src/memory/held.mjs": { token: ["ad memory held"] },
     // ad init rewriting its rules-check entry while rules exist (D16); from the agent's shell it only scaffolds (D10).
     "src/init-gate.mjs": { variant: ["ad init"] },
-    "src/memory/memory-cli.mjs": { variant: ["teachonce remember x", "teachonce forget 1", "teachonce restore 1"] },
-    "src/memory/safety-cli.mjs": { token: ["ad safety on", "ad safety off", "teachonce safety off"] },
-    // L7b: the starter safety policy's offer at setup's end and after review's rule step.
-    "src/memory/safety-offer.mjs": { token: ["ad setup", "teachonce setup", "ad review"] },
-    "src/memory/rules-cli.mjs": { token: ["ad rules rm 1", "ad rules pause --all", "ad rules allow-once 1 abc123", "ad rules resume", "ad rules add 3", "teachonce rules pause"] },
     "src/portability/import.mjs": { token: ["ad review --import x.json"] },
     "src/tui/ad-layer.mjs": { variant: ["ad tui"] },
+    // ad tui's /remember (agent-daemon-memory's review.remember, B1 stage 5f).
+    "src/tui/main.mjs": { variant: ["ad tui"] },
+    // ad memory migrate's write and ad review --accept <skill> (the package's review.token, B1 stage 5d).
+    "src/memory-ops.mjs": { token: ["ad memory migrate"] },
+    "src/skills/review-host.mjs": { token: ["ad review --accept debug-triage"] },
   };
   const DEFINITION = "src/memory/review-service.mjs";
   const files = [];
@@ -205,11 +182,19 @@ test("every reviewToken( call site maps to verbs self-protection keeps from the 
     for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
       const p = path.join(dir, e.name);
       if (e.isDirectory()) walk(p);
-      else if (e.name.endsWith(".mjs") && /\breviewToken\(/.test(fs.readFileSync(p, "utf8"))) files.push(path.relative(RUNTIME, p).split(path.sep).join("/"));
+      else if (e.name.endsWith(".mjs") && /\breviewToken\(|\breview\.token\(/.test(fs.readFileSync(p, "utf8"))) files.push(path.relative(RUNTIME, p).split(path.sep).join("/"));
     }
   };
   walk(path.join(RUNTIME, "src"));
   assert.deepEqual(files.filter((f) => f !== DEFINITION).sort(), Object.keys(SITES).sort(), "a new reviewToken( site needs its verbs here and in D12a");
+  // ad memory consolidate's apply now runs in agent-daemon-memory (memory-ops.mjs → runCli); still kept from the agent's shell.
+  for (const c of ["ad consolidate --apply-merges", "ad consolidate --apply-stale"]) assert.equal(sp(c)?.decision, "deny", c);
+  // B1 stage 5e: held, remember/forget/restore, safety, rules and the safety offer run in the package now; still kept from the agent's shell.
+  for (const c of ["ad memory held", "ad safety on", "ad safety off", "teachonce safety off", "ad setup", "teachonce setup", "ad rules rm 1", "ad rules pause --all", "ad rules allow-once 1 abc123", "ad rules resume", "ad rules add 3", "teachonce rules pause"]) assert.equal(sp(c)?.decision, "deny", c);
+  for (const c of ["teachonce remember x", "teachonce forget 1", "teachonce restore 1"]) {
+    assert.equal(sp(c), null, `${c} bare`);
+    assert.equal(sp(`nohup ${c} &`)?.decision, "deny", `${c} wrapped`);
+  }
   for (const [file, { token = [], variant = [] }] of Object.entries(SITES)) {
     for (const c of token) assert.equal(sp(c)?.decision, "deny", `${file}: ${c}`);
     for (const c of variant) {

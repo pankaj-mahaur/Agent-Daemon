@@ -146,15 +146,3 @@ test("uninstall removes only unchanged skill folders of ours", async () => {
   assert.deepEqual(pub.removePublishedSkills({ skills: { [s.name]: { path: HOME } } }), []);
   assert.ok(existsSync(HOME));
 });
-
-test("the public host packages never carry the user's skill library", async () => {
-  const s = await accepted("PRIVATE-MARKER-xyz");
-  const { build } = await import("../scripts/build-host-packages.mjs");
-  const out = path.join(HOME, "build");
-  build({ out, targets: ["claude-code", "agent-plugin", "cursor", "gemini"] });
-  const walk = (d) => readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(path.join(d, e.name)) : [path.join(d, e.name)]));
-  for (const f of walk(out)) {
-    assert.doesNotMatch(read(f), /PRIVATE-MARKER-xyz/, f);
-    assert.ok(!f.includes(s.name), f);
-  }
-});

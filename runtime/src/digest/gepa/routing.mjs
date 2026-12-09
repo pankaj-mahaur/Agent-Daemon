@@ -12,7 +12,7 @@
 
 import fs from "node:fs/promises";
 import path from "node:path";
-import { routeAdviceStats, db } from "../../memory/episodic.mjs";
+import { memory, storeAvailable } from "../../memory-api.mjs";
 
 const MIN_SAMPLES = 5;
 const LOW_FOLLOW_RATE = 0.25;
@@ -28,9 +28,11 @@ const HIGH_FAILURE_RATE = 0.5;
  * }>}
  */
 export async function analyzeRouting({ days = 30 } = {}) {
-  const stats = await routeAdviceStats({ days });
-  const handle = await db();
-  if (!handle) return { driver: false, findings: [] };
+  if (!(await storeAvailable())) return { driver: false, findings: [] };
+  const m = memory();
+  const stats = await m.routeAdvice.stats({ days });
+  // The sessions where the advised skill ran (the package's read-only reader, capped at 500).
+  let followed = null;
 
   const findings = [];
   for (const row of stats.rows) {
@@ -51,18 +53,9 @@ export async function analyzeRouting({ days = 30 } = {}) {
     // Post-advice failure: the skill was followed but then failed (per
     // skill_executions outcome within the same sessions).
     if (row.followed >= MIN_SAMPLES) {
-      const fail = handle.get(
-        `SELECT COUNT(*) AS n FROM skill_executions se
-          WHERE se.skill_name = ?
-            AND se.succeeded = 0
-            AND se.created_at >= datetime('now', ?)
-            AND se.session_id IN (
-              SELECT session_id FROM skill_route_events
-               WHERE recommended_capability = ? AND invoked_skill = ?
-                 AND created_at >= datetime('now', ?)
-            )`,
-        [row.skill, `-${days} days`, row.skill, row.skill, `-${days} days`]
-      ).n;
+      followed ??= await m.routeAdvice.followedSessions({ days, limit: 500 });
+      const sessions = new Set(followed.filter((f) => f.skill === row.skill).map((f) => f.sessionId));
+      const fail = (await m.skills.failures({ skillName: row.skill, days, limit: 500 })).filter((f) => sessions.has(f.sessionId)).length;
       const failRate = fail / row.followed;
       if (failRate >= HIGH_FAILURE_RATE) {
         findings.push({
@@ -87,7 +80,7 @@ export async function analyzeRouting({ days = 30 } = {}) {
  */
 export async function writeRoutingProposal(analysis, { cwd, days, dryRun }) {
   if (analysis.findings.length === 0) return null;
-  const proposedDir = path.join((await import("../../memory/project-dir.mjs")).projectDataDir(cwd), "proposed");
+  const proposedDir = path.join(memory().projects.dataDir(cwd), "proposed");
   const stamp = new Date().toISOString().replace(/[:.]/g, "-");
   const p = path.join(proposedDir, `routing-edit-${stamp}.md`);
 

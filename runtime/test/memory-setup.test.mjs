@@ -12,10 +12,9 @@ import { spawnSync } from "node:child_process";
 
 const { makeContext, install, uninstall } = await import("../src/memory-install/install.mjs");
 const S = await import("../src/memory-install/setup.mjs");
-const { readLedger2, adoptLauncherHooks } = await import("../src/memory-install/ledger2.mjs");
+const { readLedger2 } = await import("../src/memory-install/ledger2.mjs");
 const D = await import("../src/memory/launch/dists.mjs");
 const R = await import("../src/hooks/routes.mjs");
-const { commandGate, main } = await import("../src/memory-install/cli.mjs");
 const { PRODUCT } = await import("../src/product.mjs");
 const { acquireLock } = await import("../src/lock.mjs");
 
@@ -277,24 +276,30 @@ test("while rules exist, tool.before and the marker go only with the review toke
   assert.ok(!fs.existsSync(t.file), "the settings file setup created goes once ad's items are out");
 });
 
-test("ad init adopts the launcher's entries; memory uninstall then leaves ad's routes", async () => {
-  // --no-plugin: the launcher runs the memory routes too, so ad init has entries to adopt.
+test("ad init keeps the launcher's entries and marks its own --ad-only; memory uninstall then leaves ad's routes", async () => {
+  // --no-plugin: the launcher runs the memory routes.
   const t = home({ plugin: false });
   assert.equal(await S.setup({ ctx: t.ctx, noPlugin: true }), 0, t.text());
   const s = t.settings();
+  const steps = ["rules-check", "query-retrieve", "capability-route-advice"];
   // L7 (D10): a live launcher tool.before is the rules check's entry: ad init keeps it and
-  // writes no rules-check of its own beside it.
-  const plan = R.planClaudeHooks(s.hooks, { steps: ["rules-check", "query-retrieve"] });
-  assert.ok(!plan.removed.some((o) => o.info.launcher && o.info.event === "tool.before"), "ad init keeps the launcher's tool.before");
-  assert.ok(!plan.routes.some((r) => r.steps.includes("rules-check")), "and adds no rules-check of its own");
+  // writes no rules-check of its own beside it. B1 stage 3: every live launcher entry stays.
+  const plan = R.planClaudeHooks(s.hooks, { steps });
+  assert.ok(!plan.removed.some((o) => o.info.launcher), "ad init keeps the launcher's entries");
+  assert.ok(!plan.routes.some((r) => r.steps.includes("rules-check") || r.steps.includes("query-retrieve")), "and adds no memory step the launcher runs");
   assert.equal(R.ourHandlers(plan.hooks).filter((o) => o.info.event === "tool.before").length, 1);
+  const prompt = R.ourHandlers(plan.hooks).filter((o) => o.info.event === "prompt.submit" && !o.info.launcher);
+  assert.equal(prompt.length, 1);
+  assert.ok(prompt[0].info.adOnly, "ad's prompt route runs ad's steps only");
   fs.writeFileSync(t.file, JSON.stringify({ ...s, hooks: plan.hooks }, null, 2));
-  const n = await adoptLauncherHooks(t.env.AD_ROOT, { file: t.file, handlers: plan.removed.filter((o) => o.info.launcher).map((o) => ({ hostEvent: o.hostEvent, event: o.info.event, script: o.info.script })) });
-  assert.ok(n >= 1, "the launcher's memory routes are ad's now");
+  assert.equal(R.planClaudeHooks(t.settings().hooks, { steps }).changed, false, "a second ad init keeps the mark");
   assert.equal(await uninstall({ ctx: t.ctx }), 0, t.text());
   const left = R.ourHandlers(t.settings().hooks);
   assert.ok(left.some((o) => o.info.event === "prompt.submit" && !o.info.launcher), "ad's own routes stay");
   assert.equal(t.settings().env, undefined, "the marker setup wrote goes");
+  // With the launcher gone, ad init forwards the memory steps again (unmarked).
+  const after = R.planClaudeHooks(t.settings().hooks, { steps });
+  assert.ok(R.ourHandlers(after.hooks).some((o) => o.info.event === "prompt.submit" && !o.info.adOnly && o.info.steps.includes("query-retrieve")));
 });
 
 test("uninstalling another host keeps the launcher Claude Code's entries start, and Claude Code on", async () => {
@@ -331,35 +336,6 @@ test("one install, setup or uninstall at a time", async () => {
   }
 });
 
-test("the agent's shell can't install, set up, repair or uninstall; setup needs a terminal; install says how to finish", async () => {
-  for (const cmd of ["install", "setup", "repair", "uninstall"]) assert.match(commandGate(cmd, { env: { AD_TOOL_SHELL: "1" }, isTTY: () => true }), /agent's own shell/);
-  // Uninstall's review gate (while rules exist) is ad review's: never from the agent's shell or without a terminal.
-  const { confirmInOwnTerminal } = await import("../src/review.mjs");
-  assert.equal((await confirmInOwnTerminal({ env: { AD_TOOL_SHELL: "1" }, isTTY: () => true })).ok, false);
-  assert.equal((await confirmInOwnTerminal({ env: {}, isTTY: () => false })).ok, false);
-  assert.equal((await confirmInOwnTerminal({ env: {}, isTTY: () => true, ancestry: () => ({ verdict: "agent", agent: "claude" }) })).ok, false);
-  assert.equal((await confirmInOwnTerminal({ env: {}, isTTY: () => true, ancestry: () => ({ verdict: "terminal" }) })).ok, true);
-  assert.match(commandGate("setup", { env: {}, isTTY: () => false }), /winpty/);
-  for (const cmd of ["install", "repair", "uninstall", "doctor", "status", "report"]) assert.equal(commandGate(cmd, { env: {}, isTTY: () => false }), null, cmd);
-  const lines = [];
-  assert.equal(await main(["setup"], { env: { AD_TOOL_SHELL: "1" }, log: (l) => lines.push(l) }), 2);
-
-  // No terminal: the MCP part only, then the pinned command to finish with.
-  const t = home({ plugin: true, tty: false, settings: { a: 1 } });
-  assert.equal(await install({ ctx: t.ctx, hosts: ["claude-code"], yes: true }), 2, t.text());
-  // From this clone it is ad's own command; from the npm package the pinned npx line.
-  assert.match(t.text(), /Finish in a terminal \(the hooks need one\): ad memory setup/);
-  assert.equal(makeContext({ viaLauncher: true, home: t.h, env: t.env }).command("setup"), `npx -y ${PRODUCT.package}@${t.ctx.version} setup`);
-  assert.equal(ours(t.settings()).length, 0);
-  // In a terminal the same install sets the hooks up.
-  t.ctx.isTTY = () => true;
-  assert.equal(await install({ ctx: t.ctx, hosts: ["claude-code"], yes: true }), 0, t.text());
-  assert.equal(ours(t.settings()).length, 1);
-  // Nothing for setup to do (Cursor only): no terminal needed, exit 0.
-  const c = home({ tty: false });
-  fs.mkdirSync(path.join(c.h, ".cursor"));
-  assert.equal(await install({ ctx: c.ctx, hosts: ["cursor"], yes: true }), 0, c.text());
-});
 
 test("setup then uninstall gives the settings file back byte for byte, whatever its layout", async () => {
   const pretty = JSON.stringify({ model: "opus", hooks: { PreToolUse: [USER_HOOK] }, env: { FOO: "bar" } }, null, 2) + "\n";
@@ -445,41 +421,6 @@ test("with ad init's hooks capturing and no plugin, setup writes the marker, ski
   assert.deepEqual(pre.map((o) => Boolean(o.info.launcher)), [true]);
 });
 
-test("doctor, dry runs, backups, install and the gate's command after P3b's review", async () => {
-  // Doctor: a turned-off launcher entry is there and quiet, not gone.
-  const t = home({ plugin: true });
-  assert.equal(await S.setup({ ctx: t.ctx }), 0);
-  assert.ok(fs.readdirSync(path.join(t.env.AD_ROOT, "memory", "backups", "claude-code")).length === 1, "the settings file as it was before setup");
-  D.setHostDisabled(D.distsFile(t.env.AD_ROOT), "claude-code", true);
-  const { scriptRow, memoryPluginState } = await import("../src/hooks/hook-doctor.mjs");
-  const row = scriptRow([{ name: t.file, hooks: t.settings().hooks }], R.HOOK_PATH, { transient: () => null });
-  assert.equal(row.ok, true, row.note);
-  assert.match(row.note, /1 memory hook entry turned off by its uninstall/);
-  // Install turns a host it sets up again back on.
-  fs.mkdirSync(path.join(t.h, ".cursor"));
-  D.setHostDisabled(D.distsFile(t.env.AD_ROOT), "cursor", true);
-  assert.equal(await install({ ctx: t.ctx, hosts: ["cursor"], yes: true }), 0, t.text());
-  assert.ok(!D.readDists(D.distsFile(t.env.AD_ROOT)).disabledHosts.includes("cursor"));
-  // A dry run leaves a garbled ledger where it is.
-  const g = home({ plugin: true });
-  fs.mkdirSync(path.join(g.env.AD_ROOT, "memory"), { recursive: true });
-  fs.writeFileSync(path.join(g.env.AD_ROOT, "memory", "ledger.json"), "{ garbled");
-  assert.equal(await S.setup({ ctx: g.ctx, dryRun: true }), 0);
-  assert.equal(fs.readFileSync(path.join(g.env.AD_ROOT, "memory", "ledger.json"), "utf8"), "{ garbled");
-  assert.match(g.text(), /would add the tool\.before hook/);
-  // An exec-form plugin (--plugin as an argument) is not "from before the dispatcher".
-  const cfg = path.join(t.h, ".claude");
-  const inst = path.join(cfg, "plugins", "cache", "p");
-  fs.mkdirSync(path.join(inst, "hooks"), { recursive: true });
-  fs.writeFileSync(path.join(inst, "hooks", "hooks.json"), JSON.stringify({ hooks: { SessionStart: [{ hooks: [{ type: "command", command: "node", args: ["${CLAUDE_PLUGIN_ROOT}/server/hook.mjs", "session.start", "--host", "claude-code", "--plugin"] }] }] } }));
-  fs.mkdirSync(path.join(cfg, "plugins"), { recursive: true });
-  fs.writeFileSync(path.join(cfg, "plugins", "installed_plugins.json"), JSON.stringify({ version: 2, plugins: { [PLUGIN_KEY]: [{ scope: "user", installPath: inst, version: "3.2.0" }] } }));
-  assert.equal(memoryPluginState({ env: { CLAUDE_CONFIG_DIR: cfg }, home: t.h, cwd: null }).outdated, false);
-  // The gate's refusal names the command to type here (ad's own from a clone).
-  const lines = [];
-  await main(["uninstall"], { env: { AD_TOOL_SHELL: "1" }, log: (l) => lines.push(l) });
-  assert.match(lines.join("\n"), /Run it yourself in a terminal: (ad memory uninstall|npx -y agent-daemon-memory@\S+ uninstall)/);
-});
 
 test("L7: setup takes over ad init's rules check (fail-open, the longer timeout kept), and uninstall puts it back", async () => {
   const adTool = { matcher: "Bash|PowerShell|Write|Edit", hooks: [{ type: "command", command: "node", args: [R.HOOK_PATH, "tool.before"], timeout: 10, onFailure: "block" }] };

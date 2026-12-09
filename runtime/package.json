@@ -22,10 +22,11 @@
     "sync:constitution": "node scripts/sync-constitution-to-cursor.mjs"
   },
   "engines": {
-    "node": ">=22.0.0"
+    "node": ">=22.16"
   },
   "dependencies": {
     "@openai/codex": "0.163.0",
+    "agent-daemon-memory": "^3.4.0-0",
     "better-sqlite3": "^12.11.1",
     "chokidar": "^4.0.1",
     "jsonc-parser": "3.3.1",
