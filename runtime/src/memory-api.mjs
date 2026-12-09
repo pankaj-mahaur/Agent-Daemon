@@ -4,7 +4,7 @@
 // the store the old in-process module would have read.
 
 import os from "node:os";
-import { adRoot } from "./ad-root.mjs";
+import { adRoot, trustedHome } from "./ad-root.mjs";
 import { PRODUCT } from "./product.mjs";
 
 // The package name comes from product.mjs (one place names the product); "/api" is an exports-map entry.
@@ -46,17 +46,36 @@ export async function storeAvailable() {
 
 /**
  * An error message with its absolute paths shortened for a screen or a pasted report: a path
- * under the home folder reads `~/…`, any other is its last part (the store file's name).
+ * under the home folder reads `~/…`, one under ad's root elsewhere `<ad root>/…`, any other is
+ * its last part (the store file's name). The known folders are replaced first, as written (so a
+ * folder name with a space, `Program Files`, goes whole), then a database file's path with
+ * spaces in it, then any other absolute path word.
  */
 export function shortPaths(message, home = os.homedir()) {
   let t = String(message ?? "");
   const fwd = (p) => String(p).replace(/\\/g, "/");
-  const h = home ? fwd(home).replace(/\/+$/, "") : "";
-  if (h.length > 1) {
-    const esc = h.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/\//g, "[\\\\/]");
-    t = t.replace(new RegExp(`${esc}(?=[\\\\/]|$|[\\s'"):,;])`, "gi"), "~");
+  const pattern = (p) => fwd(p).replace(/\/+$/, "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/\//g, "[\\\\/]");
+  const known = [];
+  const add = (dir, token) => {
+    const f = dir ? fwd(dir).replace(/\/+$/, "") : "";
+    if (f.length > 1 && !known.some((k) => k.f === f)) known.push({ f, token });
+  };
+  let root = null;
+  try {
+    root = adRoot();
+  } catch {
+    // no root to name
   }
-  return t.replace(/(?:(?<!\w)[A-Za-z]:[\\/]|(?<![\w~.:/-])\/)[^\s'"():;,]+/g, (m) => fwd(m).replace(/\/+$/, "").split("/").pop() || m);
+  const homes = [home, trustedHome()];
+  for (const h of homes) add(h, "~");
+  if (root && !homes.some((h) => h && fwd(root).toLowerCase().startsWith(`${fwd(h).replace(/\/+$/, "").toLowerCase()}/`))) add(root, "<ad root>");
+  // (The longest first: a root under another known folder reads against the nearer one.)
+  for (const { f, token } of known.sort((a, b) => b.f.length - a.f.length)) t = t.replace(new RegExp(`${pattern(f)}(?=[\\\\/]|$|[\\s'"):,;])`, "gi"), token);
+  const DB = String.raw`[^\n'"():;,]*?\.(?:db|sqlite3?|wal|shm|journal)\b`;
+  const base = (m) => fwd(m).replace(/\/+$/, "").split("/").pop() || m;
+  t = t.replace(new RegExp(String.raw`(?<![\w~.:/<-])/(?:[^/\n'"():;,]+/)*${DB}`, "gi"), base);
+  t = t.replace(new RegExp(String.raw`(?<!\w)[A-Za-z]:[\\/](?:[^\\/\n'"():;,]+[\\/])*${DB}`, "gi"), base);
+  return t.replace(/(?:(?<!\w)[A-Za-z]:[\\/]|(?<![\w~.:/<>-])\/)[^\s'"():;,]+/g, base);
 }
 
 /**

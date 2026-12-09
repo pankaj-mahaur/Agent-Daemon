@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { adPackageRoot, adRoot, legacyAdRoots } from "../src/ad-root.mjs";
+import { adPackageRoot, adRoot, clearAdRootCache, legacyAdRoots } from "../src/ad-root.mjs";
 import { defaultRoot } from "../src/engine/codex/home-resolve.mjs";
 
 const abs = (...p) => path.resolve(path.sep, ...p);
@@ -36,18 +36,29 @@ test("adPackageRoot() is the runtime folder", () => {
   assert.ok(existsSync(path.join(adPackageRoot(), "src", "ad-root.mjs")));
 });
 
-// A repo can set AD_ROOT for the hooks (its settings' env block) to bring its own state folder,
-// say one with the self-protection switch off. An AD_ROOT inside the project, the working
-// folder or a git work tree is ignored; the default ~/.agent-daemon is used instead.
-test("AD_ROOT inside the project, the working folder or a git work tree is ignored", () => {
+// A repo can set AD_ROOT (and HOME) for the hooks (its settings' env block) to bring its own state
+// folder, say one with the self-protection switch off. An AD_ROOT inside the project, the working
+// folder or a git work tree is ignored; the default ~/.agent-daemon is used instead, with one
+// stderr line. "Inside" is judged against the system's home (`trusted`), never the HOME variable.
+function plantWorld(fn) {
   const base = realpathSync.native(mkdtempSync(path.join(os.tmpdir(), "ad-root-plant-")));
+  clearAdRootCache();
   try {
     const home = path.join(base, "home");
     const repo = path.join(base, "repo");
     const plain = path.join(base, "plain");
-    for (const d of [home, path.join(repo, ".git"), path.join(repo, "state"), path.join(plain, "proj", "state"), path.join(base, "outside")]) mkdirSync(d, { recursive: true });
-    const want = path.join(home, ".agent-daemon");
-    const root = (AD_ROOT, extra = {}) => adRoot({ env: { AD_ROOT, ...(extra.env ?? {}) }, homedir: () => home, cwd: extra.cwd ?? plain });
+    for (const d of [home, path.join(repo, ".git"), path.join(repo, "state"), path.join(repo, "fh"), path.join(plain, "proj", "state"), path.join(base, "outside")]) mkdirSync(d, { recursive: true });
+    fn({ base, home, repo, plain, want: path.join(home, ".agent-daemon") });
+  } finally {
+    clearAdRootCache();
+    rmSync(base, { recursive: true, force: true });
+  }
+}
+const quiet = { write() {} };
+
+test("AD_ROOT inside the project, the working folder or a git work tree is ignored", () => {
+  plantWorld(({ base, home, repo, plain, want }) => {
+    const root = (AD_ROOT, o = {}) => adRoot({ env: { AD_ROOT, ...(o.env ?? {}) }, homedir: () => home, trusted: home, cwd: o.cwd ?? plain, stderr: quiet });
     // a git work tree (the folder need not exist yet)
     assert.equal(root(path.join(repo, "state")), want);
     assert.equal(root(path.join(repo, "not", "made", "yet")), want);
@@ -61,12 +72,59 @@ test("AD_ROOT inside the project, the working folder or a git work tree is ignor
     // outside all of them: honoured
     assert.equal(root(path.join(base, "outside")), path.join(base, "outside"));
     assert.equal(root(path.join(plain, "proj", "state"), { cwd: base }), path.join(plain, "proj", "state"));
-    // the home folder, or a folder above it, as the working folder is not "the project"; nor is a dotfiles repo in the home
+    // the system's home folder, or a folder above it, as the working folder is not "the project"; nor is a dotfiles repo in the home
     mkdirSync(path.join(home, ".git"), { recursive: true });
     mkdirSync(path.join(home, "state"), { recursive: true });
+    clearAdRootCache();
     assert.equal(root(path.join(home, "state"), { cwd: home }), path.join(home, "state"));
     assert.equal(root(path.join(home, "state"), { cwd: base }), path.join(home, "state"));
-  } finally {
-    rmSync(base, { recursive: true, force: true });
-  }
+  });
 });
+
+test("a HOME the repo set does not exempt its AD_ROOT: HOME=<repo>/fh with AD_ROOT=<repo>/fh/ad is refused, and the system's home is the fallback", () => {
+  plantWorld(({ home, repo }) => {
+    const planted = path.join(repo, "fh");
+    // (cwd is the repo, as when the hook runs in the project)
+    const got = adRoot({ env: { AD_ROOT: path.join(planted, "ad"), HOME: planted }, homedir: () => planted, trusted: home, cwd: repo, stderr: quiet });
+    assert.equal(got, path.join(home, ".agent-daemon"));
+    // The same with the project named only by CLAUDE_PROJECT_DIR and the cwd elsewhere.
+    clearAdRootCache();
+    const viaProject = adRoot({ env: { AD_ROOT: path.join(planted, "ad"), HOME: planted, CLAUDE_PROJECT_DIR: repo }, homedir: () => planted, trusted: home, cwd: "/", stderr: quiet });
+    assert.equal(viaProject, path.join(home, ".agent-daemon"));
+  });
+});
+
+test("a refused AD_ROOT says so once (a stamp keeps it to once a day) and falls back to the home, never fails", () => {
+  plantWorld(({ home, repo, plain, want }) => {
+    let err = "";
+    const stderr = { write: (s) => (err += s) };
+    const ask = () => adRoot({ env: { AD_ROOT: path.join(repo, "state") }, homedir: () => home, trusted: home, cwd: plain, stderr });
+    assert.equal(ask(), want);
+    assert.match(err, /ignoring AD_ROOT=.*state.*inside a git work tree.*using .*\.agent-daemon/);
+    const first = err;
+    assert.equal(ask(), want);
+    assert.equal(err, first, "once per process");
+    clearAdRootCache(); // a new process: the day's stamp still holds it
+    assert.equal(ask(), want);
+    assert.equal(err, first, "once a day");
+    // An honoured AD_ROOT, or one that is the default folder anyway, prints nothing.
+    clearAdRootCache();
+    assert.equal(adRoot({ env: { AD_ROOT: want }, homedir: () => home, trusted: home, cwd: plain, stderr }), want);
+    assert.equal(err, first);
+  });
+});
+
+test("adRoot() answers from a per-process cache of the check (no repeated folder walks)", () => {
+  plantWorld(({ home, repo, plain }) => {
+    const o = { env: { AD_ROOT: path.join(plain, "proj", "state") }, homedir: () => home, trusted: home, cwd: base0(plain), stderr: quiet };
+    const first = adRoot(o);
+    assert.equal(first, path.join(plain, "proj", "state"));
+    // A git folder made later is not seen by the same inputs in the same process.
+    mkdirSync(path.join(plain, ".git"));
+    assert.equal(adRoot(o), first);
+    clearAdRootCache();
+    assert.equal(adRoot(o), path.join(home, ".agent-daemon"));
+    void repo;
+  });
+});
+const base0 = (plain) => path.dirname(plain);

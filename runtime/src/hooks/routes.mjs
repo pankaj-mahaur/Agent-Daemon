@@ -12,12 +12,13 @@
 // a step found installed is kept even when the profile doesn't name it, so
 // re-running `ad init` never drops a guard the user had.
 //
-// No imports beyond node built-ins: the plugin's dispatcher loads this file.
+// Imports: node built-ins and ad-root.mjs (itself only built-ins).
 
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { plantable, trustedHome } from "../ad-root.mjs";
 
 export const HOOK_PATH = fileURLToPath(new URL("../../bin/hook.mjs", import.meta.url));
 
@@ -409,26 +410,39 @@ const matcherCovers = (matcher, toolName) => {
 };
 
 /**
+ * The user's own Claude Code settings file, as a repo can't redirect it: the home folder is the
+ * system's (passwd), not the HOME a project's settings can set, and a CLAUDE_CONFIG_DIR inside
+ * the project, the working folder or a git work tree is ignored (see plantable).
+ * `home` (tests, a caller that knows it) stands for both the system's and the environment's home.
+ */
+export function trustedUserSettingsFile({ env = process.env, home, cwd } = {}) {
+  const trusted = home ?? trustedHome();
+  const cfg = env.CLAUDE_CONFIG_DIR;
+  const dir = cfg && path.isAbsolute(cfg) && !plantable(cfg, { env, trusted, ...(cwd ? { extra: [cwd] } : {}) }) ? cfg : path.join(trusted, ".claude");
+  return path.join(dir, "settings.json");
+}
+
+/**
  * A live entry of agent-daemon-memory's launcher (`memory/launch/run.mjs hook <event>`)
- * runs `event` for this call already, so ad's dispatcher forwards nothing for it (B1 stage
- * 2: nothing runs twice). Claude Code only. Only the user's own settings file counts: a
- * project's settings (checked in with the repo, or `.local`) could name a launcher that
- * isn't there and switch ad's checks off. The entry has no `if`, its group's matcher covers
- * `toolName`, and its script is an absolute path, present, and exactly this install's
- * launcher (`launcher`, `<adRoot>/memory/launch/run.mjs`; with none given nothing counts, so
- * ad forwards and the package's own dedupe holds). Codex runs a listed hook only once the
- * user trusted it (/hooks), which can't be read here: ad forwards there.
+ * runs `event` for this call already (B1 stage 2: nothing runs twice). Claude Code only. Only
+ * the user's own settings file counts (trustedUserSettingsFile): a project's settings
+ * (checked in with the repo, or `.local`) could name a launcher that isn't there and switch
+ * the forwarding off. The entry has no `if`, its group's matcher covers `toolName`, and its
+ * script is an absolute path, present, and exactly this install's launcher (`launcher`,
+ * `<adRoot>/memory/launch/run.mjs`; with none given nothing counts). Codex runs a listed hook
+ * only once the user trusted it (/hooks), which can't be read here: ad forwards there.
+ * This says only who runs the memory step; ad's own self-protection runs either way.
  * @param {string} event  a dispatcher event
  * @param {"claude"|"codex"} host
- * @param {{env?: object, home?: string, toolName?: string|null, launcher?: string, exists?: Function}} [opts]
+ * @param {{env?: object, home?: string, cwd?: string, toolName?: string|null, launcher?: string, exists?: Function}} [opts]
  */
-export function launcherServes(event, host, { env = process.env, home = os.homedir(), toolName = null, launcher = null, exists = fs.existsSync } = {}) {
+export function launcherServes(event, host, { env = process.env, home, cwd, toolName = null, launcher = null, exists = fs.existsSync } = {}) {
   if (host !== "claude" || !launcher || !path.isAbsolute(launcher)) return false;
   const fold = foldCase ? (x) => x.toLowerCase() : (x) => x;
   const ours = (script) => typeof script === "string" && path.isAbsolute(script) && fold(path.resolve(script)) === fold(path.resolve(launcher));
   const serves = (hooks) =>
     ourHandlers(hooks).some((o) => o.info.launcher && o.info.event === event && o.handler.if === undefined && ours(o.info.script) && entryAlive(o.info, { exists }) && matcherCovers(o.matcher, toolName));
-  return serves(readHooks(claudeUserSettingsFile({ env, home })));
+  return serves(readHooks(trustedUserSettingsFile({ env, home, cwd })));
 }
 
 /** Claude Code's hooks from each settings file that exists and parses, for doctor. */

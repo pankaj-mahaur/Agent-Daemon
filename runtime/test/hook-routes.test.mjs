@@ -255,9 +255,11 @@ test("duplicate routes: ad init's planner twice leaves each route once; older an
   }
 });
 
+// Not the temp home: an AD_ROOT inside the working folder is ignored (a repo can set it), and these hooks keep their state in the home.
+const HOOK_CWD = path.resolve(path.dirname(HOOK_PATH), "..");
 function runHook(event, payload, { home, args = [], env = {} } = {}) {
   const input = typeof payload === "string" ? payload : JSON.stringify(payload);
-  return spawnSync(process.execPath, [HOOK_PATH, event, ...args], { input, env: cleanEnv(home, env), cwd: home, encoding: "utf8", timeout: 60_000 });
+  return spawnSync(process.execPath, [HOOK_PATH, event, ...args], { input, env: cleanEnv(home, env), cwd: HOOK_CWD, encoding: "utf8", timeout: 60_000 });
 }
 
 test("spawned dispatcher: every event exits 0 with JSON (or nothing), whatever the input", () => {

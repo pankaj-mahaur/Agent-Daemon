@@ -116,14 +116,22 @@ would change ad itself:
 - writes to the Windows folder;
 - writes to startup and persistence files (shell profiles, autostart entries);
 - programs built at run time that run one of ad's commands;
-- a command too long to be checked in full (over 64 KB, or too many nested parts) that names
-  a protected file or folder (a host's settings, `.claude`, `.codex`, `hooks.json`,
-  `config.toml`, ad's state) or holds a write (`>`, `>>`, `tee`, `mv`, `cp`, `ln`, `sed -i`,
-  `jq`, `python`, `node -e`, `dd`, `install`): padding a command with spaces or a comment does
-  not get it past the check. A long command with neither is left to run.
+- a command too long to be checked in full (over 64 KB, or too tangled): **stopped** when it
+  names a protected file or folder (a host's settings, `.claude`, `.codex`, `hooks.json`,
+  `config.toml`, ad's state), and **asked about** when it writes or runs code: a redirection
+  (`>`, `>>`), `tee`, `mv`, `cp`, `rm`, `sed -i`, `jq`, `awk`, `patch`, `sponge`, `ed`, `dd`,
+  `install`, `tar x`, `unzip`, `curl -o`, `wget -O`, `git checkout|restore|apply`, a shell
+  (`sh`, `bash`, `zsh`), `eval`, `source`, `base64`, `xxd`, `xargs`, an interpreter (`python`,
+  `node`, `perl`, ...). Padding a command with spaces or a comment does not get it past the check.
+  A long command that only reads (`ls`, `cat | grep`, `git status`) is left to run. The trade-off:
+  a legitimate long command that writes is asked about (you can approve it; in bypass and
+  don't-ask modes and in Codex it is stopped), and a read-only one is never checked past the
+  limit, so keep long commands in a script file you review.
 
-If the memory package ad forwards to returns no decision for a call, ad runs its own
-self-protection on the call as well and stops what it stops, noting it once a day.
+ad's own self-protection also runs on every call when the memory package or its launcher does the
+memory half: if the package returns no decision, or its launcher entry serves the call, ad's check
+decides too and the stricter answer wins. When ad stops a call the forwarded package let through,
+ad notes it once a day.
 
 Claude Code asks or stops as for a rule; bypass and don't-ask modes and Codex
 stop. To make such a change yourself, run the command or edit the file in your own

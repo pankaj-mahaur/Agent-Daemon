@@ -70,6 +70,13 @@ test("shortPaths: the home folder reads ~, any other absolute path is its last p
   assert.equal(shortPaths("open D:\\data\\ad\\episodic.db now", "C:\\Users\\u"), "open episodic.db now");
   assert.equal(shortPaths("see https://example.com/a/b and a/b", "/home/u"), "see https://example.com/a/b and a/b");
   assert.equal(shortPaths("no path here", "/home/u"), "no path here");
+  // A folder name with a space: the known folders go whole, and so does an unknown database path.
+  assert.equal(shortPaths("unable to open database file /mnt/d/Program Files/x/episodic.db", "/home/bob"), "unable to open database file episodic.db");
+  assert.equal(shortPaths("unable to open database file /mnt/d/Program Files/x/episodic.db", "/mnt/d/Program Files"), "unable to open database file ~/x/episodic.db");
+  assert.equal(shortPaths("SQLITE_CANTOPEN: D:\\Program Files\\x\\episodic.db: locked", "C:\\Users\\bob"), "SQLITE_CANTOPEN: episodic.db: locked");
+  assert.equal(shortPaths("open C:\\Users\\Jo Smith\\.agent-daemon\\episodic.db now", "C:\\Users\\Jo Smith"), "open ~\\.agent-daemon\\episodic.db now");
+  assert.equal(shortPaths("/home/bob/.agent-daemon/episodic.db is newer", "/home/bob"), "~/.agent-daemon/episodic.db is newer");
+  for (const m of ["unable to open /mnt/d/Program Files/x/episodic.db", "locked D:\\Program Files\\x\\episodic.db"]) assert.doesNotMatch(shortPaths(m, "/home/bob"), /Program|mnt|\\x/);
 });
 
 for (const args of [["memory", "stats"], ["memory", "migrate"], ["memory", "scan"], ["memory", "promote", "fact:1"], ["memory", "held"], ["route", "evolve"]]) {

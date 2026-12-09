@@ -53,7 +53,7 @@ const quietly = async (fn) => {
  * process.stdout themselves, as they always have).
  * @param {string} event
  * @param {string} text  the raw payload
- * @param {{host?: string|null, plugin?: boolean, memoryOnly?: boolean, adOnly?: boolean, over?: boolean, write?: (s: string) => unknown, stderr?: {write: Function}, forward?: Function, projectRoot?: string}} [opts]
+ * @param {{host?: string|null, plugin?: boolean, memoryOnly?: boolean, adOnly?: boolean, over?: boolean, write?: (s: string) => unknown, stderr?: {write: Function}, forward?: Function, home?: string, projectRoot?: string}} [opts]
  *   forward: (event, text, {host, plugin, over}) → {output} (tests; default dispatchHook)
  */
 export async function adDispatch(event, text, opts = {}) {
@@ -162,22 +162,28 @@ const decidesStop = (r) => {
 };
 
 /**
- * The package returned no stop for a tool.before call: run ad's own pinned self-protection too.
- * → the decision to print, or null (nothing to add). When it stops a call the package let by,
- * that goes to the hook log, and to stderr once a day: the package may be broken or swapped.
+ * ad's own pinned self-protection on a tool.before call, whoever runs the memory half: the
+ * package forwarded to (`r`: its answer, which may be missing, broken or swapped for a copy that
+ * checks less) or the launcher's entry (`r` null: that entry is the package's own copy, which ad
+ * can't vouch for). A stop the package already made stands, and nothing is added. → the decision
+ * to print, or null. Both entries' answers merge in the host, deny winning, so a stop here
+ * is never lost to the other one's silence. A stop of ad's is logged (not as a rule event: the
+ * package counts those); when it stops a call the forwarded package let by, stderr says so once a day.
  */
 async function secondCheck(input, r, host, opts) {
-  if (decidesStop(r)) return null;
+  if (r && decidesStop(r)) return null;
   const tb = await import("./tool-before.mjs");
   if (!tb.selfProtectTriggered(input)) return null;
   const sp = (await import("./self-protect.mjs")).selfProtect(input, { host });
   if (!sp || (sp.decision !== "deny" && sp.decision !== "ask")) return null;
-  await log("tool.before", `the memory package let a call through that ad's own self-protection stops (${sp.class}); ad stopped it`);
-  try {
-    const { noticeDue } = await import("./hook-log.mjs");
-    if (noticeDue("memory-package-selfprotect")) (opts.stderr ?? process.stderr).write("agent-daemon: the memory package let through a call that ad's own self-protection stops; ad stopped it. The package may be out of date or replaced: run ad doctor.\n");
-  } catch {
-    // the notice is best-effort
+  await log("tool.before", r ? `the memory package let a call through that ad's own self-protection stops (${sp.class}); ad stopped it` : `ad's own self-protection stopped a call (${sp.class}) the memory launcher's entry runs beside it`);
+  if (r) {
+    try {
+      const { noticeDue } = await import("./hook-log.mjs");
+      if (noticeDue("memory-package-selfprotect")) (opts.stderr ?? process.stderr).write("agent-daemon: the memory package let through a call that ad's own self-protection stops; ad stopped it. The package may be out of date or replaced: run ad doctor.\n");
+    } catch {
+      // the notice is best-effort
+    }
   }
   return tb.selfProtectDecision(sp, input, host);
 }
@@ -208,7 +214,7 @@ async function dispatchOne(event, text, opts, write) {
       let served = false;
       try {
         // Only the user's own settings and this install's launcher count (a project's file could spoof one).
-        served = launcherServes(memEvent, host, { toolName: input?.tool_name ?? null, launcher: launcherFile(adRoot()) });
+        served = launcherServes(memEvent, host, { toolName: input?.tool_name ?? null, launcher: launcherFile(adRoot()), cwd: input?.cwd || undefined, ...(opts.home ? { home: opts.home } : {}) });
       } catch (err) {
         await log(event, `couldn't read the hook settings (forwarded anyway): ${err?.message ?? err}`);
       }
@@ -232,9 +238,9 @@ async function dispatchOne(event, text, opts, write) {
     }
     case "tool.before": {
       const r = await memory();
-      // A second look: the package forwarded to, broken or swapped for a copy that checks less, may
-      // return no decision. ad's own pinned self-protection then runs here too.
-      const second = r && !r.ranOwn ? await quietly(() => secondCheck(input, r, host, opts)) : null;
+      // ad's own pinned self-protection runs here too, whether the package was forwarded to (it may be
+      // broken, or swapped for a copy that checks less) or the launcher's entry runs the memory half.
+      const second = r?.ranOwn ? null : await quietly(() => secondCheck(input, r, host, opts));
       if (second) {
         write(JSON.stringify(second));
         return 0;

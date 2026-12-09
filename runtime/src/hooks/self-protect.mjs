@@ -29,7 +29,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { commandsIn, programName } from "../rules/shell.mjs";
 import { dialectOf } from "../rules/match.mjs";
-import { callOf, unreadTextDenied } from "./tool-before.mjs";
+import { callOf, unreadTextVerdict } from "./tool-before.mjs";
 import { isOwnTarget, recordNewSession, resolveTmuxCommand, subWords, tmuxGlobals } from "./tmux-sessions.mjs";
 import { stateContext, judgeState, readsState, isFilter, judgeFileTool, patchPaths, cdGlobRoot, startupDeny } from "./self-protect-state.mjs";
 import { ENTRY_NAMES, REPARENTING as REPARENTING_LIST, TERMINALS as TERMINAL_LIST, DESKTOP as DESKTOP_LIST } from "./self-protect-words.mjs";
@@ -42,7 +42,8 @@ const WORDS = {
   token: "a command only the user can run from their own terminal (it changes what is remembered or enforced)",
   variant: "a command the agent may run only directly, never through another program or terminal",
   nonliteral: "a command of ad's whose verb is built at run time, so it can't be checked",
-  unread: "a command too long or too tangled to check in full that names protected files or writes something",
+  unread: "a command too long or too tangled to check in full that names protected files or folders",
+  unreadAsk: "a command too long or too tangled to check in full that writes files or runs code",
   internal: "one of ad's own hook or job entry points, which only its hooks start",
   marker: "a change to the marker ad's hooks use to recognise the agent's shell",
   env: "a variable that changes what code or which settings a command of ad's uses",
@@ -1081,12 +1082,19 @@ function judgeText(text, ctx, via, depth, joined = false) {
   const decoded = decodeAnsiCQuotes(text);
   // (PowerShell's `${env:X}` reads as a script block to the parser: it is `$env:X`.)
   const found = commandsIn(ps ? decoded.replace(/\$\{env:([A-Za-z_]\w*)\}/gi, "$$env:$1") : decoded, { dialect: ctx.dialect, os: ctx.os });
-  // Part of the text wasn't read (too long, nested too deep) and it names ad itself, a protected
-  // target, or writes something: deny. (A long line with no write signal stays open.)
-  if (found.incomplete && unreadTextDenied(decoded)) return deny("a", WORDS.unread);
+  // Part of the text wasn't read (too long, nested too deep): deny when it names ad itself or a protected
+  // target, ask when it writes or runs code (the user can approve a long command that is theirs), else
+  // let it run (a long read-only line is not a bypass).
+  const unread = (over) => {
+    if (!over) return null;
+    const v = unreadTextVerdict(decoded);
+    return v === "deny" ? deny("a", WORDS.unread) : v === "ask" ? ask("a", WORDS.unreadAsk) : null;
+  };
+  const cut = unread(found.incomplete);
+  if (cut) return cut;
   // A work budget: a line too costly to look through is decided without the detail (a hook
   // that times out lets the call run).
-  const overBudget = () => (unreadTextDenied(decoded) ? deny("a", WORDS.unread) : ask("a", WORDS.nonliteral));
+  const overBudget = () => unread(true) ?? ask("a", WORDS.nonliteral);
   if (found.length > 300 || Date.now() > ctx.deadline) return overBudget();
   const stripped = dataStripped(decoded, found, ps, ctx.deadline);
 
@@ -1137,9 +1145,10 @@ function judgeText(text, ctx, via, depth, joined = false) {
   const readers = new Set(); // commands reading ad's state (a pipe from one into a writer is a write)
   // Command substitutions: what runs inside one gets the line-level checks of its own (its
   // quotes hide it from them here).
-  if (heredocs(decoded).over && unreadTextDenied(decoded)) return deny("a", WORDS.unread);
+  // (Too many heredoc heads or substitutions to follow: only a protected name denies; a write signal there is code in quotes as often as not.)
+  if (heredocs(decoded).over && unreadTextVerdict(decoded) === "deny") return deny("a", WORDS.unread);
   const subs = substitutions(decoded, ps);
-  if (subs.over && unreadTextDenied(decoded)) return deny("a", WORDS.unread);
+  if (subs.over && unreadTextVerdict(decoded) === "deny") return deny("a", WORDS.unread);
   for (const body of subs) out = worst(out, judgeText(body, { ...ctx, top: body }, via, depth + 1));
   // A command held in a variable another program runs (GIT_PAGER, EDITOR…): judged as wrapped.
   for (const n of COMMAND_VARS) if (literals.has(n) && vars.set.has(n)) out = worst(out, judgeText(literals.get(n), ctx, [...via, n], depth + 1));

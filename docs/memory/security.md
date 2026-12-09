@@ -116,16 +116,20 @@ what looks like a key in one row, from your own terminal, after you type the row
 A repository you open can ship `.claude/settings.json` and `.claude/settings.local.json`.
 Neither can switch ad's checks off:
 
-- **Launcher entries.** ad's hook skips its own tool check only when *your* settings file
-  (`~/.claude/settings.json`) holds the memory launcher's entry, with the absolute path of this
-  install's launcher (`~/.agent-daemon/memory/launch/run.mjs`) that exists. A project's entry, a
-  relative path, or another folder's launcher never counts.
+- **Launcher entries.** ad's hook leaves the memory half of a call to the package's launcher only
+  when *your* settings file holds the launcher's entry, with the absolute path of this install's
+  launcher (`~/.agent-daemon/memory/launch/run.mjs`) that exists. Your settings file is found from
+  the system's home folder (not the `HOME` variable) and a `CLAUDE_CONFIG_DIR` inside the project,
+  the working folder or a git work tree is ignored. A project's entry, a relative path, or another
+  folder's launcher never counts.
 - **`AD_ROOT`.** An `AD_ROOT` inside the project, the working folder or any git work tree is
-  ignored; ad uses `~/.agent-daemon`. Set it to a folder outside your projects.
-- **Long commands.** A shell command over 64 KB that names a protected file or writes is
-  stopped, not waved through ([rules](rules.md#self-protection)).
-- **A broken package.** If the memory package returns no decision for a call, ad's own
-  self-protection runs as a second check.
+  ignored (judged against the system's home, not `HOME`, which a repo can also set); ad uses
+  `~/.agent-daemon` and prints one line saying so, at most once a day. Set it to a folder outside
+  your projects.
+- **Long commands.** A shell command over 64 KB that names a protected file is stopped, and one
+  that writes or runs code is asked about, not waved through ([rules](rules.md#self-protection)).
+- **A broken package, or its launcher.** ad's own self-protection runs on every tool call, beside
+  the package's, whoever runs the memory half; the stricter answer wins.
 
 ## Supply chain
 

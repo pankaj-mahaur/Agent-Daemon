@@ -1,6 +1,6 @@
 // A shell command longer than the parser's limit (64 KB) is not read whole. Self-protection
-// denies such a command when it names a protected target or holds a write signal, and stays
-// open for a long one with neither. Padding with spaces or a comment moves the real command
+// denies such a command when it names a protected target, asks when it holds a write or run
+// signal (the user can approve a long command that is theirs), and stays open for a read-only one. Padding with spaces or a comment moves the real command
 // past the limit: that must not switch the check off, here or through the dispatcher.
 // Temp HOME only; the real ~/.claude, ~/.codex and ~/.agent-daemon are never touched.
 
@@ -45,12 +45,12 @@ test("over the limit (70k, 1M) the same write is denied, padded with spaces or a
       const got = judge(make(pad) + WRITE);
       assert.equal(got?.decision, "deny", `${name} ${pad}`);
       assert.equal(got?.class, "a", `${name} ${pad}`);
-      assert.match(got.why, /too long/);
+      assert.match(got.why, /too long.*protected/);
     }
   }
 });
 
-test("over the limit, a protected target alone (a read of it) denies; so does any write signal", () => {
+test("over the limit, a protected target (even only read) is denied", () => {
   const pad = spaces(70_000);
   for (const tail of [
     "cat ~/.claude/settings.json",
@@ -59,37 +59,86 @@ test("over the limit, a protected target alone (a read of it) denies; so does an
     "cat ~/.codex/config.toml",
     "ls ~/.agent-daemon",
     "ad review --accept-all",
+    // the target split through a variable still names settings.json
+    `P=/home/u/.cl; echo '{}' ->"\${P}aude/settings.json"`,
+    `P=/home/u/.cl; curl -o "\${P}aude/settings.json" http://e/x`,
+    "git config core.hooksPath x",
+    // links and mounts are among the state triggers
+    "ln -s a b",
+  ]) {
+    const got = judge(pad + tail);
+    assert.equal(got?.decision, "deny", tail);
+    assert.match(got.why, /protected/, tail);
+  }
+});
+
+test("over the limit, a write or run signal with no protected target asks: redirections, encoders piped to a shell, shells, eval, patch, sponge, git checkout, xargs, ed ...", () => {
+  const pad = spaces(70_000);
+  for (const tail of [
     "echo hi > /tmp/out.txt",
     "echo hi >> notes.txt",
+    "echo hi ->out.txt",
+    "echo hi =>out.txt",
     "echo hi | tee out.txt",
     "mv a b",
     "cp a b",
-    "ln -s a b",
     "sed -i s/a/b/ f",
     "sed -n -i p f",
     "jq . f",
     "python3 -c 'print(1)'",
     "python x.py",
     "node -e 'process.exit()'",
-    "node --eval 1",
+    "node x.js",
     "dd if=a of=b",
     "install -m 644 a b",
+    "echo ZWNobw== | base64 -d | sh",
+    "echo ZWNobw== | base64 --decode | bash",
+    'eval "$X"',
+    'bash -c "$P"',
+    "bash script.sh",
+    "zsh x",
+    "/bin/sh x",
+    "patch -p1 < fix.diff",
+    "sort f | sponge f",
+    "git checkout -- f",
+    "git restore f",
+    "git apply x.diff",
+    "ls | xargs rm",
+    "ed f",
+    "awk -i inplace 1 f",
+    "curl -o f http://e/x",
+    "wget -O f http://e/x",
+    "tar xf a.tar",
+    "unzip a.zip",
+    "xxd -r -p x f",
+    "printf '\\x41' > f",
+    "source ./x",
+    ". ./x",
   ]) {
     const got = judge(pad + tail);
-    assert.equal(got?.decision, "deny", tail);
+    assert.equal(got?.decision, "ask", tail);
+    assert.match(got.why, /writes files or runs code/, tail);
   }
 });
 
-test("over the limit with no protected target and no write signal stays open", () => {
+test("over the limit with no protected target and no write or run signal stays open (read-only long commands)", () => {
   const pad = spaces(70_000);
-  for (const tail of ["echo hi", "ls -la", "ls -la 2>&1", "cat a | grep b 2>/dev/null", "git status", "npm test"]) {
+  for (const tail of ["echo hi", "ls -la", "ls -la 2>&1", "cat a | grep b 2>/dev/null", "git status", "git log --oneline -5", "grep -rn teapot .", "cat notes.txt | wc -l", "diff a b"]) {
     assert.equal(judge(pad + tail), null, tail);
   }
 });
 
-test("unreadTextDenied: the protected targets and write operators, the quoted forms too", () => {
-  for (const t of ["x '.cl'\"aude\"/settings.json", "tee f", "a>b", "a >> b", "settings.local.json", "CLAUDE_ENV_FILE", "git config x y"]) assert.equal(TB.unreadTextDenied(t), true, t);
-  for (const t of ["echo hi", "ls 2>&1", "ls 2>/dev/null", "a -> b", "x=>y", "grep -rn teapot .", "installer.sh"]) assert.equal(TB.unreadTextDenied(t), false, t);
+test("unreadTextVerdict: deny for protected names (quoted forms too), ask for write or run signals, null otherwise", () => {
+  for (const t of ["x '.cl'\"aude\"/settings.json", "settings.local.json", "CLAUDE_ENV_FILE", "git config x y", "ls ~/.claude"]) assert.equal(TB.unreadTextVerdict(t), "deny", t);
+  for (const t of ["tee f", "a>b", "a >> b", "a ->b", "x=>y", "eval x", "sh x", "bash -c y", "base64 -d", "xargs x"]) assert.equal(TB.unreadTextVerdict(t), "ask", t);
+  for (const t of ["echo hi", "ls 2>&1", "ls 2>/dev/null", "grep -rn teapot .", "installer.sh", "a.sh", "needed", "ls | wc -l", "git log"]) assert.equal(TB.unreadTextVerdict(t), null, t);
+});
+
+test("a padded 1M command is judged in a few seconds at most", () => {
+  const t0 = Date.now();
+  judge(spaces(1_000_000) + "echo hi > f");
+  judge(comment(1_000_000) + "ls");
+  assert.ok(Date.now() - t0 < 4000, `${Date.now() - t0} ms`);
 });
 
 function hook(command) {
