@@ -617,6 +617,12 @@
       "reason": "rule decisions per host: Codex payloads and Codex's deny-only behaviour are what the tests check"
     },
     {
+      "path": "runtime/test/unread-scan.test.mjs",
+      "rules": ["A"],
+      "match": "\"\\.codex\"",
+      "reason": "the fuzz vocabulary names the host's own config folder (.codex), a protected name the long-command scan must deny"
+    },
+    {
       "path": "runtime/src/rules/**",
       "rules": ["A", "C"],
       "reason": "the rule matcher (L4c) reads calls from the user's own hosts, Codex among them: its shell tool runs through PowerShell on Windows and sends argv arrays; the names describe that host, not ad's engine"
