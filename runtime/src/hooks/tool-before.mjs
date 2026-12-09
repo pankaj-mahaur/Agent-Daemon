@@ -313,31 +313,39 @@ export const callText = (input) => {
 // target, a glob or expansion under a home spelling, a .git pointer, the host's plugin
 // records, links and mounts.
 const HOME_W = String.raw`(?:~|\$HOME|\$\{HOME\}|\$env:USERPROFILE|\$env:HOME|%USERPROFILE%|%HOMEPATH%)`;
-const STATE_TRIGGER = new RegExp(
-  [
-    String.raw`\b(?:cd|pushd|chdir|set-location|sl|push-location)\s+${HOME_W}[\\/]?\.?(?:\s|$|[;&|)])`,
-    String.raw`(?:^|[;&|(]\s*)cd\s*(?:$|[;&|)])`,
-    String.raw`agent-[^\s]*\{|\{[^\s{}]*agent-`,
-    String.raw`\b(?:rm|rmdir|mv|remove-item|ri|move-item|mi|del|rd|erase)\b[^;&|\n]{0,256}\s(?:${HOME_W}|\/|[A-Za-z]:\\?)[\\/]?(?:\s|$|[;&|)])`,
-    String.raw`${HOME_W}[\\/][^\s;&|]*[*?[$]`,
-    String.raw`(?<![\w-])\.git(?![\w-])`,
-    String.raw`installed_plugins|known_marketplaces|plugins[\\/](?:cache|marketplaces)`,
-    String.raw`(?<![\w-])(?:ln|mklink|new-item|ni|mount|subst)(?![\w-])`,
-    // Backslash spellings (\ is dropped before the main trigger), find that deletes or runs,
-    // and a home spelling as a tree command's destination or a last word.
-    String.raw`\.agent-daemon|agent-~`,
-    // D12 d, f, g: host config, the Windows folder, startup and persistence, shims.
-    String.raw`settings[\w.-]*\.json|\.claude\.json|(?<![\w-])\.(?:claude|codex)(?![\w-])|hooks\.json|config\.toml|\.mcp\.json`,
-    String.raw`(?<![\w-])windows(?:[\\/.;\s]|$)|windir|systemroot|systemdrive|appdata|\$profile`,
-    String.raw`register-scheduledtask|reg\s+import|systemctl\b[^;&|\n]{0,64}--user|\.gitconfig|\.git[\\/]config|git\s+config\b`,
-    String.raw`\.(?:bash|zsh|ksh|tcsh|csh|input)rc|\.(?:bash_profile|bash_login|bash_logout|profile|zprofile|zshenv|zlogin|zlogout|login)(?![\w-])|sqliterc|config\.fish|fish[\\/]conf\.d|autostart|systemd[\\/]user|launchagents|\.desktop(?![\w-])|\.git[\\/]hooks|crontab|core\.hookspath|bash_env|(?<![\w-])env=(?:[/~]|\$home)|[\\/]run(?:once)?\b|schtasks|start menu|profile\.ps1|\$profile`,
-    String.raw`[\\/](?:npx|node|nodejs|ad|agent-daemon|teachonce)(?:\.(?:cmd|exe|bat|ps1))?(?=$|[\s'";&|)])`,
-    String.raw`\bfind\b[^;&|\n]{0,256}\s-(?:delete|exec|ok|fprint|fls)`,
-    String.raw`(?:\s-C|\s-d|--directory|--target-directory|-DestinationPath|-Destination)[\s=]+["']?${HOME_W}`,
-    String.raw`\s["']?${HOME_W}[\\/]?["']?\s*(?:$|[;&|)\n])`,
-  ].join("|"),
-  "im",
-);
+// The alternatives with no span after a word: linear in the text whatever it holds.
+const STATE_LIGHT = [
+  String.raw`\b(?:cd|pushd|chdir|set-location|sl|push-location)\s+${HOME_W}[\\/]?\.?(?:\s|$|[;&|)])`,
+  String.raw`(?:^|[;&|(]\s*)cd\s*(?:$|[;&|)])`,
+  String.raw`\{[^\s{}]*agent-`,
+  String.raw`(?<![\w-])\.git(?![\w-])`,
+  String.raw`installed_plugins|known_marketplaces|plugins[\\/](?:cache|marketplaces)`,
+  String.raw`(?<![\w-])(?:ln|mklink|new-item|ni|mount|subst)(?![\w-])`,
+  // Backslash spellings (\ is dropped before the main trigger), and a home spelling as a tree
+  // command's destination or a last word.
+  String.raw`\.agent-daemon|agent-~`,
+  // D12 d, f, g: host config, the Windows folder, startup and persistence, shims.
+  String.raw`\.claude\.json|(?<![\w-])\.(?:claude|codex)(?![\w-])|hooks\.json|config\.toml|\.mcp\.json`,
+  String.raw`(?<![\w-])windows(?:[\\/.;\s]|$)|windir|systemroot|systemdrive|appdata|\$profile`,
+  String.raw`register-scheduledtask|reg\s+import|\.gitconfig|\.git[\\/]config|git\s+config\b`,
+  String.raw`\.(?:bash|zsh|ksh|tcsh|csh|input)rc|\.(?:bash_profile|bash_login|bash_logout|profile|zprofile|zshenv|zlogin|zlogout|login)(?![\w-])|sqliterc|config\.fish|fish[\\/]conf\.d|autostart|systemd[\\/]user|launchagents|\.desktop(?![\w-])|\.git[\\/]hooks|crontab|core\.hookspath|bash_env|(?<![\w-])env=(?:[/~]|\$home)|[\\/]run(?:once)?\b|schtasks|start menu|profile\.ps1|\$profile`,
+  String.raw`[\\/](?:npx|node|nodejs|ad|agent-daemon|teachonce)(?:\.(?:cmd|exe|bat|ps1))?(?=$|[\s'";&|)])`,
+  String.raw`(?:\s-C|\s-d|--directory|--target-directory|-DestinationPath|-Destination)[\s=]+["']?${HOME_W}`,
+  String.raw`\s["']?${HOME_W}[\\/]?["']?\s*(?:$|[;&|)\n])`,
+];
+// The alternatives that span the rest of a word, a token or a command segment after a word (the
+// verb's arguments, a token's tail): a regex tries each occurrence of the word and walks the span
+// again, so a text that repeats the word costs the square of its length. Kept apart so the
+// long-text scan (unreadTextVerdict) can do them once per segment instead.
+const STATE_HEAVY = {
+  agentBrace: String.raw`agent-[^\s]*\{`,
+  rmFamily: String.raw`\b(?:rm|rmdir|mv|remove-item|ri|move-item|mi|del|rd|erase)\b[^;&|\n]{0,256}\s(?:${HOME_W}|\/|[A-Za-z]:\\?)[\\/]?(?:\s|$|[;&|)])`,
+  homeGlob: String.raw`${HOME_W}[\\/][^\s;&|]*[*?[$]`,
+  settingsJson: String.raw`settings[\w.-]*\.json`,
+  systemctl: String.raw`systemctl\b[^;&|\n]{0,64}--user`,
+  find: String.raw`\bfind\b[^;&|\n]{0,256}\s-(?:delete|exec|ok|fprint|fls)`,
+};
+const STATE_TRIGGER = new RegExp([...STATE_LIGHT, ...Object.values(STATE_HEAVY)].join("|"), "im");
 /** The paths a file tool writes (Write, Edit, MultiEdit file_path; apply_patch headers). */
 export const filePaths = (input) => {
   const tin = input?.tool_input ?? {};
@@ -402,39 +410,144 @@ const RUN_WORDS = [
   "set-content", "add-content", "out-file", "move-item", "copy-item", "new-item", "remove-item", "invoke-expression", "iex",
   "powershell", "pwsh", "make", "npx", "nohup", "split", "scp", "tclsh",
 ];
-const WRITE_OP = new RegExp(
-  [
-    String.raw`>(?!\s*&\s*\d)(?!\s*/dev/(?:null|std(?:out|err))\b)`,
-    String.raw`(?<![\w.-])(?:${RUN_WORDS.join("|")})(?![\w-])`,
-    String.raw`(?:^|[\s;&|(])\.\s+\S`,
-    String.raw`(?<![\w-])sed\b[^;&|\n]*\s(?:-[A-Za-z]*i|--in-place)`,
-    String.raw`(?<![\w-])tar\s+-?[A-Za-z]*x`,
-    String.raw`(?<![\w-])git\s+(?:-\S+\s+)*(?:checkout|restore|apply|am|reset|clean|stash|merge|pull|rebase|cherry-pick|switch|read-tree|update-index)\b`,
-    String.raw`(?<![\w-])curl\b[^;&|\n]*\s(?:-[A-Za-z]*[oO]\b|--output|--remote-name)`,
-    String.raw`(?<![\w-])wget\b[^;&|\n]*\s(?:-[A-Za-z]*[OP]\b|--output-document|--directory-prefix)`,
-    String.raw`(?<![\w-])sort\b[^;&|\n]*\s(?:-[A-Za-z]*o\b|--output)`,
-    String.raw`(?<![\w-])openssl\b[^;&|\n]*\s-(?:out|outform|keyout)\b`,
-    String.raw`(?<![\w-])gpg2?\b[^;&|\n]*\s(?:-[A-Za-z]*o\b|--output)`,
-    String.raw`(?<![\w-])(?:vim?|nvim|view)\b[^;&|\n]*\s-(?:es|Es|s|S|c)\b`,
-    String.raw`(?<![\w-])emacs\b[^;&|\n]*\s--?batch`,
-    String.raw`(?<![\w-])(?:npm|pnpm|yarn|bun)\s+(?:-\S+\s+)*(?:run|run-script|exec|x|dlx)\b`,
-    String.raw`(?<![\w-])env\s+(?:\S+\s+)*(?:-[A-Za-z]*S|--split-string)`,
-    String.raw`(?<![\w-])sed\b[^\n]*(?:/[gpiIm0-9]*[we][gpiIm0-9]*(?=['"\s;}]|$)|[0-9$;{}'"\s]w\s*\S)`,
-    String.raw`\$\([^)]*(?<![\w-])rev(?![\w-])|\x60[^\x60]*(?<![\w-])rev(?![\w-])`,
-    String.raw`printf\s+(?:-\w+\s+)?["']?[^|;&\n]{0,200}\\[xu0-7]`,
-    String.raw`\$'[^']*\\[xu0-7]`,
-  ].join("|"),
-  "i",
-);
+// The write or run signals with no span after a word: linear in the text whatever it holds.
+const WRITE_LIGHT = [
+  String.raw`>(?!\s*&\s*\d)(?!\s*/dev/(?:null|std(?:out|err))\b)`,
+  String.raw`(?<![\w.-])(?:${RUN_WORDS.join("|")})(?![\w-])`,
+  String.raw`(?:^|[\s;&|(])\.\s+\S`,
+  String.raw`(?<![\w-])tar\s+-?[A-Za-z]*x`,
+  String.raw`(?<![\w-])git\s+(?:-\S+\s+)*(?:checkout|restore|apply|am|reset|clean|stash|merge|pull|rebase|cherry-pick|switch|read-tree|update-index)\b`,
+  String.raw`(?<![\w-])(?:npm|pnpm|yarn|bun)\s+(?:-\S+\s+)*(?:run|run-script|exec|x|dlx)\b`,
+  String.raw`\x60[^\x60]*(?<![\w-])rev(?![\w-])`,
+  String.raw`\$'[^']*\\[xu0-7]`,
+];
+// The ones with a span after a word ("word, then anywhere later in the command: an option"): a regex
+// walks the span again for each occurrence of the word, so a text that repeats the word costs the
+// square of its length. {word, tail, stop}: the first `word` in a command segment (up to `stop`, the
+// segment's end) decides, as any later one's span is inside the first's.
+const SEG = String.raw`[;&|\n]`;
+const WRITE_HEAVY = [
+  { word: String.raw`(?<![\w-])sed\b`, tail: String.raw`\s(?:-[A-Za-z]*i|--in-place)`, stop: SEG },
+  { word: String.raw`(?<![\w-])curl\b`, tail: String.raw`\s(?:-[A-Za-z]*[oO]\b|--output|--remote-name)`, stop: SEG },
+  { word: String.raw`(?<![\w-])wget\b`, tail: String.raw`\s(?:-[A-Za-z]*[OP]\b|--output-document|--directory-prefix)`, stop: SEG },
+  { word: String.raw`(?<![\w-])sort\b`, tail: String.raw`\s(?:-[A-Za-z]*o\b|--output)`, stop: SEG },
+  { word: String.raw`(?<![\w-])openssl\b`, tail: String.raw`\s-(?:out|outform|keyout)\b`, stop: SEG },
+  { word: String.raw`(?<![\w-])gpg2?\b`, tail: String.raw`\s(?:-[A-Za-z]*o\b|--output)`, stop: SEG },
+  { word: String.raw`(?<![\w-])(?:vim?|nvim|view)\b`, tail: String.raw`\s-(?:es|Es|s|S|c)\b`, stop: SEG },
+  { word: String.raw`(?<![\w-])emacs\b`, tail: String.raw`\s--?batch`, stop: SEG },
+  // (env's option is at the start of a token, and the span is the rest of the text.)
+  { word: String.raw`(?<![\w-])env\s+`, tail: String.raw`(?:^|\s)(?:-[A-Za-z]*S|--split-string)`, stop: null },
+  { word: String.raw`(?<![\w-])sed\b`, tail: String.raw`(?:/[gpiIm0-9]*[we][gpiIm0-9]*(?=['"\s;}]|$)|[0-9$;{}'"\s]w\s*\S)`, stop: String.raw`\n`, reach: true },
+  { word: String.raw`\$\(`, tail: String.raw`(?<![\w-])rev(?![\w-])`, stop: String.raw`\)` },
+  // (printf's escape may sit anywhere later in its segment: wider than the 200 characters of the plain form.)
+  { word: String.raw`printf\s+`, tail: String.raw`\\[xu0-7]`, stop: SEG },
+];
+// The plain regex form of the whole list: the spec the scan below must agree with on short text.
+const WRITE_FULL = [
+  ...WRITE_LIGHT,
+  String.raw`(?<![\w-])sed\b[^;&|\n]*\s(?:-[A-Za-z]*i|--in-place)`,
+  String.raw`(?<![\w-])curl\b[^;&|\n]*\s(?:-[A-Za-z]*[oO]\b|--output|--remote-name)`,
+  String.raw`(?<![\w-])wget\b[^;&|\n]*\s(?:-[A-Za-z]*[OP]\b|--output-document|--directory-prefix)`,
+  String.raw`(?<![\w-])sort\b[^;&|\n]*\s(?:-[A-Za-z]*o\b|--output)`,
+  String.raw`(?<![\w-])openssl\b[^;&|\n]*\s-(?:out|outform|keyout)\b`,
+  String.raw`(?<![\w-])gpg2?\b[^;&|\n]*\s(?:-[A-Za-z]*o\b|--output)`,
+  String.raw`(?<![\w-])(?:vim?|nvim|view)\b[^;&|\n]*\s-(?:es|Es|s|S|c)\b`,
+  String.raw`(?<![\w-])emacs\b[^;&|\n]*\s--?batch`,
+  String.raw`(?<![\w-])env\s+(?:\S+\s+)*(?:-[A-Za-z]*S|--split-string)`,
+  String.raw`(?<![\w-])sed\b[^\n]*(?:/[gpiIm0-9]*[we][gpiIm0-9]*(?=['"\s;}]|$)|[0-9$;{}'"\s]w\s*\S)`,
+  String.raw`\$\([^)]*(?<![\w-])rev(?![\w-])`,
+  String.raw`printf\s+(?:-\w+\s+)?["']?[^|;&\n]{0,200}\\[xu0-7]`,
+];
+const WRITE_OP = new RegExp(WRITE_FULL.join("|"), "i");
+const WRITE_LIGHT_RE = new RegExp(WRITE_LIGHT.join("|"), "i");
+const STATE_LIGHT_RE = new RegExp(STATE_LIGHT.join("|"), "im");
+const STRONG_RE = STRONG;
+
+// The segment rules for the protected names with a span after a word.
+const STATE_RULES = [
+  { word: "agent-", tail: String.raw`\{`, stop: String.raw`\s` },
+  { word: String.raw`\b(?:rm|rmdir|mv|remove-item|ri|move-item|mi|del|rd|erase)\b`, tail: String.raw`\s(?:${HOME_W}|\/|[A-Za-z]:\\?)[\\/]?(?:\s|$|[;&|)])`, stop: SEG },
+  { word: String.raw`${HOME_W}[\\/]`, tail: String.raw`[*?[$]`, stop: String.raw`[\s;&|]` },
+  { word: String.raw`settings`, tail: String.raw`\.json`, stop: String.raw`[^\w.-]` },
+  { word: String.raw`systemctl\b`, tail: String.raw`--user`, stop: SEG },
+  { word: String.raw`\bfind\b`, tail: String.raw`\s-(?:delete|exec|ok|fprint|fls)`, stop: SEG },
+];
+const compile = (rules, flags) =>
+  rules.map((r) => ({ word: new RegExp(r.word, "gi"), tail: new RegExp(r.tail, flags), tailAt: new RegExp(r.tail, `${flags}y`), stop: r.stop === null ? null : new RegExp(r.stop, "g"), reach: r.reach === true }));
+const STATE_SCAN = compile(STATE_RULES, "im");
+const WRITE_SCAN = compile(WRITE_HEAVY, "i");
+
+/** Does `rule`'s word occur in `text` with its tail after it, before the segment's end? One pass: each segment is looked at once. */
+function ruleHits(text, rule) {
+  const { word, tail, stop } = rule;
+  word.lastIndex = 0;
+  let m;
+  while ((m = word.exec(text))) {
+    const from = m.index + m[0].length;
+    let end = text.length;
+    if (stop) {
+      stop.lastIndex = from;
+      const e = stop.exec(text);
+      if (e) end = e.index;
+    }
+    // (`reach`: the tail may run on past a line's end, over the blank space to the next word.)
+    let tailEnd = end;
+    if (rule.reach) {
+      while (tailEnd < text.length && /\s/.test(text[tailEnd])) tailEnd++;
+      tailEnd = Math.min(text.length, tailEnd + 1);
+    }
+    if (tail.test(text.slice(from, tailEnd))) return true;
+    // (A tail that starts with white space may use the newline that ends the segment: `vim` NL `-es`.)
+    if (stop && text[end] === "\n") {
+      rule.tailAt.lastIndex = end;
+      if (rule.tailAt.test(text)) return true;
+    }
+    // (No stop: the span is the rest of the text, and the first word's holds every later one's.)
+    if (!stop) return false;
+    word.lastIndex = Math.max(end, from);
+  }
+  return false;
+}
+
+/** Text over this size, or a scan over this long, is asked about, not waved through. */
+export const UNREAD_LIMITS = Object.freeze({ maxChars: 4 * 1024 * 1024, budgetMs: 300 });
+
 /**
  * What to do with text the shell parser did not read whole, or a check ran out of budget on:
  * "deny" when it names anything protected (the strong words, or the state and host-config names
  * that select self-protection's weak triggers); else "ask" when any write or run signal shows
- * (WRITE_OP; the user can approve a legitimate long command); else null (a long read-only
- * command is not a bypass, so it stays a fail-open).
+ * (the user can approve a legitimate long command); else null (a long read-only command is not
+ * a bypass, so it stays a fail-open). The scan is linear in the text: regexes with no span after
+ * a word run whole, the others once per command segment (ruleHits). Past a size or time budget
+ * (UNREAD_LIMITS) the answer is "ask": a check that can't finish never lets a call through unseen.
  * @returns {"deny"|"ask"|null}
  */
-export const unreadTextVerdict = (text) => {
+export const unreadTextVerdict = (text, { maxChars = UNREAD_LIMITS.maxChars, budgetMs = UNREAD_LIMITS.budgetMs } = {}) => {
+  const raw = String(text ?? "");
+  if (raw.length > maxChars) return "ask";
+  const deadline = Date.now() + budgetMs;
+  const flat = raw.replace(/["'\\^`]/g, "");
+  const forms = flat === raw ? [raw] : [raw, flat];
+  if (STRONG_RE.test(flat)) return "deny";
+  for (const t of forms) {
+    if (STATE_LIGHT_RE.test(t)) return "deny";
+    for (const r of STATE_SCAN) {
+      if (ruleHits(t, r)) return "deny";
+      if (Date.now() > deadline) return "ask";
+    }
+  }
+  for (const t of forms) {
+    if (WRITE_LIGHT_RE.test(t)) return "ask";
+    for (const r of WRITE_SCAN) {
+      if (ruleHits(t, r)) return "ask";
+      if (Date.now() > deadline) return "ask";
+    }
+  }
+  return null;
+};
+
+/** The same verdict from the plain regexes (quadratic on a text that repeats a word): the reference the scan is tested against, short text only. */
+export const unreadTextVerdictPlain = (text) => {
   const raw = String(text ?? "");
   const flat = raw.replace(/["'\\^`]/g, "");
   if (STRONG.test(flat) || STATE_TRIGGER.test(raw) || STATE_TRIGGER.test(flat)) return "deny";

@@ -129,7 +129,7 @@ would change ad itself:
   comment does not get it past the check. This is a best-effort list of the usual ways to write
   or run something, not a complete one: a program it does not name can still write.
   A long command that only reads (`ls`, `cat | grep`, `git status`) is left to run. The trade-off:
-  a legitimate long command that writes is asked about (you can approve it; in bypass and
+  the check itself is linear in the command's length, with a size and time budget (4 MB, 300 ms) past which the answer is ask, never allow; a legitimate long command that writes is asked about (you can approve it; in bypass and
   don't-ask modes and in Codex it is stopped), and a read-only one is never checked past the
   limit, so keep long commands in a script file you review.
 
