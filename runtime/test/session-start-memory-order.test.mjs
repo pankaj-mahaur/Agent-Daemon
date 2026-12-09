@@ -23,7 +23,8 @@ function world() {
   mkdirSync(path.join(home, ".agent-daemon"), { recursive: true });
   const env = { ...process.env, HOME: home, USERPROFILE: home };
   for (const k of ["AD_CODEX_HOME", "AD_ENGINE_DIR", "CODEX_HOME", "CLAUDE_PROJECT_DIR", "AD_MEMORY_PROJECT", "AD_ROOT"]) delete env[k];
-  return { root, home, project, env, cleanup: () => rmSync(root, { recursive: true, force: true }) };
+  // A detached job the session start launched (rules refresh, context) can still hold the store for a moment on Windows.
+  return { root, home, project, env, cleanup: () => rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }) };
 }
 
 const sessionStart = (w) => spawnSync(process.execPath, [CLI, "session-start", "--cwd", w.project], { env: w.env, encoding: "utf8", input: "{}" });
