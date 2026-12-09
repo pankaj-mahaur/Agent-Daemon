@@ -17,10 +17,13 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
+import { createRequire } from "node:module";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const RUNTIME = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "..", "runtime");
 const imp = (rel) => import(pathToFileURL(path.join(RUNTIME, rel)).href);
+// The memory package, through its exports map (runtime/ holds node_modules, not bench/).
+const pkg = (sub) => import(pathToFileURL(createRequire(path.join(RUNTIME, "package.json")).resolve(`agent-daemon-memory/${sub}`)).href);
 
 export const name = "ad";
 export const rulesFile = "AGENTS.md";
@@ -155,8 +158,13 @@ export async function captured(ctx, { cwd, text }) {
  * does with a token from the user's own terminal.
  */
 export async function review(ctx, { cwd }) {
-  const { drainJournal } = await imp("src/hooks/journal-drain.mjs");
-  await drainJournal({ cwd });
+  // The package's session.start step drains the journal (ad's own copy of the drain is gone).
+  const { dispatchHook, closeHooks } = await pkg("hooks");
+  try {
+    await dispatchHook("session.start", { cwd, session_id: "bench-review", source: "startup", hook_event_name: "SessionStart" }, { host: "claude", memoryOnly: true });
+  } finally {
+    await closeHooks();
+  }
   const { acceptAllPending } = await imp("testkit/memory-trust.mjs");
   const ep = await imp("src/memory/episodic.mjs");
   try {
