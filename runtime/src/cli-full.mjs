@@ -423,6 +423,12 @@ async function cmdInit({ cwd = process.cwd(), dryRun = false, verbose = false, y
     actions.push(`${replaced ? "↻" : "+"} ${hookPlan.routes.length} hook route(s) in ~/.claude/settings.json through the dispatcher (${summary})${replaced ? `, replacing ${replaced} older ad hook entr${replaced === 1 ? "y" : "ies"}` : ""}`);
   }
 
+  // The package's own routes (session-end learning loop: Stop, SessionEnd marker, PreCompact; the
+  // verify recorder when on) are not ad's: its launcher serves them, from `ad memory setup`,
+  // which init offers at its end (offerMemorySetup).
+  const pkgMissing = (await packageRoutesState()).missing;
+  if (pkgMissing.length) actions.push(`+ the memory package's own hooks, through its launcher (ad memory setup, offered at the end): ${pkgMissing.map((m) => `${m.hostEvent} (${m.what})`).join("; ")}`);
+
   // Resolve which skills to install — modes:
   //   manual  → profile manifest only (legacy behaviour)
   //   minimal → stack-skill-map.json `always` block only
@@ -944,6 +950,7 @@ Session logs:
                                          "log tokens" / "close session" / "new session" triggers.
 
 ${memoryStatus}`);
+  if (!dryRun) await offerMemorySetup({ yes });
   if (!dryRun) await offerMemoryInstall({ yes });
   return 0;
 }
@@ -989,6 +996,40 @@ async function adoptLegacyEntries({ settingsPath, hookPath, dryRun }) {
   if (row?.refused) return { blocked: true, note: `${what} unchanged: ${row.refused}` };
   if (!row?.written) return {};
   return { written: true, note: `${what} adopted: memory steps run from the package's launcher, ad's steps from --ad-only entries${row.backup ? ` (backup: ${row.backup})` : ""}` };
+}
+
+/** The package's own Claude Code routes this machine runs and lacks: { installed, missing } (never throws). */
+async function packageRoutesState() {
+  try {
+    const { memory } = await import("./memory-api.mjs");
+    const { packageRoutes, verifyRecorderOn } = await import("./memory-hooks-state.mjs");
+    return packageRoutes(memory().install.entries({ host: "claude-code" }), { recorder: verifyRecorderOn() });
+  } catch {
+    return { installed: false, missing: [] };
+  }
+}
+
+// ad init's step before the MCP offer: the package's own hook routes (Stop, SessionEnd marker,
+// PreCompact, the verify recorder when on) that ad's dispatcher doesn't have. They come from the
+// package's `setup` (no setup API is exported), which skips any route whose steps ad's entries
+// already run, so nothing runs twice. Asked only in a terminal, default yes, once ad's own hooks
+// are in place; elsewhere (scripts, an agent's shell) only the hint.
+async function offerMemorySetup({ yes }) {
+  const { installed, missing } = await packageRoutesState();
+  if (!installed || !missing.length) return;
+  const list = missing.map((m) => m.hostEvent).join(", ");
+  if (!(process.stdin.isTTY && process.stdout.isTTY)) {
+    console.log(`\nThe memory package's own hooks (${list}) aren't installed, so no session-end learning or verify Stop check: ad memory setup --host claude-code`);
+    return;
+  }
+  if (!yes) {
+    const readline = await import("node:readline/promises");
+    const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
+    const a = (await rl.question(`\nAdd the memory package's own hooks (${list}: the session-end learning and verify's Stop check) to Claude Code (ad memory setup)? [Y/n] `)).trim().toLowerCase();
+    rl.close();
+    if (a && a !== "y" && a !== "yes") return;
+  }
+  await runMemoryCli(["setup", "--host", "claude-code"]);
 }
 
 // ad init's last step (P5.3): offer ad's memory server for Claude Code through the
@@ -1355,9 +1396,10 @@ async function cmdDoctor({ cwd = process.cwd(), tokens, limit, model } = {}) {
     const { API_VERSION } = await import(`${PRODUCT.package}/api`);
     checks.push({ name: "memory.package", ok: true, note: `${pkg.name} ${pkg.version} (API v${API_VERSION})` });
     const { memory } = await import("./memory-api.mjs");
-    const { memoryServing, servingRows } = await import("./memory-hooks-state.mjs");
+    const { memoryServing, servingRows, packageRouteRows } = await import("./memory-hooks-state.mjs");
     for (const [host, hostName] of [["claude-code", "Claude Code"], ["codex", "Codex"]]) {
-      for (const r of servingRows(memoryServing(memory().install.entries({ host })), { hostName })) checks.push(r);
+      const state = memoryServing(memory().install.entries({ host }));
+      for (const r of [...servingRows(state, { hostName }), ...packageRouteRows(state, { hostName })]) checks.push(r);
     }
   } catch (e) {
     checks.push({ name: "memory.package", ok: false, note: `${PRODUCT.package} couldn't be loaded (${e.message}): cd runtime && npm install` });

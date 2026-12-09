@@ -974,6 +974,12 @@
       "reason": "B1 stage 3: the memory.hooks doctor rows for the user's own Codex host (install.entries host id and source), not ad's engine"
     },
     {
+      "path": "runtime/test/init-package-routes.test.mjs",
+      "rules": ["A"],
+      "match": "host: \"codex\" \\}, \\{ hostName: \"Codex\"",
+      "reason": "memory.hooks.routes doctor row: only for Claude Code; the host id of the user's own Codex host (agent-daemon-memory's install.entries), not ad's engine"
+    },
+    {
       "path": "runtime/src/portability/import.mjs",
       "rules": ["A"],
       "match": "switch\\?\\.codex",

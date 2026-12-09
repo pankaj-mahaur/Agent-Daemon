@@ -1353,6 +1353,14 @@ For harness problems, the [`harness-troubleshoot`](../skills/daemon/harness-trou
 
 **Fix:** `cd runtime && npm install` in the ad checkout (or reinstall ad), then run `ad doctor`; the row clears 24 hours after the last failure. The notice itself is printed at most once a day.
 
+## 154. `ad doctor` says `memory.hooks.routes` is not installed
+
+**Symptom:** `ad doctor` shows `memory.hooks.routes (Claude Code)  not installed: Stop (...); SessionEnd (...); PreCompact (...)`, and a session ends with no wrap-up prompt and no verify done-claim check.
+
+**Cause:** those routes belong to the memory package, not to ad's own hooks, and only its launcher runs them. An install made before `ad init` offered them (or one where you answered no) has ad's hooks without them. `PostToolUse (verify's command recorder)` is listed only when `verify.recorder` is on.
+
+**Fix:** in your own terminal, run `ad init` (it offers the setup) or `ad memory setup --host claude-code`. Setup skips the routes ad already runs, so nothing runs twice. From an agent's shell it refuses, by design.
+
 ## Still stuck?
 
 Open an issue at the repo with:
