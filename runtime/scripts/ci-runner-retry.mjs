@@ -9,7 +9,7 @@
 //   - no-runner: queued ≥ --minutes with 0 jobs, or with a job still queued without a runner
 //   - waiting:   queued, but not for long enough yet
 //   - ok:        everything else
-// With --apply, a no-runner run of a PR or push (test.yml, skills-lint.yml) is cancelled
+// With --apply, a no-runner run of a PR or push (test.yml, skills-lint.yml, nightly.yml) is cancelled
 // and re-run (`gh run rerun`, or `--failed` when some jobs already ran), at most
 // MAX_ATTEMPTS times. A release run (engine-upgrade.yml) is never
 // re-run here: its macOS and other legs are required, and re-dispatching a release is

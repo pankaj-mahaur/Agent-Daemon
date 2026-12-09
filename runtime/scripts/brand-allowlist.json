@@ -707,7 +707,19 @@
       "reason": "release gate (b) for the Codex host: it starts the pinned binary (the Codex CLI) directly and speaks the protocol to it on purpose, as engine-real does"
     },
     {
-      "path": ".github/workflows/test.yml",
+      "path": "runtime/scripts/ci-local.mjs",
+      "rules": ["A"],
+      "match": "CODEX_HOME|\\.codex",
+      "reason": "ci:local points the engine's home variable at its throwaway home"
+    },
+    {
+      "path": "runtime/test/ci-local.test.mjs",
+      "rules": ["A"],
+      "match": "CODEX_HOME|\\.codex",
+      "reason": "ci:local points the engine's home variable at its throwaway home"
+    },
+    {
+      "path": ".github/workflows/nightly.yml",
       "rules": ["A"],
       "match": "Codex binary loading the installed entry|Codex loads the installed entry|memory-host-codex\\.test\\.mjs",
       "reason": "the CI step for the memory package's Codex host acceptance (gate b)"

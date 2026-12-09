@@ -1,0 +1,422 @@
+name: nightly
+
+# The slow part of CI, moved off the PR path: Windows and macOS test legs, the memory install
+# matrix, state export/import across OSes, the real engine, and the flows run. test.yml keeps the
+# fast set (lint, skills-lint, ubuntu node 22). Run it by hand from the Actions tab and pick an OS.
+# A failing night opens or updates one issue labelled `nightly-ci` that lists the failing jobs.
+
+on:
+  schedule:
+    - cron: "30 21 * * *"
+  workflow_dispatch:
+    inputs:
+      os:
+        description: "Which OS legs to run"
+        type: choice
+        options: [all, ubuntu, macos, windows]
+        default: all
+
+concurrency:
+  group: nightly
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  plan:
+    name: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      os: ${{ steps.pick.outputs.os }}
+      count: ${{ steps.pick.outputs.count }}
+    steps:
+      - name: Pick the OS legs
+        id: pick
+        env:
+          CHOICE: ${{ github.event_name == 'workflow_dispatch' && inputs.os || 'all' }}
+        run: |
+          case "$CHOICE" in
+            ubuntu)  os='["ubuntu-latest"]'; n=1 ;;
+            macos)   os='["macos-latest"]'; n=1 ;;
+            windows) os='["windows-latest"]'; n=1 ;;
+            *)       os='["ubuntu-latest","macos-latest","windows-latest"]'; n=3 ;;
+          esac
+          echo "os=$os" >> "$GITHUB_OUTPUT"
+          echo "count=$n" >> "$GITHUB_OUTPUT"
+
+  test:
+    name: ${{ matrix.os }} / node ${{ matrix.node }}
+    needs: plan
+    runs-on: ${{ matrix.os }}
+    # The suite takes ~10 min on Windows. A test file that never exits (an open handle,
+    # a pty left running) would otherwise hold the job for GitHub's 6-hour default.
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: ${{ fromJSON(needs.plan.outputs.os) }}
+        node: ["22"]
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js ${{ matrix.node }}
+        uses: actions/setup-node@v7
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+          cache-dependency-path: runtime/package-lock.json
+
+      - name: Install runtime deps
+        working-directory: runtime
+        run: npm ci
+
+      - name: Run test suite
+        working-directory: runtime
+        run: npm test
+
+      - name: Hook budgets (serial)
+        # The hook dispatcher's latency budgets (plan L2, 02 §3), measured alone so the suite's
+        # parallel load doesn't skew them, and what each event loads at start-up.
+        working-directory: runtime
+        env:
+          AD_HOOK_LATENCY: strict
+        run: node --test --test-concurrency=1 test/hook-latency.test.mjs test/startup.test.mjs
+
+      - name: Lint skills
+        run: node runtime/scripts/lint-skills.mjs
+
+      - name: Brand lint
+        run: node runtime/scripts/check-brand.mjs --strict --tracked
+        # The engine's name stays in its allowed zone (runtime/scripts/brand-allowlist.json; docs/testing.md).
+
+      - name: Doc links
+        run: node runtime/scripts/check-doc-links.mjs
+        # Every relative link in a tracked Markdown file points at a tracked file.
+
+      - name: agent-daemon-memory imports
+        working-directory: runtime
+        run: node scripts/check-memory-imports.mjs
+        # ad uses the memory package only through its exports map; the schema pin is in test/memory-dependency.test.mjs.
+
+      - name: Smoke `ad doctor`
+        run: node runtime/src/cli.mjs doctor || true
+        # Doctor reports missing optional things (e.g. claude CLI on CI) — that's
+        # expected. We just want to confirm the CLI parses and runs.
+
+      - name: Smoke `ad init --profile security --plan` (scratch dir)
+        shell: bash
+        run: |
+          set -e
+          SCRATCH=$(mktemp -d)
+          node runtime/src/cli.mjs init --profile security --plan --cwd "$SCRATCH"
+          rm -rf "$SCRATCH"
+
+      - name: Smoke skills-diff JSON shape
+        shell: bash
+        run: |
+          set -e
+          OUTPUT=$(node runtime/scripts/skills-diff.mjs --json)
+          echo "$OUTPUT" | node -e "
+            let d=''; process.stdin.on('data',c=>d+=c).on('end',()=>{
+              const j = JSON.parse(d);
+              if (typeof j.ours !== 'number') { console.error('missing ours'); process.exit(1); }
+              if (!Array.isArray(j['net-new'])) { console.error('missing net-new'); process.exit(1); }
+              console.log('shape OK', { ours: j.ours, ecc: j.ecc, netNew: j['net-new'].length });
+            });
+          "
+
+  memory-install:
+    # ad's memory code on node:sqlite (no native build), and the real
+    # Codex binary loading the installed entry (gate b). The package itself, its
+    # installer matrix and its build are tested and released from
+    # pankaj-mahaur/agent-daemon-memory.
+    name: memory install / ${{ matrix.os }} / node ${{ matrix.node }}
+    needs: plan
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: ${{ fromJSON(needs.plan.outputs.os) }}
+        node: ["22.16", "24"]
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js ${{ matrix.node }}
+        uses: actions/setup-node@v7
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+          cache-dependency-path: runtime/package-lock.json
+
+      - name: Install runtime deps
+        working-directory: runtime
+        run: npm ci
+
+      - name: Memory tests on node:sqlite
+        working-directory: runtime
+        shell: bash
+        env:
+          AD_SQLITE_DRIVER: "node:sqlite"
+        run: node --test --test-force-exit test/memory-*.test.mjs test/mcp-*.test.mjs test/episodic-progressive.test.mjs
+
+      - name: Codex loads the installed entry (gate b)
+        working-directory: runtime
+        env:
+          AD_REAL_ENGINE: "1"
+        run: node --test --test-force-exit test/memory-host-codex.test.mjs
+
+  engine-real:
+    # The real pinned engine binary against a mock model (runtime/testkit/mock-responses.mjs).
+    # continue-on-error while each platform's sandbox behaviour is being learned (docs/testing.md).
+    name: real engine / ${{ matrix.os }}
+    needs: plan
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        os: ${{ fromJSON(needs.plan.outputs.os) }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: runtime/package-lock.json
+
+      - name: Install runtime deps
+        working-directory: runtime
+        run: npm ci
+
+      # Ubuntu 24.04 runners block unprivileged user namespaces through AppArmor,
+      # which the engine's bubblewrap sandbox needs (docs/testing.md). Runner VMs are throwaway.
+      - name: Allow user namespaces for the Linux sandbox
+        if: runner.os == 'Linux'
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+
+      # engine-real: the protocol; engine-real-translate: a Chat provider through the gateway's
+      # translation (P6.1); tui-live: the FC3 script, the real ad tui in a pty;
+      # smoke-real: the correction benchmark's driver (hooks, capture, the lesson in session 2).
+      - name: Real engine vs mock model
+        working-directory: runtime
+        env:
+          AD_REAL_ENGINE: "1"
+        run: node --test --test-concurrency=1 --test-force-exit test/engine-real.test.mjs test/engine-real-translate.test.mjs test/tui-live.test.mjs ../bench/correction-bench/test/smoke-real.test.mjs
+
+  portability-export:
+    # P7.3 OS pairs: each OS exports a fixture project (runtime/scripts/portability-fixture.mjs);
+    # portability-import brings every other OS's bundle in. No secrets: throwaway homes only.
+    name: state export / ${{ matrix.os }}
+    needs: plan
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        os: ${{ fromJSON(needs.plan.outputs.os) }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: runtime/package-lock.json
+
+      - name: Install runtime deps
+        working-directory: runtime
+        run: npm ci
+
+      - name: Export the fixture project
+        shell: bash
+        run: |
+          mkdir -p bundles
+          node runtime/scripts/portability-fixture.mjs export "bundles/${{ runner.os }}.adstate"
+
+      - name: Upload the bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: adstate-${{ runner.os }}
+          path: bundles/
+          retention-days: 3
+
+  portability-import:
+    name: state import / ${{ matrix.os }}
+    needs: [plan, portability-export]
+    if: needs.plan.outputs.count != '1'
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        os: ${{ fromJSON(needs.plan.outputs.os) }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: runtime/package-lock.json
+
+      - name: Install runtime deps
+        working-directory: runtime
+        run: npm ci
+
+      - name: Download every bundle
+        uses: actions/download-artifact@v4
+        with:
+          pattern: adstate-*
+          path: bundles
+          merge-multiple: true
+
+      # The other two OSes' bundles: all six directed pairs across the matrix.
+      - name: Import the other OSes' bundles
+        shell: bash
+        run: |
+          others=$(ls bundles/*.adstate | grep -v "/${{ runner.os }}.adstate$")
+          test -n "$others"
+          node runtime/scripts/portability-fixture.mjs import $others
+
+  flows-run:
+    # Flows run mechanics (flows plan O21: required before part F1b). tools/spikes/flows/s-run.sh
+    # runs the snapshot / verify / apply / undo git sequences on throwaway fixture repos (HOME and
+    # git's global config point into its scratch folder). "sandboxed" runs the same script through
+    # Claude Code's Bash tool with the sandbox on (Seatbelt on macOS), main thread and workflow
+    # agent, against the spike's local mock of the Messages API: a fake key, no secrets, no model.
+    # Separate from the main matrix (docs/testing.md). macOS plain is the blocking leg; the
+    # others are informational (continue-on-error per matrix entry) until flows part F1b
+    # meets these requirements:
+    #   - macOS sandboxed: Claude Code's sandbox (Seatbelt) denies writes to .git/config even
+    #     inside the project ("could not lock config file ... Operation not permitted"), so a
+    #     sandboxed run can't `git config` or `git init` a repo that writes config: pass
+    #     settings with -c / GIT_CONFIG_* instead.
+    #   - Windows "base: symlink stored as link": core.symlinks=false checks a symlink out as a
+    #     plain file, so the snapshot stores it as a blob (100644), not a link (120000).
+    #   - Windows "round: mode change in run.diff": core.filemode=false drops a run's chmod +x.
+    name: flows run / ${{ matrix.os }} ${{ matrix.mode }}
+    needs: plan
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    continue-on-error: ${{ !(matrix.os == 'macos-latest' && matrix.mode == 'plain') }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: ${{ fromJSON(needs.plan.outputs.os) }}
+        mode: [plain, sandboxed]
+        exclude:
+          # Only the three legs the flows plan names: macOS plain and sandboxed, Windows plain.
+          - { os: ubuntu-latest, mode: plain }
+          - { os: ubuntu-latest, mode: sandboxed }
+          - { os: windows-latest, mode: sandboxed }
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      # Git Bash on Windows (shell: bash); the scratch root goes under RUNNER_TEMP, outside the checkout.
+      - name: s-run.sh (plain)
+        if: matrix.mode == 'plain'
+        shell: bash
+        run: |
+          root="$RUNNER_TEMP/s-run"
+          if command -v cygpath >/dev/null; then root="$(cygpath -u "$root")"; fi
+          bash tools/spikes/flows/s-run.sh "$root"
+
+      - name: Setup Node.js 22
+        if: matrix.mode == 'sandboxed'
+        uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+
+      # Pinned: the version the F0 spike ran (flows plan 08 §10 needs >= 2.1.332).
+      - name: Install Claude Code
+        if: matrix.mode == 'sandboxed'
+        run: npm install -g @anthropic-ai/claude-code@2.1.332
+
+      # Passes only if both scenarios exit 0 with the sandbox on, the probe write outside the
+      # project is blocked (so the sandbox was live), and s-run.sh passed every check in both.
+      - name: s-run.sh through the sandboxed Bash tool
+        if: matrix.mode == 'sandboxed'
+        shell: bash
+        env:
+          SPIKE_ROOT: ${{ runner.temp }}/flows-spikes
+        run: |
+          out="$(node tools/spikes/flows/run.mjs tools/spikes/flows/s-run-sandbox.mjs all)"
+          printf '%s\n' "$out"
+          fail() { echo "::error::$1"; exit 1; }
+          [ "$(grep -cE '^== run-sandboxed-(main|workflow): exit 0,' <<<"$out")" = 2 ] || fail "a scenario didn't exit 0"
+          grep -q 'sandbox_enabled=true' <<<"$out" || fail "the sandbox was not enabled"
+          grep -q 'PROBE-BLOCKED' <<<"$out" && ! grep -q 'PROBE-WROTE' <<<"$out" || fail "the probe write outside the project wasn't blocked"
+          [ "$(grep -oE 'S-RUN: [0-9]+ passed, 0 failed' <<<"$out" | wc -l | tr -d ' ')" = 2 ] || fail "s-run.sh didn't pass every check in both scenarios"
+          ! grep -qE '(^|[^-])FAIL ' <<<"$out" || fail "a check failed"
+
+  report:
+    # One issue for the night, not one per failing job. Only this job may write issues.
+    # failure() is true when a leg above failed; a cancelled run (ci-runner-retry re-runs one
+    # that waited for a runner) opens nothing.
+    name: report failures
+    needs: [test, memory-install, engine-real, portability-export, portability-import, flows-run]
+    if: ${{ failure() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: read
+      issues: write
+    steps:
+      - name: Open or update the nightly-ci issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          SHA: ${{ github.sha }}
+        run: |
+          set -eu
+          # Jobs that failed, newest attempt. engine-real, and the flows legs other than macOS
+          # plain, are continue-on-error (docs/testing.md): they are listed apart as non-blocking.
+          gh api "repos/$GH_REPO/actions/runs/$RUN_ID/jobs?per_page=100&filter=latest" --paginate \
+            --jq '.jobs[] | select(.conclusion == "failure") | select(.name != "report failures") | .name + "\t" + .html_url' > failed.tsv
+          if [ ! -s failed.tsv ]; then echo "no failed job found"; exit 0; fi
+          blocking=$(grep -vE '^(real engine / |flows run / (macos-latest sandboxed|windows-latest))' failed.tsv | awk -F'\t' '{print "- [" $1 "](" $2 ")"}' || true)
+          informational=$(grep -E '^(real engine / |flows run / (macos-latest sandboxed|windows-latest))' failed.tsv | awk -F'\t' '{print "- [" $1 "](" $2 ")"}' || true)
+          {
+            echo "The nightly run [#$RUN_ID]($RUN_URL) failed on \`${SHA:0:8}\`."
+            echo
+            echo "Failing jobs:"
+            echo "${blocking:-_none_}"
+            if [ -n "$informational" ]; then
+              echo
+              echo "Failing jobs that do not block (continue-on-error):"
+              echo "$informational"
+            fi
+            echo
+            echo "Read each failing test with \`gh run view $RUN_ID --log-failed\`. This issue is updated by each failing night and can be closed when the night is green again."
+          } > body.md
+          gh label create nightly-ci --color B60205 --description "A nightly CI run failed" 2>/dev/null || true
+          num=$(gh issue list --label nightly-ci --state open --limit 1 --json number --jq '.[0].number // empty')
+          if [ -n "$num" ]; then
+            gh issue edit "$num" --body-file body.md
+            gh issue comment "$num" --body "Failed again: $RUN_URL"
+          else
+            gh issue create --title "Nightly CI is failing" --label nightly-ci --body-file body.md
+          fi

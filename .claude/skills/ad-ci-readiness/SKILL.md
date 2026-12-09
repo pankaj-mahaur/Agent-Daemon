@@ -1,6 +1,6 @@
 ---
 name: ad-ci-readiness
-description: Use in the Agent Daemon repo before pushing to an open PR, before a release, and whenever CI fails — "CI check karo", "run CI locally", "check the CI/CD before pushing", "CI fail kyun hua", "is it production ready", "production readiness", "ready to merge?", "release readiness", "PR green hai?". Mirrors .github/workflows/test.yml on this machine plus a Linux container leg, reads the PR's CI (the real-engine job is non-blocking: read it per test), and runs the production-readiness checklist before a release.
+description: Use in the Agent Daemon repo before pushing to an open PR, before a release, and whenever CI fails — "CI check karo", "run CI locally", "check the CI/CD before pushing", "CI fail kyun hua", "is it production ready", "production readiness", "ready to merge?", "release readiness", "PR green hai?". Runs `npm run ci:local` (the gate before every push) on this machine plus a Linux container leg, reads the PR's CI (the real-engine job is non-blocking: read it per test), and runs the production-readiness checklist before a release.
 license: MIT
 metadata:
   author: agent-daemon
@@ -12,7 +12,7 @@ disable-model-invocation: false
 
 # CI locally, CI read properly, release readiness
 
-CI runs on pull requests to `main` (and pushes to `main`) only. A feature branch's tests therefore meet the three runners for the first time when the PR opens. On the 2.2.0 PR that surfaced two new live tests that failed only on CI runners (a wrapped macOS path, Linux's sandbox PID namespace) and a unit-test timing flake on Windows. Running the pipeline locally first, on two OSes, and reading CI per test turns those into fixes before the push instead of red runs after it.
+GitHub runs only the lints on a pull request or push to `main` (`test.yml`: `lint`, plus `skills-lint.yml`). The tests run on your machine: `npm run ci:local` is the gate, before every push or PR. The full OS matrix (the old `test.yml` jobs) runs nightly from `nightly.yml`, so a feature branch's tests meet macOS and Windows only after the merge, or when you dispatch `nightly` by hand with an `os` choice. Before this split, a branch's tests met the three runners for the first time when the PR opened. On the 2.2.0 PR that surfaced two new live tests that failed only on CI runners (a wrapped macOS path, Linux's sandbox PID namespace) and a unit-test timing flake on Windows. Running the pipeline locally first, on two OSes, and reading CI per test turns those into fixes before the push instead of red runs after it.
 
 It complements `ad-pre-push`: that one syncs docs, CHANGELOG, skills, memory and hygiene before every push. This one proves the code is ready (CI and release). Run `ad-pre-push` too.
 
@@ -24,9 +24,17 @@ It complements `ad-pre-push`: that one syncs docs, CHANGELOG, skills, memory and
 
 ## Procedure
 
-### 1. Mirror the CI job on this machine
+### 1. Run the gate on this machine
 
-`test.yml`'s `test` job, step by step, from the repo root:
+```bash
+cd runtime && npm run ci:local               # lint, skills lint, doc links, brand lint, memory imports, the whole suite in parallel; exit 1 on any failure
+npm run ci:local -- --quick                  # only the changed test files vs origin/main plus dependents by name
+npm run ci:local -- --file <pattern>         # one test file or a few (`*` is a wildcard)
+```
+
+In an agent's shell (`AD_TOOL_SHELL=1`) it skips the seam tests that refuse to run there and prints how many: run them in your own terminal, or the nightly covers them. Never unset `AD_TOOL_SHELL`.
+
+The same steps one by one (the old `test.yml` `test` job), from the repo root:
 
 ```bash
 cd runtime && npm test                       # npm ci only if the lockfile changed: it wipes node_modules, and the global `ad` is npm-linked here
@@ -60,7 +68,9 @@ git archive --format=tar HEAD | MSYS_NO_PATHCONV=1 docker run --rm -i \
 - It re-runs any test file that failed to load on its own, to show why.
 - It doesn't run the real-engine job: Codex's sandbox needs privileges a plain container lacks.
 
-### 3. Read the PR's CI per test
+### 3. Read the PR's CI, and the nightly, per test
+
+A PR's checks are only `lint` and `skills-lint`. The nightly (`nightly.yml`, 21:30 UTC) holds the tests: a failing night opens or updates the issue labelled `nightly-ci`, which links each failing job (`gh issue list --label nightly-ci`). Dispatch it for one OS with `gh workflow run nightly.yml -f os=windows`.
 
 ```bash
 gh run list --branch <branch> --limit 6 --json databaseId,headSha,status,conclusion,name
