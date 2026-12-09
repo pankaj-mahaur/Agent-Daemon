@@ -392,6 +392,55 @@ export const selfProtectTriggered = (input) => {
 /** A strong trigger in the call's text (or raw payload text). */
 export const strongTrigger = (text) => STRONG.test(String(text ?? "").replace(/["'\\^`]/g, ""));
 
+// A write or run signal in text the shell parser did not read whole (a command over the parser's
+// size limit, or too tangled): a redirection, a program that writes, edits, unpacks or fetches
+// into a file, or one that runs code (a shell, eval, source, a decoder piped into one, an
+// interpreter, xargs, awk). Wide on purpose: this verdict only asks.
+const RUN_WORDS = [
+  "tee", "mv", "cp", "ln", "dd", "install", "truncate", "rsync", "rm", "rmdir", "unlink", "shred", "touch", "mkdir", "chmod", "chown", "jq", "perl", "ruby", "php", "lua", "python[\\d.]*", "node", "nodejs", "bun", "deno",
+  "sh", "bash", "zsh", "dash", "ksh", "fish", "csh", "tcsh", "eval", "exec", "source", "base64", "xxd", "xargs", "awk", "gawk", "mawk", "patch", "sponge", "ed", "ex", "unzip", "gunzip", "bunzip2", "7z", "cpio", "script",
+  "set-content", "add-content", "out-file", "move-item", "copy-item", "new-item", "remove-item", "invoke-expression", "iex",
+  "powershell", "pwsh", "make", "npx", "nohup", "split", "scp", "tclsh",
+];
+const WRITE_OP = new RegExp(
+  [
+    String.raw`>(?!\s*&\s*\d)(?!\s*/dev/(?:null|std(?:out|err))\b)`,
+    String.raw`(?<![\w.-])(?:${RUN_WORDS.join("|")})(?![\w-])`,
+    String.raw`(?:^|[\s;&|(])\.\s+\S`,
+    String.raw`(?<![\w-])sed\b[^;&|\n]*\s(?:-[A-Za-z]*i|--in-place)`,
+    String.raw`(?<![\w-])tar\s+-?[A-Za-z]*x`,
+    String.raw`(?<![\w-])git\s+(?:-\S+\s+)*(?:checkout|restore|apply|am|reset|clean|stash|merge|pull|rebase|cherry-pick|switch|read-tree|update-index)\b`,
+    String.raw`(?<![\w-])curl\b[^;&|\n]*\s(?:-[A-Za-z]*[oO]\b|--output|--remote-name)`,
+    String.raw`(?<![\w-])wget\b[^;&|\n]*\s(?:-[A-Za-z]*[OP]\b|--output-document|--directory-prefix)`,
+    String.raw`(?<![\w-])sort\b[^;&|\n]*\s(?:-[A-Za-z]*o\b|--output)`,
+    String.raw`(?<![\w-])openssl\b[^;&|\n]*\s-(?:out|outform|keyout)\b`,
+    String.raw`(?<![\w-])gpg2?\b[^;&|\n]*\s(?:-[A-Za-z]*o\b|--output)`,
+    String.raw`(?<![\w-])(?:vim?|nvim|view)\b[^;&|\n]*\s-(?:es|Es|s|S|c)\b`,
+    String.raw`(?<![\w-])emacs\b[^;&|\n]*\s--?batch`,
+    String.raw`(?<![\w-])(?:npm|pnpm|yarn|bun)\s+(?:-\S+\s+)*(?:run|run-script|exec|x|dlx)\b`,
+    String.raw`(?<![\w-])env\s+(?:\S+\s+)*(?:-[A-Za-z]*S|--split-string)`,
+    String.raw`(?<![\w-])sed\b[^\n]*(?:/[gpiIm0-9]*[we][gpiIm0-9]*(?=['"\s;}]|$)|[0-9$;{}'"\s]w\s*\S)`,
+    String.raw`\$\([^)]*(?<![\w-])rev(?![\w-])|\x60[^\x60]*(?<![\w-])rev(?![\w-])`,
+    String.raw`printf\s+(?:-\w+\s+)?["']?[^|;&\n]{0,200}\\[xu0-7]`,
+    String.raw`\$'[^']*\\[xu0-7]`,
+  ].join("|"),
+  "i",
+);
+/**
+ * What to do with text the shell parser did not read whole, or a check ran out of budget on:
+ * "deny" when it names anything protected (the strong words, or the state and host-config names
+ * that select self-protection's weak triggers); else "ask" when any write or run signal shows
+ * (WRITE_OP; the user can approve a legitimate long command); else null (a long read-only
+ * command is not a bypass, so it stays a fail-open).
+ * @returns {"deny"|"ask"|null}
+ */
+export const unreadTextVerdict = (text) => {
+  const raw = String(text ?? "");
+  const flat = raw.replace(/["'\\^`]/g, "");
+  if (STRONG.test(flat) || STATE_TRIGGER.test(raw) || STATE_TRIGGER.test(flat)) return "deny";
+  return WRITE_OP.test(raw) || WRITE_OP.test(flat) ? "ask" : null;
+};
+
 /** The decision self-protection prints: the model is told to tell the user; nothing lowering is named (S4). */
 export function selfProtectDecision(sp, input, host = "claude") {
   return toolDecision(sp.decision, {

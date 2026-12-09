@@ -564,7 +564,7 @@ export class Engine extends EventEmitter {
     // The engine process runs in a neutral folder outside every project, so
     // nothing under the user's home loads at start-up (P0.2a); opts.cwd is only
     // the default folder of new threads.
-    this.launch = this.opts.launch ?? launchDir();
+    this.launch = this.opts.launch ?? launchDir(this.opts.launchRoot ? { adRoot: this.opts.launchRoot } : undefined);
     this.#server = new CodexAppServer({
       command: this.opts.command,
       cwd: this.launch.dir,

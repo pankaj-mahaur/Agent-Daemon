@@ -10,6 +10,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { adRoot } from "../ad-root.mjs";
+import { appendFileNoFollow, lstatOrNull, writeFileNoFollow } from "../stamp.mjs";
 
 const MAX_BYTES = 256 * 1024;
 
@@ -20,14 +21,16 @@ export function hookLog(event, message, { root = adRoot(), now = new Date() } = 
   try {
     const file = hookLogPath(root);
     fs.mkdirSync(path.dirname(file), { recursive: true });
-    const st = fs.statSync(file, { throwIfNoEntry: false });
+    // (A link at the log's path is never written through; the log is skipped.)
+    const st = lstatOrNull(file);
+    if (st && !st.isFile()) return;
     if (st && st.size > MAX_BYTES) {
       const text = fs.readFileSync(file, "utf8");
       const half = text.slice(Math.floor(text.length / 2));
-      fs.writeFileSync(file, half.slice(half.indexOf("\n") + 1));
+      writeFileNoFollow(file, half.slice(half.indexOf("\n") + 1));
     }
     const clean = String(message ?? "").replace(/\s+/g, " ").trim().slice(0, 300);
-    fs.appendFileSync(file, `${now.toISOString()} ${String(event || "hook").slice(0, 40)} ${clean}\n`);
+    appendFileNoFollow(file, `${now.toISOString()} ${String(event || "hook").slice(0, 40)} ${clean}\n`);
   } catch {
     // The log is a convenience: a hook never fails because of it.
   }
@@ -95,16 +98,18 @@ export function recentPackageFailures({ root = adRoot(), now = Date.now(), windo
 
 /**
  * Whether to tell the user now: true at most once in `everyMs` (default 24 h), recorded in a
- * marker file next to the hook log. Best-effort: a marker that can't be written means no notice.
+ * marker file next to the hook log, written without following a link. Best-effort: a marker
+ * that can't be written (or is a link) means no notice.
  */
 export function noticeDue(name, { root = adRoot(), now = Date.now(), everyMs = 24 * 3_600_000 } = {}) {
   try {
     const marker = path.join(root, "hooks", `${name}.notice`);
-    const st = fs.statSync(marker, { throwIfNoEntry: false });
+    // (lstat: a link planted at the marker is refused, never followed or written through.)
+    const st = lstatOrNull(marker);
+    if (st && !st.isFile()) return false;
     if (st && now - st.mtimeMs < everyMs && st.mtimeMs <= now) return false;
     fs.mkdirSync(path.dirname(marker), { recursive: true });
-    fs.writeFileSync(marker, new Date(now).toISOString() + "\n");
-    return true;
+    return writeFileNoFollow(marker, new Date(now).toISOString() + "\n");
   } catch {
     return false;
   }

@@ -1332,7 +1332,7 @@ async function cmdDoctor({ cwd = process.cwd(), tokens, limit, model } = {}) {
           checks.push({ name: "episodic DB", ok: true, note: `${stats.dbPath} — ${total} rows total` });
           skillExecutionCount = stats.counts.skill_executions;
         }
-        else if (stats.error) checks.push({ name: "episodic DB", ok: false, note: `didn't open: ${stats.error} (a corrupt, locked or newer-than-this-ad store file; the driver itself is fine)` });
+        else if (stats.error) checks.push({ name: "episodic DB", ok: false, note: `didn't open: ${(await import("./memory-api.mjs")).shortPaths(stats.error)} (a corrupt, locked or newer-than-this-ad store file; the driver itself is fine)` });
       } catch { /* DB not yet created — fine */ }
     } else {
       checks.push({ name: "SQLite driver (episodic memory)", ok: false, note: driver.error || "not installed (cd runtime && npm install)" });
@@ -2040,7 +2040,7 @@ async function cmdViewer(opts) {
 
   if (data.driver === false) {
     console.error(data.error
-      ? `agent-daemon: the memory store didn't open (${data.error}); run ad doctor — wrote a placeholder viewer`
+      ? `agent-daemon: the memory store didn't open (${(await import("./memory-api.mjs")).shortPaths(data.error)}); run ad doctor — wrote a placeholder viewer`
       : "agent-daemon: better-sqlite3 not installed — wrote a placeholder viewer");
   }
   console.log(`agent-daemon: viewer → ${outPath}`);

@@ -44,7 +44,7 @@ by hand if absent).
 - exit checkpoint: `FLOW release-flow 3/3 reviewed: <findings>`
 
 ### The memory package and host plugins (agent-daemon only)
-`agent-daemon-memory` (the npm package, the host plugins, its MCP Registry entry) is built, tested and released from its own repository, pankaj-mahaur/agent-daemon-memory, by that repo's own release workflow and release notes. ad only depends on it, a semver range in `runtime/package.json` (`^3.4.0-0` while the package is in beta): moving ad to a new package release is a normal ad change (bump the range, `npm install` in `runtime/`, run the full suite), never a publish from this repo.
+`agent-daemon-memory` (the npm package, the host plugins, its MCP Registry entry) is built, tested and released from its own repository, pankaj-mahaur/agent-daemon-memory, by that repo's own release workflow and release notes. ad only depends on it, an exact version in `runtime/package.json` (`3.4.0`, no `^` or `~`, so a newer package release can never replace the checks ad pins without an ad change; `runtime/test/memory-dependency.test.mjs` fails on a range): moving ad to a new package release is a normal ad change (change the pin, `npm install` in `runtime/` so `package-lock.json` follows, run the full suite), never a publish from this repo.
 
 ### Release checks, every release (agent-daemon only)
 - `node --test runtime/test/launch-checks.test.mjs runtime/test/support-matrix.test.mjs`: privacy and security pages, MIT in `runtime/package.json`, no analytics, and no matrix row that overstates its evidence.

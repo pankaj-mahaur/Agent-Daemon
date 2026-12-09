@@ -576,15 +576,17 @@ test("a temp launch folder (ad's root inside a project) is removed when the engi
   const root = mkdtempSync(join(tmpdir(), "ad-facade-launch-"));
   const saved = { AD_ROOT: process.env.AD_ROOT, TMPDIR: process.env.TMPDIR, HOME: process.env.HOME };
   mkdirSync(join(root, "proj", ".git"), { recursive: true });
+  // ad's root inside a project: a root folder in the work tree, named to the engine directly (an AD_ROOT
+  // there is ignored, and a HOME there is replaced by the system's, so neither can place it).
   mkdirSync(join(root, "h"));
-  process.env.HOME = join(root, "h"); // a faked home: ad's root is AD_ROOT, not a per-test folder
+  process.env.HOME = join(root, "h"); // a faked home
   writeFileSync(join(root, "proj", ".git", "HEAD"), "ref: refs/heads/main\n");
   mkdirSync(join(root, "tmp"));
-  process.env.AD_ROOT = join(root, "proj", "ad");
+  delete process.env.AD_ROOT;
   process.env.TMPDIR = join(root, "tmp");
   let engine;
   try {
-    engine = await createEngine({ home: join(root, "home"), command });
+    engine = await createEngine({ home: join(root, "home"), command, launchRoot: join(root, "proj", "ad") });
     assert.equal(engine.launch.mode, "temp");
     assert.ok(existsSync(engine.launch.dir));
     const exited = new Promise((r) => engine.once("exit", r));
