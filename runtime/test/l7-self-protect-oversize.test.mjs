@@ -114,6 +114,30 @@ test("over the limit, a write or run signal with no protected target asks: redir
     "printf '\\x41' > f",
     "source ./x",
     ". ./x",
+    "sort -o f f",
+    "sort -ro f f",
+    "sort --output=f f",
+    "openssl enc -aes-256-cbc -in a -out f",
+    "gpg -o f -d x",
+    "gpg --output f -d x",
+    "powershell -c x",
+    "pwsh x.ps1",
+    "vim -es f",
+    "ex f",
+    "emacs --batch -l x.el",
+    "make x",
+    "npx y",
+    "npm run x",
+    "npm exec y",
+    "nohup x",
+    "env -S 'sh -c x'",
+    "split -l 10 f",
+    "sed 's/a/b/w out' f",
+    "sed -n '/x/w out' f",
+    "sed 's/a/b/e' f",
+    "scp a h:b",
+    "echo $(echo x | rev)",
+    "tclsh x.tcl",
   ]) {
     const got = judge(pad + tail);
     assert.equal(got?.decision, "ask", tail);
@@ -123,7 +147,7 @@ test("over the limit, a write or run signal with no protected target asks: redir
 
 test("over the limit with no protected target and no write or run signal stays open (read-only long commands)", () => {
   const pad = spaces(70_000);
-  for (const tail of ["echo hi", "ls -la", "ls -la 2>&1", "cat a | grep b 2>/dev/null", "git status", "git log --oneline -5", "grep -rn teapot .", "cat notes.txt | wc -l", "diff a b"]) {
+  for (const tail of ["echo hi", "ls -la", "ls -la 2>&1", "cat a | grep b 2>/dev/null", "git status", "git log --oneline -5", "grep -rn teapot .", "cat notes.txt | wc -l", "diff a b", "sort f", "sed -n 5p f", "sed s/a/b/g f", "openssl x509 -text -in f", "gpg --list-keys", "npm test"]) {
     assert.equal(judge(pad + tail), null, tail);
   }
 });

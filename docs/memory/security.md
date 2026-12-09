@@ -125,7 +125,10 @@ Neither can switch ad's checks off:
 - **`AD_ROOT`.** An `AD_ROOT` inside the project, the working folder or any git work tree is
   ignored (judged against the system's home, not `HOME`, which a repo can also set); ad uses
   `~/.agent-daemon` and prints one line saying so, at most once a day. Set it to a folder outside
-  your projects.
+  your projects. A `HOME` a repo moved into a git work tree or the project is replaced by the
+  system's home for ad's state folder too, with or without `AD_ROOT`. A git work tree of your own
+  inside your home folder (a dotfiles repo such as `~/dotfiles/claude`, owned by you) is not
+  treated as a repo's, unless it is, or holds, the project or the working folder.
 - **Long commands.** A shell command over 64 KB that names a protected file is stopped, and one
   that writes or runs code is asked about, not waved through ([rules](rules.md#self-protection)).
 - **A broken package, or its launcher.** ad's own self-protection runs on every tool call, beside

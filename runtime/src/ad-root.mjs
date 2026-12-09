@@ -48,12 +48,30 @@ export function trustedHome({ homedir = os.homedir } = {}) {
   return homedir();
 }
 
-/** Where a folder sits that a repo could have brought: inside a guarded folder, or a git work tree (null: neither). */
-function plantedZone(p, { guards, trusted }) {
-  for (const g of guards) if (within(p, g)) return "inside the project or working folder";
+const ownedByMe = (d) => {
+  try {
+    const uid = process.getuid?.();
+    return uid === undefined || fs.statSync(d).uid === uid;
+  } catch {
+    return false;
+  }
+};
+/**
+ * A git work tree in the user's own home folder, owned by the user, that is not (and does not
+ * hold) the project or the working folder: a dotfiles repo (`~/dotfiles/claude`), not a clone a
+ * session was started in. Its folders are the user's.
+ */
+const dotfilesTree = (root, { guards, trusted }) => Boolean(trusted) && foldCase(root) !== foldCase(trusted) && within(root, trusted) && ownedByMe(root) && !guards.some((g) => within(g, root));
+
+/**
+ * Where a folder sits that a repo could have brought: inside a guarded folder (`containGuards`, the
+ * project and working folder), or a git work tree other than the user's own dotfiles tree (null: neither).
+ */
+function plantedZone(p, { guards, containGuards = guards, trusted }) {
+  for (const g of containGuards) if (within(p, g)) return "inside the project or working folder";
   for (let cur = p, i = 0; i < 64; i++) {
     if (trusted && foldCase(cur) === foldCase(trusted)) break;
-    if (fs.existsSync(path.join(cur, ".git"))) return "inside a git work tree";
+    if (fs.existsSync(path.join(cur, ".git")) && !dotfilesTree(cur, { guards, trusted })) return "inside a git work tree";
     const up = path.dirname(cur);
     if (up === cur) break;
     cur = up;
@@ -66,6 +84,7 @@ let noticed = false;
 /** Forget what adRoot() and plantable() remembered (tests that create a repo around a folder they already asked about). */
 export function clearAdRootCache() {
   planted.clear();
+  homeChecked.clear();
   noticed = false;
 }
 
@@ -99,16 +118,25 @@ function zones({ env, cwd, extra, trusted }) {
   return { guards, trusted: trustedReal };
 }
 
+const homeChecked = new Map();
 /**
- * The HOME variable names a folder that is not the system's home and sits in a git work tree or
- * inside the project (CLAUDE_PROJECT_DIR): a repo set it, so "the home folder" is the repo's.
- * (The working folder is not counted: a shell may legitimately sit in a scratch HOME.)
+ * The HOME variable names a folder that is not the system's home and sits in a git work tree
+ * (other than the user's own dotfiles tree) or inside the project (CLAUDE_PROJECT_DIR): a repo set
+ * it, so "the home folder" is the repo's. (The working folder is not counted as holding it: a shell
+ * may legitimately sit in a scratch HOME; it only decides which git trees are the user's own.)
+ * Cached per process.
  */
-export function homePlanted(home, { env = process.env, trusted = trustedHome() } = {}) {
+export function homePlanted(home, { env = process.env, cwd = process.cwd(), trusted = trustedHome() } = {}) {
   if (!home) return false;
-  const z = zones({ env, cwd: "", extra: [], trusted });
+  const key = [home, env.CLAUDE_PROJECT_DIR ?? "", cwd, trusted].join("\0");
+  if (homeChecked.has(key)) return homeChecked.get(key);
+  const z = zones({ env, cwd, extra: [], trusted });
+  const project = env.CLAUDE_PROJECT_DIR && path.isAbsolute(env.CLAUDE_PROJECT_DIR) ? [realDeepest(path.resolve(env.CLAUDE_PROJECT_DIR))].filter((g) => !(z.trusted && within(z.trusted, g))) : [];
   const h = realDeepest(path.resolve(home));
-  return foldCase(h) !== foldCase(z.trusted ?? "") && plantedZone(h, z) !== null;
+  const hit = foldCase(h) !== foldCase(z.trusted ?? "") && plantedZone(h, { ...z, containGuards: project }) !== null;
+  if (homeChecked.size > 500) homeChecked.clear();
+  homeChecked.set(key, hit);
+  return hit;
 }
 
 /** One stderr line, once per process and once a day (a stamp in the fallback root), naming the AD_ROOT that was ignored. */
@@ -137,15 +165,15 @@ function ignoredNotice(override, why, fallback, stderr) {
 export function adRoot({ env = process.env, homedir = os.homedir, cwd = process.cwd(), trusted, stderr = process.stderr } = {}) {
   const override = env.AD_ROOT;
   const home = homedir();
-  let fallback = path.join(home, ".agent-daemon");
+  const t = trusted ?? trustedHome({ homedir });
+  // A HOME a repo moved (into a git work tree or the project) is no home: the system's is, with or without AD_ROOT.
+  const planted = homePlanted(home, { env, cwd, trusted: t });
+  const fallback = path.join(planted ? t : home, ".agent-daemon");
   if (override && path.isAbsolute(override)) {
     const resolved = path.resolve(override);
-    const t = trusted ?? trustedHome({ homedir });
-    // An AD_ROOT inside the project or a git work tree is ignored (see plantable): ~/.agent-daemon is
-    // used, with a notice. (A HOME a repo moved is no home: the system's is.)
+    // An AD_ROOT inside the project or a git work tree is ignored (see plantable): the fallback is used, with a notice.
     const why = plantable(resolved, { env, cwd, trusted: t });
     if (!why) return resolved;
-    if (homePlanted(home, { env, trusted: t })) fallback = path.join(t, ".agent-daemon");
     if (foldCase(resolved) !== foldCase(path.resolve(fallback))) ignoredNotice(override, why, fallback, stderr);
   }
   return fallback;

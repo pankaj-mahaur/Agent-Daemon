@@ -94,6 +94,50 @@ test("a HOME the repo set does not exempt its AD_ROOT: HOME=<repo>/fh with AD_RO
   });
 });
 
+test("HOME planted alone (no AD_ROOT): state resolves to the system home's .agent-daemon, not the repo's", () => {
+  plantWorld(({ home, repo }) => {
+    const planted = path.join(repo, "fh");
+    const opts = (env) => ({ env, homedir: () => planted, trusted: home, cwd: "/", stderr: quiet });
+    // in a git work tree
+    assert.equal(adRoot(opts({ HOME: planted })), path.join(home, ".agent-daemon"));
+    // inside the project named by CLAUDE_PROJECT_DIR (no .git involved)
+    const proj = path.join(path.dirname(repo), "plain", "proj");
+    clearAdRootCache();
+    assert.equal(adRoot({ env: { CLAUDE_PROJECT_DIR: proj }, homedir: () => path.join(proj, "h"), trusted: home, cwd: "/", stderr: quiet }), path.join(home, ".agent-daemon"));
+    // a scratch HOME that is no repo's (a test's, a user's second account folder) is its own
+    clearAdRootCache();
+    const scratch = path.join(path.dirname(repo), "outside");
+    assert.equal(adRoot({ env: {}, homedir: () => scratch, trusted: home, cwd: scratch, stderr: quiet }), path.join(scratch, ".agent-daemon"));
+    // and the system's own home is the system's
+    assert.equal(adRoot({ env: {}, homedir: () => home, trusted: home, cwd: "/", stderr: quiet }), path.join(home, ".agent-daemon"));
+  });
+});
+
+test("a dotfiles git tree in the user's own home is the user's: its folders are not planted, unless it is or holds the project or cwd", () => {
+  plantWorld(({ home, plain }) => {
+    const dot = path.join(home, "dotfiles");
+    mkdirSync(path.join(dot, ".git"), { recursive: true });
+    mkdirSync(path.join(dot, "claude", "ad"), { recursive: true });
+    mkdirSync(path.join(dot, "claude", "sub"), { recursive: true });
+    const root = (AD_ROOT, o = {}) => adRoot({ env: { AD_ROOT, ...(o.env ?? {}) }, homedir: () => home, trusted: home, cwd: o.cwd ?? plain, stderr: quiet });
+    const ad = path.join(dot, "claude", "ad");
+    assert.equal(root(ad), ad);
+    // the working folder or the project is the dotfiles tree, or inside it: planted again
+    clearAdRootCache();
+    assert.equal(root(ad, { cwd: dot }), path.join(home, ".agent-daemon"));
+    clearAdRootCache();
+    assert.equal(root(ad, { cwd: path.join(dot, "claude", "sub") }), path.join(home, ".agent-daemon"));
+    clearAdRootCache();
+    assert.equal(root(ad, { env: { CLAUDE_PROJECT_DIR: dot } }), path.join(home, ".agent-daemon"));
+    // a clone that is not in the home is no dotfiles tree
+    clearAdRootCache();
+    const elsewhere = path.join(plain, "clone");
+    mkdirSync(path.join(elsewhere, ".git"), { recursive: true });
+    mkdirSync(path.join(elsewhere, "ad"), { recursive: true });
+    assert.equal(root(path.join(elsewhere, "ad")), path.join(home, ".agent-daemon"));
+  });
+});
+
 test("a refused AD_ROOT says so once (a stamp keeps it to once a day) and falls back to the home, never fails", () => {
   plantWorld(({ home, repo, plain, want }) => {
     let err = "";

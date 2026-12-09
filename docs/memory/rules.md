@@ -122,7 +122,12 @@ would change ad itself:
   (`>`, `>>`), `tee`, `mv`, `cp`, `rm`, `sed -i`, `jq`, `awk`, `patch`, `sponge`, `ed`, `dd`,
   `install`, `tar x`, `unzip`, `curl -o`, `wget -O`, `git checkout|restore|apply`, a shell
   (`sh`, `bash`, `zsh`), `eval`, `source`, `base64`, `xxd`, `xargs`, an interpreter (`python`,
-  `node`, `perl`, ...). Padding a command with spaces or a comment does not get it past the check.
+  `node`, `perl`, `powershell`, `pwsh`, ...), a file-writing option (`sort -o`, `openssl -out`,
+  `gpg -o`, `sed` with a `w` or `e` flag), an editor in batch mode (`vim -es`, `ex`,
+  `emacs --batch`), and a program that runs other programs (`make`, `npx`, `npm run`, `nohup`,
+  `env -S`, `split`, `scp`, `tclsh`, `rev` inside `$()`). Padding a command with spaces or a
+  comment does not get it past the check. This is a best-effort list of the usual ways to write
+  or run something, not a complete one: a program it does not name can still write.
   A long command that only reads (`ls`, `cat | grep`, `git status`) is left to run. The trade-off:
   a legitimate long command that writes is asked about (you can approve it; in bypass and
   don't-ask modes and in Codex it is stopped), and a read-only one is never checked past the

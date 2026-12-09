@@ -400,6 +400,7 @@ const RUN_WORDS = [
   "tee", "mv", "cp", "ln", "dd", "install", "truncate", "rsync", "rm", "rmdir", "unlink", "shred", "touch", "mkdir", "chmod", "chown", "jq", "perl", "ruby", "php", "lua", "python[\\d.]*", "node", "nodejs", "bun", "deno",
   "sh", "bash", "zsh", "dash", "ksh", "fish", "csh", "tcsh", "eval", "exec", "source", "base64", "xxd", "xargs", "awk", "gawk", "mawk", "patch", "sponge", "ed", "ex", "unzip", "gunzip", "bunzip2", "7z", "cpio", "script",
   "set-content", "add-content", "out-file", "move-item", "copy-item", "new-item", "remove-item", "invoke-expression", "iex",
+  "powershell", "pwsh", "make", "npx", "nohup", "split", "scp", "tclsh",
 ];
 const WRITE_OP = new RegExp(
   [
@@ -411,6 +412,15 @@ const WRITE_OP = new RegExp(
     String.raw`(?<![\w-])git\s+(?:-\S+\s+)*(?:checkout|restore|apply|am|reset|clean|stash|merge|pull|rebase|cherry-pick|switch|read-tree|update-index)\b`,
     String.raw`(?<![\w-])curl\b[^;&|\n]*\s(?:-[A-Za-z]*[oO]\b|--output|--remote-name)`,
     String.raw`(?<![\w-])wget\b[^;&|\n]*\s(?:-[A-Za-z]*[OP]\b|--output-document|--directory-prefix)`,
+    String.raw`(?<![\w-])sort\b[^;&|\n]*\s(?:-[A-Za-z]*o\b|--output)`,
+    String.raw`(?<![\w-])openssl\b[^;&|\n]*\s-(?:out|outform|keyout)\b`,
+    String.raw`(?<![\w-])gpg2?\b[^;&|\n]*\s(?:-[A-Za-z]*o\b|--output)`,
+    String.raw`(?<![\w-])(?:vim?|nvim|view)\b[^;&|\n]*\s-(?:es|Es|s|S|c)\b`,
+    String.raw`(?<![\w-])emacs\b[^;&|\n]*\s--?batch`,
+    String.raw`(?<![\w-])(?:npm|pnpm|yarn|bun)\s+(?:-\S+\s+)*(?:run|run-script|exec|x|dlx)\b`,
+    String.raw`(?<![\w-])env\s+(?:\S+\s+)*(?:-[A-Za-z]*S|--split-string)`,
+    String.raw`(?<![\w-])sed\b[^\n]*(?:/[gpiIm0-9]*[we][gpiIm0-9]*(?=['"\s;}]|$)|[0-9$;{}'"\s]w\s*\S)`,
+    String.raw`\$\([^)]*(?<![\w-])rev(?![\w-])|\x60[^\x60]*(?<![\w-])rev(?![\w-])`,
     String.raw`printf\s+(?:-\w+\s+)?["']?[^|;&\n]{0,200}\\[xu0-7]`,
     String.raw`\$'[^']*\\[xu0-7]`,
   ].join("|"),
