@@ -130,6 +130,10 @@ export function fmt(ms) {
 // the engine home or ~/.claude. Set by main(), removed when it ends.
 let ISOLATED = {};
 let SANDBOX = null; // bwrap argv prefix, or null
+// Test files that need a git the memory package trusts: root-owned, which an unprivileged sandbox
+// shows as owned by "nobody" (65534), so the package fails closed and its journal drain never runs.
+// Skipped, never failed, inside the bwrap sandbox: run them with --allow-real-home or let the nightly cover them.
+export const SANDBOX_SEAM_TESTS = ["test/l5-repo-folder.test.mjs", "test/recall-hook.test.mjs"];
 const KNOWN_REAL_HOME_WRITERS = ["test/memory-scope.test.mjs", "test/mcp-capture.test.mjs", "test/l7-s4-sweep.test.mjs"];
 
 // bwrap prefix that hides the real tool homes behind temp dirs; null when it can't be used.
@@ -279,6 +283,12 @@ async function mainIn(home) {
     selected = selected.filter((f) => !SEAM_TESTS.includes(f));
     console.log(`AD_TOOL_SHELL=1 (an agent's shell): ${skipped.length} seam test file${skipped.length === 1 ? "" : "s"} skipped, they refuse to run here: run in your own terminal, or nightly covers them.`);
   }
+  if (SANDBOX) {
+    const gone = selected.filter((f) => SANDBOX_SEAM_TESTS.includes(f));
+    selected = selected.filter((f) => !SANDBOX_SEAM_TESTS.includes(f));
+    skipped = [...skipped, ...gone];
+    if (gone.length) console.log(`sandbox: ${gone.length} test file${gone.length === 1 ? "" : "s"} skipped, they need a root-owned git that bwrap shows as another user (${gone.map((f) => path.basename(f)).join(", ")}): run with --allow-real-home in your own terminal, or nightly covers them.`);
+  }
   if (!selected.length) {
     console.log(`skip  tests (${mode}): no test files selected`);
     results.push({ name: "tests", ok: true, ms: 0, extra: "none selected" });
@@ -302,7 +312,7 @@ async function mainIn(home) {
 
   const failed = results.filter((r) => !r.ok);
   console.log("");
-  console.log(`ci:local ${failed.length ? "FAILED" : "passed"}: ${results.length - failed.length}/${results.length} steps green${failed.length ? ` (failed: ${failed.map((f) => f.name).join(", ")})` : ""}${skipped.length ? `, ${skipped.length} seam test files skipped (AD_TOOL_SHELL=1)` : ""}, ${fmt(Date.now() - t0)} total`);
+  console.log(`ci:local ${failed.length ? "FAILED" : "passed"}: ${results.length - failed.length}/${results.length} steps green${failed.length ? ` (failed: ${failed.map((f) => f.name).join(", ")})` : ""}${skipped.length ? `, ${skipped.length} seam test files skipped` : ""}, ${fmt(Date.now() - t0)} total`);
   return failed.length ? 1 : 0;
 }
 

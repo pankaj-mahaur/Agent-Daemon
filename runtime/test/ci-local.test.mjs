@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { parseArgs, matchFiles, quickSelection, fmt, SEAM_TESTS } from "../scripts/ci-local.mjs";
+import { parseArgs, matchFiles, quickSelection, fmt, SEAM_TESTS, SANDBOX_SEAM_TESTS } from "../scripts/ci-local.mjs";
 
 test("ci:local arguments: --quick, repeatable --file, unknown refused", () => {
   assert.deepEqual(parseArgs(["--quick", "--file", "review", "--file=hook*"]), { quick: true, files: ["review", "hook*"], help: false, allowRealHome: false });
@@ -23,7 +23,7 @@ test("--quick picks changed tests, tests named after a changed module, and impor
 });
 
 test("the seam list names test files and fmt reads well", () => {
-  for (const s of SEAM_TESTS) assert.match(s, /^test\/.+\.test\.mjs$/);
+  for (const s of [...SEAM_TESTS, ...SANDBOX_SEAM_TESTS]) assert.match(s, /^test\/.+\.test\.mjs$/);
   assert.equal(fmt(900), "900 ms");
   assert.equal(fmt(65000), "1 min 5 s");
 });
