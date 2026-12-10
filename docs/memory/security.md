@@ -138,7 +138,7 @@ Neither can switch ad's checks off:
 
 - **The npm package:**
   - has exact dependency pins and no install scripts;
-  - is pinned exactly by ad (`agent-daemon-memory` `3.4.0` in `runtime/package.json`, no range),
+  - is pinned exactly by ad (`agent-daemon-memory` `3.4.1` in `runtime/package.json`, no range),
     and ad's npm package lists only `bin`, `src` and `profiles` (no tests or test kit);
   - publishes from CI with npm provenance, only when the owner dispatches the
     release workflow.

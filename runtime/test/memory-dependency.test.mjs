@@ -21,14 +21,14 @@ test("agent-daemon-memory/api loads with API v2", async () => {
 test("the dependency is the npm package, pinned exactly like the other dependencies", () => {
   const pkg = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
   // Not a git url, a file path or a range (a published version of the package is whatever
-  // npm resolves, so a range lets a newer release replace the checks ad pins): exactly 3.4.0.
-  assert.equal(pkg.dependencies["agent-daemon-memory"], "3.4.0");
+  // npm resolves, so a range lets a newer release replace the checks ad pins): exactly 3.4.1.
+  assert.equal(pkg.dependencies["agent-daemon-memory"], "3.4.1");
   assert.match(pkg.dependencies["agent-daemon-memory"], /^\d+\.\d+\.\d+$/);
   const lock = JSON.parse(readFileSync(new URL("../package-lock.json", import.meta.url), "utf8"));
-  assert.equal(lock.packages[""].dependencies["agent-daemon-memory"], "3.4.0");
-  assert.equal(lock.packages["node_modules/agent-daemon-memory"].version, "3.4.0");
+  assert.equal(lock.packages[""].dependencies["agent-daemon-memory"], "3.4.1");
+  assert.equal(lock.packages["node_modules/agent-daemon-memory"].version, "3.4.1");
   const installed = JSON.parse(readFileSync(require.resolve("agent-daemon-memory/package.json"), "utf8"));
-  assert.equal(installed.version, "3.4.0");
+  assert.equal(installed.version, "3.4.1");
 });
 
 test("the packed files are bin, src and profiles (no tests, testkit or scripts), and cover what bin and src import", () => {
