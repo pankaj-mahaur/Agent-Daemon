@@ -131,7 +131,7 @@ test("the Codex shell and PowerShell see the same verbs", () => {
 
 test("tool.before: self-protection first, deny wins either way, an ask on Codex or in a bypass mode denies; nothing lowering is named", () => {
   const base = fs.mkdtempSync(path.join(TMP, "tb-"));
-  const root = path.join(base, "ad");
+  const root = path.join(base, ".agent-daemon");
   const project = path.join(base, "work", "app");
   fs.mkdirSync(project, { recursive: true });
   const run = (command, extra = {}) => {

@@ -21,7 +21,7 @@ const BANNED = ["/cli-full.mjs", "/cli.mjs", "/memory/sqlite.mjs", "/memory/driv
 function traced(event, payload, args = []) {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), "ad-startup-"));
   try {
-    const root = path.join(home, "ad-root");
+    const root = path.join(home, ".agent-daemon");
     const project = path.join(home, "work", "app");
     fs.mkdirSync(project, { recursive: true });
     writeGuards({ projects: { p1: { roots: [project], rules: [{ id: 1, kind: "command", decision: "ask", reason: "r", rule: { type: "command", program: "npm", subcommands: ["install"], flags: null } }] } } }, { root });

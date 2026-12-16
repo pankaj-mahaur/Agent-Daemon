@@ -33,7 +33,7 @@ const versionOf = async (dbPath) => (await schemaState(dbPath)).version;
 
 function setup() {
   const home = tmp();
-  const root = path.join(home, "ad-root");
+  const root = path.join(home, ".agent-daemon");
   const project = path.join(home, "work", "app");
   fs.mkdirSync(path.join(project, ".agent-daemon", "memory"), { recursive: true });
   fs.mkdirSync(root, { recursive: true });

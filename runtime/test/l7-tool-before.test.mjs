@@ -50,7 +50,7 @@ function snapshot(root, { projects = {}, global = [], pausedAll = null, cmd = "a
 
 function setup({ rules = [npmRule, genRule], global = [], paused = false, pausedAll = null } = {}) {
   const base = tmp();
-  const root = path.join(base, "ad");
+  const root = path.join(base, ".agent-daemon");
   const project = path.join(base, "work", "app");
   fs.mkdirSync(path.join(project, "web"), { recursive: true });
   snapshot(root, { projects: { p1: { roots: [project], paused, rules } }, global, pausedAll });
@@ -190,7 +190,7 @@ test("failOpen: with active rules an internal error lets the call run with a not
 });
 
 function runHook(event, raw, { root, home }) {
-  const e = { ...process.env, HOME: home, USERPROFILE: home, AD_ROOT: root };
+  const e = { ...process.env, HOME: path.dirname(root), USERPROFILE: path.dirname(root), AD_ROOT: root };
   for (const k of ["CLAUDE_PROJECT_DIR", "CLAUDE_CODE_ENTRYPOINT", "CLAUDE_CODE_SESSION_ATTENDED", "AD_WORKER", "AD_MEMORY_DB"]) delete e[k];
   return spawnSync(process.execPath, [HOOK, event], { input: raw, env: e, encoding: "utf8", timeout: 60_000, maxBuffer: 64 * 1024 * 1024 });
 }
@@ -229,7 +229,7 @@ test("spawned: a payload over 1 MB is still checked; unreadable stdin and a miss
   assert.match(logged, /tool\.before couldn't read a call \(it ran unchecked\)/);
   assert.match(logged, /tool\.before couldn't check a call \(it ran unchecked\): can't read your rules right now/);
   // With no rules at all, an unreadable payload lets the tool run (L2's rule: memory never blocks).
-  const empty = path.join(base, "ad-empty");
+  const empty = path.join(base, "empty", ".agent-daemon");
   const free = runHook("tool.before", "{ torn", { root: empty, home: base });
   assert.equal(free.status, 0);
   assert.equal(free.stdout, "");
@@ -243,7 +243,7 @@ test("Done-when 1: L4c's guards corpus (command and write items) through toolBef
   let n = 0;
   const judge = (it) => {
     const { rule, call } = guardCase(it);
-    const root = path.join(base, `r${++n}`);
+    const root = path.join(base, `r${++n}`, ".agent-daemon");
     const g = { id: 1, kind: rule.type, decision: "ask", reason: "corpus rule", scope: "project", rule };
     snapshot(root, { projects: { p: { roots: [call.project_root], rules: [g] } } });
     const platform = call.os === "windows" ? "win32" : call.os === "macos" ? "darwin" : "linux";
@@ -350,7 +350,7 @@ test("spawned last resort: tool.before failing to load lets the call run while r
   const preload = path.join(base, "break.mjs");
   fs.writeFileSync(preload, 'import { registerHooks } from "node:module";\nregisterHooks({ resolve(spec, ctx, next) { if (spec.endsWith("/tool-before.mjs")) throw new Error("broken install"); return next(spec, ctx); } });\n');
   const run = (payload, r = root) => {
-    const e = { ...process.env, HOME: base, USERPROFILE: base, AD_ROOT: r };
+    const e = { ...process.env, HOME: path.dirname(r), USERPROFILE: path.dirname(r), AD_ROOT: r };
     delete e.CLAUDE_PROJECT_DIR;
     return spawnSync(process.execPath, ["--import", pathToFileURL(preload).href, HOOK, "tool.before"], { input: JSON.stringify(payload), env: e, encoding: "utf8", timeout: 60_000 });
   };

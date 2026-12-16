@@ -16,7 +16,7 @@ import { openFilesUnder } from "../testkit/open-files.mjs";
 const ROOT = fs.mkdtempSync(path.join(os.tmpdir(), "ad-l5-repofolder-"));
 process.env.HOME = ROOT;
 process.env.USERPROFILE = ROOT;
-process.env.AD_ROOT = path.join(ROOT, "ad-root");
+process.env.AD_ROOT = path.join(ROOT, ".agent-daemon");
 for (const k of ["AD_MEMORY_DB", "AD_MEMORY_PROJECT", "CLAUDE_PROJECT_DIR", "AD_TOOL_SHELL", "CLAUDE_CONFIG_DIR", "CODEX_HOME", "AD_HOOK_EVENT"]) delete process.env[k];
 
 const H = await import("../testkit/recall-hook.mjs");

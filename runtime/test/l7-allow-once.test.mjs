@@ -58,7 +58,7 @@ let n = 0;
 /** A store with deny rules, a project folder, the snapshot built with the token. */
 async function world({ extraRule = false } = {}) {
   const dir = path.join(ROOT, `w-${++n}`);
-  const root = path.join(dir, "ad");
+  const root = path.join(dir, ".agent-daemon");
   const project = path.join(dir, "app");
   const other = path.join(dir, "other");
   fs.mkdirSync(path.join(project, "web"), { recursive: true });
@@ -199,7 +199,7 @@ test("grantAllowOnce needs the token; minutes are clamped; a rebuild never reviv
 
 function hookOnce(w, payload) {
   return new Promise((resolve) => {
-    const env = { ...process.env, HOME: ROOT, USERPROFILE: ROOT, AD_ROOT: w.root };
+    const env = { ...process.env, HOME: path.dirname(w.root), USERPROFILE: path.dirname(w.root), AD_ROOT: w.root };
     delete env.CLAUDE_PROJECT_DIR;
     const c = spawn(process.execPath, [HOOK, "tool.before"], { env });
     let out = "";

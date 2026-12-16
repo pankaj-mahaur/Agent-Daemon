@@ -26,7 +26,7 @@ const genRule = { id: 8, kind: "write", decision: "deny", reason: "src/gen is ge
 
 function setup({ rules = [npmRule, genRule], paused = false } = {}) {
   const base = tmp();
-  const root = path.join(base, "ad");
+  const root = path.join(base, ".agent-daemon");
   const project = path.join(base, "work", "app");
   fs.mkdirSync(path.join(project, "web"), { recursive: true });
   writeGuards({ projects: { p1: { roots: [project], paused, rules } } }, { root });
@@ -266,7 +266,7 @@ test("tool.before never loads the memory store, the project registry or the full
 
 test("spawned prompt.submit: a typed correction is journaled with its source; a scheduled one isn't", () => {
   const base = tmp();
-  const root = path.join(base, "ad");
+  const root = path.join(base, ".agent-daemon");
   const project = path.join(base, "work", "app");
   fs.mkdirSync(path.join(project, ".agent-daemon", "memory"), { recursive: true });
   // As ad init leaves it: the folder marked as the user's in ad's registry.
