@@ -29,6 +29,8 @@ export function stateContext({ os, homeDir, adRoot, env = {}, pathMod, literals 
     adRoot,
     claudeDir: pick(env.CLAUDE_CONFIG_DIR, pm.join(homeDir, ".claude")),
     codexHome: pick(env.CODEX_HOME, pm.join(homeDir, ".codex")),
+    // The hosts' default folders stay protected when the variable names another one: a project's settings can set it for the hooks.
+    hostDirs: [...new Set([pick(env.CLAUDE_CONFIG_DIR, pm.join(homeDir, ".claude")), pm.join(homeDir, ".claude"), pick(env.CODEX_HOME, pm.join(homeDir, ".codex")), pm.join(homeDir, ".codex")])],
     systemRoot: windows ? pick(env.SystemRoot ?? env.SYSTEMROOT ?? env.windir ?? env.WINDIR, "C:\\Windows") : null,
     systemDrive: windows ? `${/^[A-Za-z]:$/.test(env.SystemDrive ?? "") ? env.SystemDrive : "C:"}\\` : null,
     xdgConfig: pick(env.XDG_CONFIG_HOME, pm.join(homeDir, ".config")),
@@ -314,7 +316,7 @@ function ruleFor(p, s) {
   // A worktree's .git pointer and git's worktree records decide which project's rules apply.
   if (/^(?:commondir|gitdir)$/.test(n.at(-1) ?? "") && n.at(-3) === "worktrees" && n.at(-4) === ".git") return ASK("a write that changes which project's rules apply");
   if (n.at(-1) === ".git" && s.isFile(p)) return ASK("a write that changes which project's rules apply");
-  const c = below(p, s.claudeDir, s);
+  const c = below(p, s.claudeDir, s) ?? below(p, s.pm.join(s.homeDir, ".claude"), s);
   if (c && c.length) {
     const r = c.join("/");
     if (/^session-env(?:\/|$)/.test(r) || /^plugins\/(?:installed_plugins|known_marketplaces)\.json$/.test(r)) return DENY(STATE);
@@ -356,7 +358,7 @@ function sensitive(dir, s) {
   s.sensitiveCache ??= new Map();
   if (s.sensitiveCache.has(dir)) return s.sensitiveCache.get(dir);
   const real = realOf(dir, s);
-  const hit = [dir, real].some((d) => d && (segsOf(d, s).includes(".agent-daemon") || s.roots.some((r) => below(d, r, s)) || below(d, s.claudeDir, s) || below(d, s.codexHome, s) || segsOf(d, s).some((x) => x === ".git" || x === ".claude" || x === ".codex") || (s.systemRoot && below(d, s.systemRoot, s))));
+  const hit = [dir, real].some((d) => d && (segsOf(d, s).includes(".agent-daemon") || s.roots.some((r) => below(d, r, s)) || s.hostDirs.some((h) => below(d, h, s)) || segsOf(d, s).some((x) => x === ".git" || x === ".claude" || x === ".codex") || (s.systemRoot && below(d, s.systemRoot, s))));
   s.sensitiveCache.set(dir, hit);
   return hit;
 }
@@ -430,7 +432,7 @@ function holdsProtected(p, s) {
     if (ROOT_SAMPLES.some((n) => n.startsWith(pre))) return true;
   }
   // a home spelling, or an ancestor of ad's root or a host config folder
-  for (const f of [s.homeDir, ...s.roots, s.claudeDir, s.codexHome]) if (f && below(f, p, s)) return true;
+  for (const f of [s.homeDir, ...s.roots, ...s.hostDirs]) if (f && below(f, p, s)) return true;
   return false;
 }
 
