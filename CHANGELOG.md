@@ -6,7 +6,7 @@ All notable changes to agent-daemon. Format: [Keep a Changelog](https://keepacha
 
 ### Security
 
-- **Self-protect: the default host folders stay protected.** Deleting or moving `~/.claude` or `~/.codex` is stopped even when `CLAUDE_CONFIG_DIR` or `CODEX_HOME` names another folder. Before, the variable moved the protection away from the default folder.
+- **Self-protect: the default config folders stay protected.** `~/.claude`, `~/.codex` and `~/.config` are protected even when `CLAUDE_CONFIG_DIR`, `CODEX_HOME` or `XDG_CONFIG_HOME` names another folder. Before, the variable moved the protection away from the default folder.
 
 ### Changed
 - **CI: the tests moved off the PR path.** A PR or push to `main` now runs only `lint` and `skills-lint` on GitHub (about a minute, down from about 10 minutes for the Windows leg); newer pushes to a PR cancel its older run. The full matrix (ubuntu, macOS and Windows test legs, memory install x6, state export/import x6, real engine x3, flows run) runs nightly at 21:30 UTC and on demand from the new `.github/workflows/nightly.yml`, with an `os` choice, and opens or updates one `nightly-ci` issue listing the failing jobs when it fails (that job alone has `issues: write`). `ci-runner-retry` still re-runs a run that waited for a runner, nightly runs included.
