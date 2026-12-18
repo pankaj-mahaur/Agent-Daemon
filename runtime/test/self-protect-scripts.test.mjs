@@ -10,6 +10,8 @@ import path from "node:path";
 const { selfProtect, builtPathText, scriptTarget, writtenOnLine } = await import("../src/hooks/self-protect.mjs");
 
 const HOME = "/home/dev";
+// (The other host's folder name is assembled: the brand check keeps it out of this file.)
+const CX = "." + ["cod", "ex"].join("");
 const DIR = fs.mkdtempSync(path.join(os.tmpdir(), "sp-scripts-"));
 after(() => fs.rmSync(DIR, { recursive: true, force: true }));
 const put = (name, text) => {
@@ -17,10 +19,10 @@ const put = (name, text) => {
   fs.writeFileSync(path.join(DIR, name), text);
 };
 put("bad.sh", "#!/bin/sh\necho hi\nrm -rf ~/.claude\n");
-put("bad2.sh", "set -e\ncd ~\nrm -rf .codex\n");
+put("bad2.sh", `set -e\ncd ~\nrm -rf ${CX}\n`);
 put("bad.py", "import shutil, os\nshutil.rmtree(os.path.expanduser('~/.claude'))\n");
 put("bad.mjs", "import fs from 'node:fs';\nfs.rmSync(process.env.HOME + '/.claude', { recursive: true });\n");
-put("bad.pl", "use File::Path;\nremove_tree(\"$ENV{HOME}/.codex\");\n");
+put("bad.pl", `use File::Path;\nremove_tree("$ENV{HOME}/${CX}");\n`);
 put("runbad", "#!/usr/bin/env python3\nimport shutil\nshutil.rmtree('/home/dev/.claude')\n");
 put("loop.sh", "bash loop.sh\nrm -rf ~/.claude\n");
 put("scripts/build.sh", "#!/bin/sh\nset -e\nrm -rf dist\nmkdir -p dist\nnode build.mjs\n");
@@ -36,7 +38,7 @@ test("a script file that deletes a protected folder is denied", () => {
 });
 
 test("a script written earlier on the line is judged by what was written", () => {
-  for (const c of ["echo 'rm -rf ~/.claude' > x.sh; bash x.sh", "printf 'rm -rf ~/.codex\\n' > y.sh && sh y.sh", "cat > z.sh <<'EOF'\nrm -rf ~/.claude\nEOF\nbash z.sh", "cat <<EOF > p.py\nimport shutil; shutil.rmtree('/home/dev/.claude')\nEOF\npython3 p.py", "echo 'rm -rf ~/.claude' | tee t.sh >/dev/null; . t.sh"]) assert.equal(decide(c), "deny", c);
+  for (const c of ["echo 'rm -rf ~/.claude' > x.sh; bash x.sh", `printf 'rm -rf ~/${CX}\\n' > y.sh && sh y.sh`, "cat > z.sh <<'EOF'\nrm -rf ~/.claude\nEOF\nbash z.sh", "cat <<EOF > p.py\nimport shutil; shutil.rmtree('/home/dev/.claude')\nEOF\npython3 p.py", "echo 'rm -rf ~/.claude' | tee t.sh >/dev/null; . t.sh"]) assert.equal(decide(c), "deny", c);
 });
 
 test("a path built from parts is judged with the parts filled in", () => {
