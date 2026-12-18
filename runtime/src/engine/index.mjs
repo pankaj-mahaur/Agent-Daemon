@@ -10,7 +10,7 @@ import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve, sep } from "node:path";
 import { CodexAppServer, installedCodexVersion, pinnedCodexVersion } from "./codex/app-server.mjs";
 import { engineError } from "./codex/errors.mjs";
-import { assertRetargeted, RETARGET_BUSY_TEXT } from "./retarget.mjs";
+import { assertRetargeted, RETARGET_BUSY_TEXT, RETARGET_IGNORED_TEXT } from "./retarget.mjs";
 import { APPROVAL_METHODS, approvalResponse } from "./codex/approvals.mjs";
 import { canonicalPath, codexEnv, defaultCodexHome, ensureCodexHome, homeLayerRisk, homeOverride, isManagedHome, launchDir, prepareDefaultHome, riskUserHomes, userCodexHomes, MANAGED_MARKER } from "./codex/home.mjs";
 import { homeDoctorNote, homeFolderRefusal } from "./attribution.mjs";
@@ -744,7 +744,8 @@ export class Engine extends EventEmitter {
   // A resume that changes the provider or the model (P3.4, S-THREADCFG Q5): the engine
   // ignores such overrides on a loaded, subscribed or running thread and still answers
   // success. So the thread is unsubscribed first and given time to unload (bounded), and
-  // the answer is compared with the request: a mismatch throws RETARGET_IGNORED. A
+  // the answer is compared with the request: a mismatch throws RETARGET_IGNORED (so does
+  // 0.177's own refusal to move an unloaded thread: ad switches by fork, engine/switch.mjs). A
   // running thread, or one with background terminals (`terminals`: their item ids, from
   // the caller's own tracking), is refused first (RETARGET_BUSY): unsubscribing it would
   // lose its events, and unloading it would end its terminals.
@@ -775,7 +776,17 @@ export class Engine extends EventEmitter {
     }
     if (forModel) config = { ...forModel, ...(config ?? {}) };
     const params = clean({ threadId, ...overrides, config });
-    const r = await this.#request("thread/resume", params).catch((err) => this.#homeError(err, params));
+    const r = await this.#request("thread/resume", params).catch((err) => {
+      // 0.177 refuses a resume of an unloaded thread onto another provider (0.163 applied it).
+      const refused = retarget ? /Cannot change this thread's model provider from `([^`]*)`/.exec(String(err?.raw ?? err?.message ?? "")) : null;
+      if (refused) {
+        throw engineError("RETARGET_IGNORED", RETARGET_IGNORED_TEXT(refused[1]), {
+          kept: { modelProvider: refused[1], model: null },
+          wanted: { modelProvider: overrides.modelProvider ?? overrides.config?.model_provider ?? null, model: overrides.model ?? overrides.config?.model ?? null },
+        });
+      }
+      return this.#homeError(err, params);
+    });
     if (retarget) assertRetargeted(r, { modelProvider: overrides.modelProvider ?? overrides.config?.model_provider, model: overrides.model ?? overrides.config?.model });
     return { threadId: r.thread.id, model: r.model, modelProvider: r.modelProvider, thread: r.thread, collaborationMode: collaborationMode(r.collaborationMode) };
   }

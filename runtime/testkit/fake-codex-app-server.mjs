@@ -627,6 +627,10 @@ async function onRequest({ id, method, params }) {
       const running = turnsOf(tid).some((x) => x.status === "inProgress");
       // Overrides apply only when the thread isn't loaded, or is loaded with no subscriber and idle.
       const applies = !loaded.has(tid) || (!subscribed.has(tid) && !running);
+      // FAKE_RESUME_REFUSES: as 0.177, a resume of an unloaded thread onto another provider is an error.
+      if (process.env.FAKE_RESUME_REFUSES && applies && params.modelProvider && params.modelProvider !== cur.modelProvider) {
+        return send({ id, error: { code: -32600, message: `failed to load configuration: Cannot change this thread's model provider from \`${cur.modelProvider}\` to \`${params.modelProvider}\` on resume.` } });
+      }
       const next = applies ? { modelProvider: params.modelProvider ?? cur.modelProvider, model: params.model ?? cur.model } : cur;
       threadTargets.set(tid, next);
       loaded.add(tid);

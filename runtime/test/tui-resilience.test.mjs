@@ -194,6 +194,27 @@ impl SlashCommand {
   assert.throws(() => parseSlashMeta(many.replace("SlashCommand::Model | SlashCommand::Bb => false,", "SlashCommand::Bb => false,"), popup), /available_during_task doesn't cover SlashCommand::Model/);
   assert.throws(() => parseSlashMeta(many.replace('cfg!(debug_assertions)', 'feature_on()'), popup), /unknown expression/);
   assert.throws(() => parseSlashMeta(many, popup.replace("ALIAS_COMMANDS", "ALIASES")), /ALIAS_COMMANDS not found/);
+  // The 0.177 shape: alias pairs in command_popup.rs, the never-listed commands in commands_for_popup.
+  const popup177 = `const ALIAS_COMMANDS: &[(SlashCommand, SlashCommand)] = &[
+    (SlashCommand::Quit, SlashCommand::Pwd),
+    (SlashCommand::Btw, SlashCommand::Side),
+];
+pub(crate) fn commands_for_popup(flags: BuiltinCommandFlags) -> Vec<SlashCommandItem> {
+    for (_, cmd) in builtins_for_input(flags) {
+        if cmd.command().starts_with("debug") || cmd == SlashCommand::Apps {
+            continue;
+        }
+    }
+}
+fn builtins_for_input() { .filter(|(_, cmd)| flags.goal || *cmd != SlashCommand::Model) }`;
+  const meta177 = Object.fromEntries(parseSlashMeta(many, popup177).map((c) => [c.name, c]));
+  assert.equal(meta177.quit.popup, "unfiltered");
+  assert.equal(meta177.btw.popup, "unfiltered");
+  assert.equal(meta177.pwd.popup, "shown", "the primary of an alias pair stays listed");
+  assert.equal(meta177.side.popup, "shown");
+  assert.equal(meta177.model.popup, "shown", "a feature-flag filter is not a hidden command");
+  assert.equal(meta177["debug-config"].popup, "hidden");
+  assert.equal(meta177.apps.popup, "hidden");
   // The committed list carries the metadata for every command.
   assert.ok(CODEX_SLASH.commands.length >= 60 && CODEX_SLASH.commands.every((c) => typeof c.duringTask === "boolean" && c.popup));
 });

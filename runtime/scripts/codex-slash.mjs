@@ -5,7 +5,7 @@
 // command needs a decision in ad (run it, or answer why not): when Codex adds
 // or changes one, a test fails in the upgrade PR.
 //
-//   node scripts/codex-slash.mjs [--tag rust-v0.160.0] [--file slash_command.rs] [--popup command_popup.rs]
+//   node scripts/codex-slash.mjs [--tag rust-v0.160.0] [--file slash_command.rs] [--popup command_popup.rs (+ slash_commands.rs)]
 //     → writes src/engine/codex/upstream-commands.json
 //
 // Without --file / --popup it downloads them with `gh api` (public repo, read-only).
@@ -99,11 +99,22 @@ export function parseSlashMeta(rs, popupRs = null) {
   let hideUnfiltered = new Set();
   let hidePrefixes = [];
   if (popupRs) {
-    const alias = /ALIAS_COMMANDS\s*:\s*&\[SlashCommand\]\s*=\s*&\[([^\]]*)\]/.exec(popupRs);
+    // The alias list is `&[SlashCommand]` (up to 0.163) or `&[(alias, primary)]` pairs (0.177):
+    // either way, what the popup hides while nothing is typed is the alias.
+    const alias = /ALIAS_COMMANDS\s*:\s*&\[\s*(\(\s*SlashCommand\s*,\s*SlashCommand\s*\)|SlashCommand)\s*\]\s*=\s*&\[([^\]]*)\]/.exec(popupRs);
     if (!alias) throw new Error("command_popup.rs: ALIAS_COMMANDS not found");
-    hideUnfiltered = new Set(variantsIn(alias[1]));
-    hideAlways = new Set([...popupRs.matchAll(/cmd\s*!=\s*SlashCommand::(\w+)/g)].map((m) => m[1]));
-    hidePrefixes = [...popupRs.matchAll(/cmd\.command\(\)\.starts_with\("([^"]+)"\)/g)].map((m) => m[1]);
+    hideUnfiltered = new Set(alias[1] === "SlashCommand" ? variantsIn(alias[2]) : [...alias[2].matchAll(/\(\s*SlashCommand::(\w+)\s*,/g)].map((m) => m[1]));
+    // What the popup never lists: a `cmd != SlashCommand::X` filter (up to 0.163), or the
+    // `if cmd.command().starts_with("…") || cmd == SlashCommand::X { continue; }` in
+    // `commands_for_popup` (bottom_pane/slash_commands.rs, 0.177).
+    const listFn = /fn commands_for_popup\s*\(/.test(popupRs) ? fnBody(popupRs, "commands_for_popup") : null;
+    if (listFn) {
+      hideAlways = new Set([...listFn.matchAll(/cmd\s*==\s*SlashCommand::(\w+)/g)].map((m) => m[1]));
+      hidePrefixes = [...listFn.matchAll(/cmd\.command\(\)\.starts_with\("([^"]+)"\)/g)].map((m) => m[1]);
+    } else {
+      hideAlways = new Set([...popupRs.matchAll(/cmd\s*!=\s*SlashCommand::(\w+)/g)].map((m) => m[1]));
+      hidePrefixes = [...popupRs.matchAll(/cmd\.command\(\)\.starts_with\("([^"]+)"\)/g)].map((m) => m[1]);
+    }
     if (!hidePrefixes.length) throw new Error("command_popup.rs: the hidden-prefix filter changed shape");
   }
   for (const v of [...desc.keys(), ...args, ...side, ...during.keys(), ...visible.keys(), ...hideAlways, ...hideUnfiltered]) {
@@ -124,7 +135,8 @@ async function main() {
   const tag = opt("--tag") ?? `rust-v${pinned}`;
   const fetch = (path) => execFileSync("gh", ["api", `repos/openai/codex/contents/codex-rs/tui/src/${path}?ref=${tag}`, "-H", "Accept: application/vnd.github.raw"], { encoding: "utf8" });
   const rs = opt("--file") ? readFileSync(opt("--file"), "utf8") : fetch("slash_command.rs");
-  const popupRs = opt("--popup") ? readFileSync(opt("--popup"), "utf8") : fetch("bottom_pane/command_popup.rs");
+  // The popup's alias list is in command_popup.rs; what it never lists is in slash_commands.rs (0.177).
+  const popupRs = opt("--popup") ? readFileSync(opt("--popup"), "utf8") : `${fetch("bottom_pane/command_popup.rs")}\n${fetch("bottom_pane/slash_commands.rs")}`;
   const commands = parseSlashMeta(rs, popupRs);
   const out = { tag, names: commands.flatMap((c) => [c.name, ...c.aliases]), commands };
   writeFileSync(fileURLToPath(new URL("../src/engine/codex/upstream-commands.json", import.meta.url)), `${JSON.stringify(out, null, 2)}\n`);
