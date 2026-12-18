@@ -159,7 +159,7 @@ test("older delete paths to a protected folder are stopped; everyday ones stay a
 
 // ---- review round 5: cheap gaps (git work trees, more archivers, permission locks, positional words) ----
 
-test("round 5: work trees, archivers, permission locks and positional words", () => {
+test("round 5: work trees, archivers, permission locks and positional words", { skip: ON_DISK_SKIP }, () => {
   const T = fs.realpathSync(fs.mkdtempSync(pathMod.join(os.tmpdir(), "sp-r5-")));
   const H = pathMod.join(T, "home", "dev");
   for (const d of [".claude", ".codex", ".config"]) fs.mkdirSync(pathMod.join(H, d), { recursive: true });
