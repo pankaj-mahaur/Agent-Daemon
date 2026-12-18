@@ -124,3 +124,30 @@ test("delete targets built at run time or in a folder the check lost track of", 
     fs.rmSync(T, { recursive: true, force: true });
   }
 });
+
+// ---- review round 4: older gaps (caret classes, positional words, xargs -a, other delete tools, chmod -R) ----
+
+test("older delete paths to a protected folder are stopped; everyday ones stay allowed", () => {
+  const T = fs.realpathSync(fs.mkdtempSync(pathMod.join(os.tmpdir(), "sp-old-")));
+  const H = pathMod.join(T, "home", "dev");
+  for (const d of [".claude", ".codex", ".config"]) fs.mkdirSync(pathMod.join(H, d), { recursive: true });
+  const W = pathMod.join(T, "w");
+  const N = pathMod.join(T, "n");
+  fs.mkdirSync(W);
+  fs.mkdirSync(N);
+  fs.symlinkSync(pathMod.join(H, ".claude"), pathMod.join(W, "lc"));
+  const on = (command, cwd = W) => selfProtect({ tool_name: "Bash", tool_input: { command }, cwd, session_id: "s" }, { host: "claude", platform: "linux", home: H, root: `${H}/.agent-daemon`, folders: [] })?.decision ?? null;
+  try {
+    const DENY = [
+      "cd ~ && rm -rf .[^.]*", "rm -rf ~/.[^a]laude", 'set -- ~/.claude; rm -rf "$@"', "set -- x ~/.codex; rm -rf $2", "sh -c 'rm -rf \"$1\"' _ ~/.claude", "bash -c 'rm -rf $@' x ~/.claude",
+      "find . -name lc -exec sh -c 'rm -rf \"$1\"/' _ {} \\;", "xargs -a <(echo ~/.claude) rm -rf", "xargs -a list.txt rm -rf # ~/.claude",
+      "git clean -fdx ~/.claude", "git -C ~/.claude clean -fdx", "cd lc && git clean -fdx", "tar --remove-files -czf /tmp/a.tgz ~/.claude", "zip -rm /tmp/a.zip ~/.claude", "rsync -a --remove-source-files ~/.claude/ /tmp/b/",
+      "perl -e 'system(\"rm -rf \".$ENV{HOME}.\"/.claude\")'", "python3 -c 'import os; os.system(\"rm -rf ~/.codex\")'", "chmod -R 000 ~/.claude", "chown -R nobody ~/.codex", "chmod -R 000 lc", "chmod -R 000 ~/.c*", "chgrp -R x ~/.claude/plugins",
+    ];
+    for (const c of DENY) assert.equal(on(c), "deny", c);
+    const NONE = ["git clean -fdx", "git clean -n", "git -C sub clean -fd", "tar --remove-files -czf out.tgz build", "zip -rm out.zip dist", "rsync -a --remove-source-files out/ /tmp/b/", "chmod -R u+w build", "chown -R me build", "chmod 700 ~/.claude", 'set -- a b; rm -rf "$@"', "sh -c 'rm -rf \"$1\"' _ build", "xargs -a list.txt rm -f", "perl -e 'unlink(\"a.txt\")'", "python3 -c 'print(open(\"~/.claude/x\").read())'"];
+    for (const c of NONE) assert.equal(on(c, N), null, c);
+  } finally {
+    fs.rmSync(T, { recursive: true, force: true });
+  }
+});
