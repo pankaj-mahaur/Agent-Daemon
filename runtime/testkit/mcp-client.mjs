@@ -7,7 +7,10 @@ import { fileURLToPath } from "node:url";
 
 export const MEMORY_SERVER = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "src", "mcp", "memory-server.mjs");
 
-/** → {id: response} once every request with an id has an answer (or rejects on timeout). */
+/** → {id: response} once every request with an id has an answer (or rejects on timeout).
+ * Settles only after the server process has exited: on Windows a killed process keeps
+ * its file handles (episodic.db and its -wal) for a moment, and the next test's
+ * checkpoint or cleanup then fails with SQLITE_IOERR_TRUNCATE / EBUSY. */
 export function driveServer(env, requests, timeoutMs = 8000, { args = [], cwd } = {}) {
   return new Promise((resolve, reject) => {
     const child = spawn(process.execPath, [MEMORY_SERVER, ...args], { env, cwd, stdio: ["pipe", "pipe", "pipe"] });
@@ -20,13 +23,17 @@ export function driveServer(env, requests, timeoutMs = 8000, { args = [], cwd } 
       if (done) return;
       done = true;
       clearTimeout(timer);
+      const settle = () => {
+        if (err) reject(err);
+        else resolve(Object.defineProperty(responses, "stderr", { value: stderr, enumerable: false }));
+      };
+      if (child.pid === undefined || child.exitCode !== null || child.signalCode !== null) return settle();
+      child.once("close", settle);
       try {
         child.kill();
       } catch {
-        // gone
+        settle();
       }
-      if (err) reject(err);
-      else resolve(Object.defineProperty(responses, "stderr", { value: stderr, enumerable: false }));
     };
     const timer = setTimeout(() => finish(new Error(`timeout; got ids ${Object.keys(responses).join(",")}; stderr: ${stderr.slice(-400)}`)), timeoutMs);
     child.stderr.on("data", (c) => (stderr += c));

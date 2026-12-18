@@ -4,6 +4,10 @@ All notable changes to agent-daemon. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+### Fixed
+
+- **Windows: the MCP shim tests wait for the server to exit.** `driveServer` settled while the killed server still held `episodic.db` and its `-wal`, so the #50 test's `wal_checkpoint(TRUNCATE)` failed with `SQLITE_IOERR_TRUNCATE` and the leaked handle made cleanup fail with `EBUSY`. It now settles on the child's `close`, and the test closes its own handle in `finally`.
+
 ### Security
 
 - **Self-protect: the default config folders stay protected.** `~/.claude`, `~/.codex` and `~/.config` are protected even when `CLAUDE_CONFIG_DIR`, `CODEX_HOME` or `XDG_CONFIG_HOME` names another folder. Before, the variable moved the protection away from the default folder.
