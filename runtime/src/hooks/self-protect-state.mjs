@@ -635,7 +635,7 @@ function runTimeVar(name, s) {
 }
 
 /**
- * A delete whose target the check can't work out (input, an array, a substitution, a folder it lost track of): ask, and deny
+ * A delete whose target the check can't work out (input, an array, a substitution, a folder it lost track of): deny only
  * when the line names a protected folder, the folder holds a link to one, or the target's fixed start can reach one.
  */
 function unresolvedDeleteRule(text, s, cwd, cwdKnown) {
@@ -647,7 +647,8 @@ function unresolvedDeleteRule(text, s, cwd, cwdKnown) {
     const pre = pathOf(segs.slice(0, k).join("/") || "/", s, cwd, cwdKnown);
     if (pre?.path && [s.homeDir, ...s.roots, ...s.claudeDirs, ...s.codexDirs].some((f) => (below(f, pre.path, s)?.length ?? 0) > 0)) return DENY("a delete built at run time under a folder that holds a protected one");
   }
-  return ASK("a delete whose target is built at run time or in a folder the check can't follow");
+  // Otherwise allowed, as before (owner's choice: deny near a protected folder, no new asks on everyday deletes).
+  return null;
 }
 
 // ---- shell commands ----------------------------------------------------------------------
@@ -860,7 +861,7 @@ export function judgeState(f, s, cwd, cwdKnown, { inlineCode = () => null } = {}
       removeOne(word, `${word}/`);
       // Following links (-L, -follow) or deleting `{}/` (a link's contents): a link there to a protected folder is reached.
       const follows = args.some((a) => /^-[HP]*L[HLP]*$/.test(a) || a === "-follow") || args.some((a) => /\{\}[\\/]/.test(a));
-      if (follows && w?.path) worst(protectedLinkIn(w.path, s) ? DENY("find following a link to a protected folder") : args.includes("-delete") || args.some((a) => /\{\}[\\/]/.test(a)) ? ASK("find deleting through links it follows") : null);
+      if (follows && w?.path) worst(protectedLinkIn(w.path, s) ? DENY("find following a link to a protected folder") : null);
     }
   }
   // An option naming where a program writes (an install prefix, an output folder): ad's root or above → deny.

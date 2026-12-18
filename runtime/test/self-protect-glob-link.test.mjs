@@ -111,8 +111,13 @@ test("delete targets built at run time or in a folder the check lost track of", 
       `python3 -c 'import shutil; shutil.rmtree("${H}/.claude")'`, "perl -MFile::Path -e 'rmtree(\"~/.codex\")'", "python3 -c 'import shutil; shutil.rmtree(\"/tmp/x/.claude\")'",
     ];
     for (const c of DENY) assert.equal(on(c), "deny", c);
-    const ASK = ["rm -rf \"$(realpath /tmp/x)\"", "find . -name '*.pyc' | xargs rm -f", "while read d; do rm -rf \"$d\"; done < list.txt", "cd \"$P\" && rm -rf build", "cd -; rm -rf build", "find -L . -delete", "echo x > ~/.agent-daemon/state/packs/gate.json", "rm -rf ~/.agent-daemon/state/packs"];
-    for (const c of ASK) assert.equal(on(c, N), "ask", c);
+    // The packs' plan state (current, current-session, snooze under <ad root>/state/packs/) asks.
+    for (const c of ["echo x > ~/.agent-daemon/state/packs/snooze/abc.json", "rm -f ~/.agent-daemon/state/packs/current/abc.json", "rm -rf ~/.agent-daemon/state/packs"]) assert.equal(on(c, N), "ask", c);
+    // Run-time targets with nothing protected in sight stay allowed (owner's choice: no new asks).
+    const RUNTIME = ['rm -rf "$(realpath /tmp/x)"', "find . -name '*.pyc' | xargs rm -f", 'while read d; do rm -rf "$d"; done < list.txt', 'cd "$P" && rm -rf build', "cd -; rm -rf build", "find -L . -delete",
+      "rm -rf $(find . -name '*.tmp')", "rm -f `ls *.bak`", "rm -rf $(mktemp -d)", "git ls-files -z | xargs -0 rm -f", "ls | grep tmp | xargs rm", 'cd "$(git rev-parse --show-toplevel)" && rm -rf dist', "cd $TMPDIR && rm -rf *",
+      "pushd /tmp; popd; rm -rf build", "for f in $(git diff --name-only); do rm $f; done", 'cat list | while read f; do rm "$f"; done', "rm -rf ${files[@]}", "find . -maxdepth 1 -name 'b*' -exec rm -rf {}/ \\;"];
+    for (const c of RUNTIME) assert.equal(on(c, N), null, c);
     const NONE = ["rm -rf ./build", "rm *.log", "find . -name '*.pyc' -delete", "rm -rf \"$BUILD_DIR\"", "rm -rf node_modules dist", "git clean -fdx", "rsync -a --delete src/ dist/", "for f in *.log; do rm \"$f\"; done", "cd build && rm -rf *", "python3 -c 'import shutil; shutil.rmtree(\"build\")'", "rm -rf ./.claude", "rm -rf ~/.claude-backup", "find . -delete", "xargs rm -f <<< a.txt", "docker ps -aq | xargs docker rm", "git branch --merged | xargs -n 1 git branch -d"];
     for (const c of NONE) assert.equal(on(c, N), null, c);
   } finally {

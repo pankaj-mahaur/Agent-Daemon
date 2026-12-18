@@ -39,6 +39,12 @@ What's **not** in scope:
 - Protecting against a compromised `node`/`git`/`gh` binary on PATH.
 - Multi-tenant isolation — agent-daemon is a single-user tool.
 
+## Deletes of the hosts' config folders
+
+Self-protection denies a delete, move or link that can reach the hosts' config folders in the home folder (and the folders their config variables name), the home folder above them, or ad's state. That includes a glob that can match one (`~/.c*`, a character class, extglob, `**`), a path through a link (on disk, or made earlier on the same line, `ln -t`/`-st` included), `find -L` or `-exec rm {}/` in a folder holding such a link, `rsync --delete` into one, and code calling `rmtree` (or the like) on a named one. Deleting or moving `~/.config` itself, or the folder `XDG_CONFIG_HOME` names, asks.
+
+A delete whose target is only known at run time (a pipe into `xargs rm`, `while read`, an array, `$(…)`, a folder lost after `cd -` or `popd`) is denied when the line names a protected folder, when the folder holds a link to one, or when the target's fixed start is above one (`rm -rf ~/$d`). **Known limit:** otherwise it is allowed, so that everyday deletes don't ask. A target produced at run time with nothing protected visible on the line (for example `rm -rf $(cat list)` where the list names a host's config folder, or a link several folders deep found by `**`) is not caught.
+
 ## The fail-safe decision
 
 Every hook handler under [runtime/src/hooks/](runtime/src/hooks/) **never blocks the agent's tool call because of its own bug**. When stdin is malformed, the file doesn't exist, or the handler throws unexpectedly, the result is `{}` (pass through). The call then goes through the host's own permission check exactly as if the hook weren't there.
