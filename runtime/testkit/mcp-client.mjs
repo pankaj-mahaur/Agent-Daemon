@@ -29,6 +29,8 @@ export function driveServer(env, requests, timeoutMs = 8000, { args = [], cwd } 
       };
       if (child.pid === undefined || child.exitCode !== null || child.signalCode !== null) return settle();
       child.once("close", settle);
+      // A server that ignores the kill must not hang the test: settle anyway after a bound.
+      setTimeout(settle, 5000).unref();
       try {
         child.kill();
       } catch {
