@@ -6,6 +6,7 @@ All notable changes to agent-daemon. Format: [Keep a Changelog](https://keepacha
 
 ### Security
 
+- **Self-protect: deletes that reach the hosts' config folders another way.** A glob that can match one (`rm -rf ~/.c*`, `~/.claud?`, `~/.[cC]laude`, extglob groups) is checked part by part against the protected folders, never expanded on disk. A delete through a link to one is judged at its target: a link already on disk (resolved through its real path) or one made earlier on the same line (`ln -s ~/.claude /tmp/x && rm -rf /tmp/x/`), and `find … -delete` on either. Deleting or moving the config folder itself (`rm -rf ~/.config`, or the folder `XDG_CONFIG_HOME` names) now asks.
 - **Self-protect: the default config folders stay protected.** `~/.claude`, `~/.codex` and `~/.config` are protected even when `CLAUDE_CONFIG_DIR`, `CODEX_HOME` or `XDG_CONFIG_HOME` names another folder. Before, the variable moved the protection away from the default folder.
 
 ### Changed
