@@ -24,6 +24,8 @@ const TOOLS = [
   "memory_stats", "user_facts_list", "memory_feedback", "memory_record_correction", "memory_record_learning",
   // 3.4.0 adds the work-mode, verify and wrap-up tools.
   "memory_mode", "verify_plan", "verify_run", "verify_status", "verify_trust", "wrapup_brief", "wrapup_submit",
+  // 3.5.0 adds the plan, handoff and project map packs and the skill-evolution insights.
+  "plan_get", "plan_write", "handoff_get", "handoff_propose", "map_get", "skills_insights",
 ];
 
 test("the shim answers initialize and lists the tools hosts see", async () => {
