@@ -1190,7 +1190,7 @@ export async function launcherReferences(ctx, ledgerFiles = []) {
 /* ------------------------------------------------------------------ */
 
 /** The Codex version the hash below was checked on (the golden test, against hooks/list); follows the engine pin. */
-export const TRUST_HASH_CHECKED_ON = "0.163.0";
+export const TRUST_HASH_CHECKED_ON = "0.177.4";
 
 /** Codex's event names in its trust keys and hashes: SessionStart → session_start. */
 export const snakeEvent = (hostEvent) => String(hostEvent).replace(/([a-z0-9])([A-Z])/g, "$1_$2").toLowerCase();
