@@ -185,6 +185,25 @@ Run the same pipeline before pushing, on this machine and in a Linux container, 
 
 One more workflow: `skills-lint.yml` lints the skills and smoke-runs the skills diff. The memory package, its host plugins, its installer matrix and its release workflow live in [pankaj-mahaur/agent-daemon-memory](https://github.com/pankaj-mahaur/agent-daemon-memory) and are tested there.
 
+### Seam tests, and CI on a branch
+
+About 100 test files (the "seam" tests: hooks, install, skills, wrap-up, dispatch) refuse to run when `AD_TOOL_SHELL=1` is set, which it is in an agent's shell. There `npm run ci:local` skips them and prints how many. A green gate from an agent's shell therefore has not run them. After five lanes merged on that basis, the nightly failed seven seam tests. Never unset `AD_TOOL_SHELL` to get around it.
+
+Before merging anything that touches hooks, install, skills, wrap-up or dispatch, push the branch and run CI on it:
+
+```sh
+# agent-daemon-memory
+gh workflow run test -R pankaj-mahaur/agent-daemon-memory --ref <branch> -f os=ubuntu-latest   # also windows-latest, macos-latest
+# Agent-Daemon
+gh workflow run nightly -R pankaj-mahaur/Agent-Daemon --ref <branch> -f os=ubuntu              # also windows, macos, all
+```
+
+Read the per-job results, not the run's status:
+
+- With `os=ubuntu`, the nightly run ends "failure" only because the `flows run` matrix is empty. Read each job.
+- `flows run / windows plain` fails on Windows git (symlinks and file mode). It is informational.
+- GitHub often cancels the macOS jobs. Re-run them; don't read a cancel as a pass.
+
 ### Runner waits
 
 GitHub sometimes leaves a run queued with no runner for 20+ minutes (most often a macOS leg) while it reports Actions healthy. That is a runner wait, not a failure, and the CI-quality numbers (M3) count it apart: a run's **runner wait** is the time from queued to its last job getting a runner, and a run that never got one is a *no-runner* run, not a red one. Don't count a no-runner run, or a re-run caused by one, against the flake rate.
@@ -271,9 +290,11 @@ The flows-run legs other than macOS plain and the real-engine job are non-blocki
 | Symptom | Cause | Fix |
 |---|---|---|
 | An empty `/tmp/.git`, and tests that look for the nearest git folder (mistakes-history) fail while it is there | the real engine's Linux sandbox mounts a read-only `.git` in each writable root; with `/tmp` writable it leaves one there | the test engine home (`writeMockCodexHome`) sets `exclude_slash_tmp` and `exclude_tmpdir_env_var`; remove a leftover with `rmdir /tmp/.git` |
+| About 25 test files fail together for no change you made (adRoot's git-tree check falls back to the real home) | a stray empty `/tmp/.git` made the temp folder look like a git work tree | when many files fail at once, run `ls -a /tmp/.git` first; `rmdir` it and rerun |
 | The brand lint passes locally, then fails in CI on a new file | `--tracked` reads only files git knows; a new file is untracked until it is staged | run the lint after `git add <new files>` (or `git add -N`), before the commit |
 | A lock or lease test passes alone, fails in the full suite on Windows | the process-identity lookup (PowerShell, 3 s budget) times out under load, returns "unknown", and a fresh lease counts as live, which is the designed fallback | inject `identityOf` where the test is about counting or classifying; give a real-lookup test its own budget (`identityOf(pid, { timeoutMs })`) |
 | A path check passes on Windows locally, fails on macOS or the Windows runner | the same folder has two spellings: macOS's `/var` is `/private/var`, the runner's temp folder is the 8.3 short name `RUNNER~1` | compare folders by `statSync(p, { bigint: true })` `dev:ino`, or build fixtures from `realpathSync.native`; code that stops at a folder checks every spelling of it |
+| A test does `cd /tmp && ../home/…` and fails on macOS | `/tmp` is a symlink to `/private/tmp` there, so `..` from it lands elsewhere than on Linux | build the path from `realpathSync.native`, or run that case on Linux only |
 | A lock test with a made-up pid fails on Linux only | pid 111 can be a real process there; its start time makes the record read as a reused pid | pass `identityOf: () => ({ unknown: "test pid" })` |
 | `ENOTEMPTY` removing a temp repo on Linux | a big commit started git's background auto-gc, still writing | `git config gc.auto 0` in test repos; retry `rmSync` |
 | A test file never exits | an open pseudo-terminal or a long timer | close ptys in `finally`; keep fake timers short; on Windows (ConPTY) kill the child and close the pty on every path, and check with plain `node --test <file>` (no `--test-force-exit`) |
@@ -292,6 +313,7 @@ The flows-run legs other than macOS plain and the real-engine job are non-blocki
 | A mutation in a shared checkout corrupts other runs | a running suite or reviewer reads the source while the mutation script has it patched | run mutation scripts on a copy of `runtime/` (src, testkit, the tests and their fixtures) |
 | A regex is fine in tests and takes minutes on a real prompt | an unbounded quantifier on a pasted blob, or an alternation whose words overlap ("ok so" next to "ok" and "so") | bound repeats (`{0,64}`), drop overlapping alternatives, cap the input; add a timing test with a 50 KB blob |
 | Timing tests (the highlight speed budget, a lock race) fail once | the full suite ran while another suite or a reviewer's probes loaded the machine | rerun the file alone to confirm, then fix the test as the rows below say (no work budget in a correctness test; a latency check measures twice); run the full suite after other test runs finish. On CI, a flake that a rerun turned green shows only in attempt 1: list runs with `run_attempt > 1` and read `actions/runs/<id>/attempts/1/jobs` |
+| A wall-clock test under 500 ms fails now and then | a hard limit measures the machine's load as well as the code | compare with a reference measured in the same process (best of N runs, scaled by the load): the memory package's `testkit/timing.mjs` (agent-daemon-memory #130) does it; keep a hard limit only above 500 ms |
 | A probe's output carries a child's stderr you didn't ask for | `execFileSync` echoes the child's stderr unless `stdio` is explicit | pass `stdio: ["ignore", "pipe", "pipe"]` and keep the stderr as labelled detail |
 | A hook test leaves files in your real `~/.agent-daemon` (`hooks/hook.log`, `hooks/jobs/`) | hook code called in-process falls back to `adRoot()` (the hook log, a job's single-flight marker, the store upgrade it starts) when `AD_ROOT` isn't set | pass `root` explicitly, and set `process.env.AD_ROOT` to a temp folder at the top of a file that runs hook code in-process (`hook-no-migrate.test.mjs`) |
 | `EBUSY` removing a temp folder on Windows after a spawned hook | a detached job the hook started (the store upgrade, the digest) is still running there | jobs start in node's own folder (`hooks/detached.mjs`); give `rmSync` `maxRetries`; or keep the store current so no upgrade starts |

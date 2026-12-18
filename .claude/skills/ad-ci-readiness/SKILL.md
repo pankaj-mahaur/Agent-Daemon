@@ -5,7 +5,7 @@ license: MIT
 metadata:
   author: agent-daemon
   spec: agentskills.io
-  version: "1.1"
+  version: "1.2"
 allowed-tools: Bash, Read, Edit, Write, Grep, Glob
 disable-model-invocation: false
 ---
@@ -33,6 +33,17 @@ npm run ci:local -- --file <pattern>         # one test file or a few (`*` is a 
 ```
 
 In an agent's shell (`AD_TOOL_SHELL=1`) it skips the seam tests that refuse to run there and prints how many: run them in your own terminal, or the nightly covers them. Never unset `AD_TOOL_SHELL`.
+
+**A green gate from an agent's shell has not run the seam tests** (~100 files: hooks, install, skills, wrap-up, dispatch). Before merging anything that touches those, push the branch and run CI on it (details in `docs/testing.md`, "Seam tests, and CI on a branch"):
+
+```bash
+gh workflow run nightly -R pankaj-mahaur/Agent-Daemon --ref <branch> -f os=ubuntu     # or windows | macos | all
+gh workflow run test -R pankaj-mahaur/agent-daemon-memory --ref <branch> -f os=ubuntu-latest   # memory repo
+```
+
+- With `os=ubuntu` the nightly ends "failure" only because the `flows run` matrix is empty: read the per-job results.
+- `flows run / windows plain` fails on Windows git (symlinks, file mode): informational.
+- GitHub often cancels macOS jobs: re-run them, a cancel is not a pass.
 
 The same steps one by one (the old `test.yml` `test` job), from the repo root:
 
@@ -117,6 +128,9 @@ One table per leg (this machine, the Linux container, the PR's CI per job), each
 
 | Symptom | Cause | Fix |
 |---|---|---|
+| Many test files fail together, for a reason none of them shares | an empty `/tmp/.git` made `adRoot()`'s git-tree check fall back to the real home (about 25 files once) | `ls -a /tmp/.git`, remove it, rerun |
+| A test that does `cd /tmp && ../home/…` fails on macOS | `/tmp` is a symlink to `/private/tmp` | no Linux path assumptions: use `realpathSync.native` |
+| A wall-clock test under 500 ms is flaky | a hard limit measures load too | compare with a reference measured in the same process (best of N, scaled by load); see the memory package's `testkit/timing.mjs` |
 | macOS live test: `timed out waiting for changed` with the text on screen | macOS temp paths are long (`/private/var/folders/…`) and wrap; `.*` stops at the line end | `\s+\S*`, or `[\s\S]*`, between words in a screen regex |
 | Linux live test: a background process "not alive" though it runs | Codex's Linux sandbox gives commands their own PID namespace: the pid they write isn't the host's | check what the process does (a file it keeps writing), never `process.kill(pid, 0)` |
 | Windows unit test fails once, passes on the next commit | a file's mtime compared in the same millisecond on a fast runner | set the mtime (`utimesSync`) |
@@ -145,6 +159,13 @@ One table per leg (this machine, the Linux container, the PR's CI per job), each
 | Windows: a child spawned with an env allowlist can't find commands | Windows env keys are `Path`, `SystemRoot`, `ComSpec`, not upper case | match allowlisted env keys case-insensitively; compare paths with forward slashes |
 | `flows run / macos-latest sandboxed` and `flows run / windows-latest plain` fail | report-only legs that fail on `main` too (December 2026) | read them per test; they block a merge only if a test the change touched fails |
 | `AD_HOOK_LATENCY=strict`, or a latency budget, fails | a slow file system (a worktree on an NTFS mount fails the baseline too) or a runner burst (every case slow, not one) | run HEAD and the change back to back on the same machine; measure again rather than raise the budget |
+
+## Running agents or lanes in parallel
+
+- On the owner's Omarchy machine `/tmp` is tmpfs (RAM). Five or six lanes with clones and `node_modules` filled it (3.5 GB of scratch). Run at most 1–2 lanes, reuse one clone, delete each clone when its work is done.
+- Briefs say: tests only through `ci:local`, never `node -e` or direct hook runs. A lane once ran `node -e` outside the sandbox; `AD_ROOT` was refused in the agent shell, so it wrote to the real `~/.agent-daemon` (the lane cleaned up).
+- Every lane's work gets a fresh-eyes review or an adversarial verifier before merge. It found a real bug every time (a gate that failed open, shell-detector bypasses, an import cost, a gating gap).
+- `CHANGELOG.md` conflicts on almost every merge of parallel branches: keep both sides, then re-run the related tests.
 
 ## Anti-patterns
 
