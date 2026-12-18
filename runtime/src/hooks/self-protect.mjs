@@ -1618,7 +1618,28 @@ export function recordTmuxSessions(input, { host = "claude", platform = process.
  * @param {object} input  the hook payload ({tool_name, tool_input, cwd, …})
  * @param {{host?: string, platform?: string, home?: string, root?: string, folders?: string[]}} [opts]
  */
-export function selfProtect(input, { host = "claude", platform = process.platform, home = os.homedir(), root, folders, env = process.env, uid = process.getuid?.() ?? 0, realpath } = {}) {
+// A command that deletes, moves or links files: if the check itself fails on one, it is not let through unchecked.
+const DESTRUCTIVE_TEXT = /(?:^|[\s;&|(`$])(?:sudo\s+)?(?:rm|rmdir|unlink|shred|mv|ln|find|xargs|trash|trash-put|gio|remove-item|ri|del|erase|rd|move-item)(?=\s|$)/i;
+const PROTECTED_TEXT = /~|\$\{?HOME|\.claude|\.codex|\.config|\.agent-d|CLAUDE_CONFIG_DIR|CODEX_HOME|XDG_CONFIG_HOME|AD_ROOT|^\s*\S+\s+.*\/\s*$/i;
+
+export function selfProtect(input, opts = {}) {
+  try {
+    return selfProtectChecked(input, opts);
+  } catch (err) {
+    const text = (() => {
+      try {
+        return JSON.stringify(input?.tool_input ?? "");
+      } catch {
+        return "";
+      }
+    })();
+    if (!DESTRUCTIVE_TEXT.test(text)) throw err;
+    const why = `the self-protection check failed on a command that deletes, moves or links files (${String(err?.message ?? err).slice(0, 80)})`;
+    return { decision: PROTECTED_TEXT.test(text) ? "deny" : "ask", class: "c", why };
+  }
+}
+
+function selfProtectChecked(input, { host = "claude", platform = process.platform, home = os.homedir(), root, folders, env = process.env, uid = process.getuid?.() ?? 0, realpath } = {}) {
   const call = callOf(input, { host, platform });
   const fileTool = /^(?:write|edit|multiedit|apply_patch)$/i.test(call.tool);
   if (!SHELL_TOOLS.test(call.tool) && !fileTool) return null;
