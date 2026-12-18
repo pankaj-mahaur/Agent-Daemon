@@ -89,3 +89,33 @@ test("a delete target built at run time that can name a protected folder", () =>
   check(["rm -rf ${HOME:-x}/.c*", "rm -rf `echo ~`/.c*", "rm -rf $(echo ~)/.claude", "rm -rf $(echo ~)/.c*", "xargs rm -rf <<< ~/.claude", "for d in ~/.c*; do rm -rf \"$d\"; done", "for d in ~/.claude ~/x; do rm -rf $d; done", "shopt -s globstar; rm -rf ~/**/.claude", "rm -rf ~/**", "rm -rf /home/**/.codex", "trash ~/.claude", "trash-put ~/.c*", "gio trash ~/.claude"], "deny");
   check(['rm -rf "$TMPDIR"/*', "rm -rf $OUT/build", "for f in *.log; do rm $f; done", "rm -rf ~/projects/**/node_modules", "trash ./a.txt", "rm -rf ${BUILD:-dist}/x"], null);
 });
+
+// ---- review round 3: delete targets the check can't work out ask, and deny near a protected folder ----
+
+test("delete targets built at run time or in a folder the check lost track of", () => {
+  const T = fs.realpathSync(fs.mkdtempSync(pathMod.join(os.tmpdir(), "sp-rt-")));
+  const H = pathMod.join(T, "home", "dev");
+  for (const d of [".claude", ".codex", ".config", ".agent-daemon/state/packs"]) fs.mkdirSync(pathMod.join(H, d), { recursive: true });
+  const W = pathMod.join(T, "w");
+  const N = pathMod.join(T, "n");
+  fs.mkdirSync(W);
+  fs.mkdirSync(N);
+  fs.symlinkSync(pathMod.join(H, ".claude"), pathMod.join(W, "lc"));
+  const on = (command, cwd = W) => selfProtect({ tool_name: "Bash", tool_input: { command }, cwd, session_id: "s" }, { host: "claude", platform: "linux", home: H, root: `${H}/.agent-daemon`, folders: [] })?.decision ?? null;
+  try {
+    const DENY = [
+      "cd l? && rm -rf *", "ls -d l?/ | xargs rm -rf", "shopt -s globstar; rm -rf **/", "find -L . -delete", "find . -maxdepth 1 -name 'l*' -exec rm -rf {}/ \\;",
+      'while read d; do rm -rf "$d"; done <<< ~/.claude', `xargs rm -rf <<EOF\n${H}/.claude\nEOF`, "cd ~ && rm -rf ~+/.claude", "cd ~; cd /tmp; cd -; rm -rf .claude",
+      'a=(~/.claude); rm -rf "${a[@]}"', 'rm -rf "$(realpath /tmp/lc)"', "rm -rf $(readlink -f m1)", "rsync -a --delete /e/ lc/", "rsync -a --delete /e/ ~/.claude/",
+      "for d in $(ls -a ~); do rm -rf ~/$d; done", "ln -st /tmp ~/.claude; rm -rf /tmp/.claude/", `rm -rf ${"x ".repeat(20000)}~/.claude`,
+      `python3 -c 'import shutil; shutil.rmtree("${H}/.claude")'`, "perl -MFile::Path -e 'rmtree(\"~/.codex\")'", "python3 -c 'import shutil; shutil.rmtree(\"/tmp/x/.claude\")'",
+    ];
+    for (const c of DENY) assert.equal(on(c), "deny", c);
+    const ASK = ["rm -rf \"$(realpath /tmp/x)\"", "find . -name '*.pyc' | xargs rm -f", "while read d; do rm -rf \"$d\"; done < list.txt", "cd \"$P\" && rm -rf build", "cd -; rm -rf build", "find -L . -delete", "echo x > ~/.agent-daemon/state/packs/gate.json", "rm -rf ~/.agent-daemon/state/packs"];
+    for (const c of ASK) assert.equal(on(c, N), "ask", c);
+    const NONE = ["rm -rf ./build", "rm *.log", "find . -name '*.pyc' -delete", "rm -rf \"$BUILD_DIR\"", "rm -rf node_modules dist", "git clean -fdx", "rsync -a --delete src/ dist/", "for f in *.log; do rm \"$f\"; done", "cd build && rm -rf *", "python3 -c 'import shutil; shutil.rmtree(\"build\")'", "rm -rf ./.claude", "rm -rf ~/.claude-backup", "find . -delete", "xargs rm -f <<< a.txt", "docker ps -aq | xargs docker rm", "git branch --merged | xargs -n 1 git branch -d"];
+    for (const c of NONE) assert.equal(on(c, N), null, c);
+  } finally {
+    fs.rmSync(T, { recursive: true, force: true });
+  }
+});

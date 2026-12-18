@@ -1167,8 +1167,14 @@ function judgeText(text, ctx, via, depth, joined = false) {
     const prog = progOf(argv);
     // `cd` earlier in the line moves where later relative scripts resolve; one the check
     // can't follow makes it unknown.
-    if (["cd", "pushd", "chdir", "set-location", "sl", "push-location"].includes(prog)) {
+    if (["cd", "pushd", "popd", "chdir", "set-location", "sl", "push-location", "pop-location"].includes(prog)) {
       const target = argv.slice(1).find((x) => !/^-/.test(x));
+      // The folder history (`cd -`, `popd`, `pushd` with no folder or a stack index, `~-`): where the line is now can't be known.
+      const rest = argv.slice(1);
+      if (["popd", "pop-location"].includes(prog) || rest.includes("-") || (["pushd", "push-location"].includes(prog) && (target === undefined || rest.some((x) => /^[-+]\d+$/.test(x)))) || (target !== undefined && /^~-\d*$/.test(target))) {
+        cwdKnown = false;
+        continue;
+      }
       if (target !== undefined && ctx.state && /[*?[{]/.test(target)) {
         // A cd into a glob or braces: ad's root when it can be it; otherwise unknown.
         const r = cdGlobRoot(target, { ...ctx.state, literals }, cwd, cwdKnown);
@@ -1664,7 +1670,7 @@ function selfProtectChecked(input, { host = "claude", platform = process.platfor
     // tmux sessions this agent created in this session (D12b's exception; not on Windows).
     tmuxOwn: windows ? null : (argv) => isOwnTarget(argv, { line: text, env, uid, cwd: call.cwd, adRoot, sessionId: input?.session_id, ...(realpath ? { realpath } : {}) }),
     // D12c: what counts as ad's state here.
-    state: stateContext({ os: call.os, homeDir: home, adRoot, env, pathMod, ...(realpath ? { realpath } : {}), installDir: HERE_TREE }),
+    state: stateContext({ os: call.os, homeDir: home, adRoot, env, pathMod, callCwd: typeof call.cwd === "string" && pathMod.isAbsolute(call.cwd) ? call.cwd : null, ...(realpath ? { realpath } : {}), installDir: HERE_TREE }),
   };
   if (fileTool) {
     ctx.state.mentions = mentionsVerb;
