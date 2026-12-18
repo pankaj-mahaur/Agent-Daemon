@@ -82,7 +82,7 @@ force push to the default branch; `--no-verify`; and reading `.env` files.
 ## Upgrading from 3.1
 
 - **Update:** `git pull` in your ad checkout (or re-run the installer), then run
-  `ad init` once. The memory package is `npx agent-daemon-memory@beta`.
+  `ad init` once. The memory package is `npx agent-daemon-memory`.
 - **Every note waits for review,** including what hooks and the session-close
   digest capture. The store moves to schema 5; an older ad on the same store
   keeps serving only the notes you accepted.

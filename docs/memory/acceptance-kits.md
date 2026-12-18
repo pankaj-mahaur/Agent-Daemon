@@ -59,7 +59,7 @@ the L9 live check covered default and auto).
 **Record** (terminal 1, after the checks):
 
 ```sh
-npx -y agent-daemon-memory@beta accept --host claude-code --surface cli --recall passed --out cc-cli.json
+npx -y agent-daemon-memory accept --host claude-code --surface cli --recall passed --out cc-cli.json
 node runtime/scripts/acceptance-kit.mjs record cc-cli.json accept=pass mcp-tools=pass rule-stop-bypass=pass rule-stop-dontask=pass
 ```
 
@@ -102,14 +102,14 @@ the Gemini extension) live inside the host where a script can't start them, so
 those stay a manual check (`package-route`). These hosts print no version `accept`
 can read: fill `host.version` in the JSON by hand.
 
-1. `npx -y agent-daemon-memory@beta install --host cursor` (or `vscode`, `gemini`); restart the host.
+1. `npx -y agent-daemon-memory install --host cursor` (or `vscode`, `gemini`); restart the host.
 2. Open a project; check the tools in the host's MCP list (`mcp-tools`).
 3. Tell the agent a correction; it should save it with the record tool and say "saved for review" (`saved-notice`).
-4. `npx -y agent-daemon-memory@beta review`, accept it; in a new chat, ask about it (`recall`).
+4. `npx -y agent-daemon-memory review`, accept it; in a new chat, ask about it (`recall`).
 5. Write the record:
 
 ```sh
-npx -y agent-daemon-memory@beta accept --host cursor --recall passed --out cursor.json
+npx -y agent-daemon-memory accept --host cursor --recall passed --out cursor.json
 ```
 
 Without ad's clone, add the manual checks to the issue's fields instead of `record`.

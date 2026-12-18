@@ -6,7 +6,7 @@ body:
         Thanks for sharing. Run this in a terminal (or ask your agent to run it):
 
         ```sh
-        npx -y agent-daemon-memory@beta report --share-link
+        npx -y agent-daemon-memory report --share-link
         ```
 
         From ad's clone: `ad memory report --share-link`. It prints a link that opens this
