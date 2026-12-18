@@ -99,6 +99,12 @@ AD_REAL_ENGINE=1 node --test --test-concurrency=1 --test-force-exit test/tui-liv
 - **A regex in hook code with a span after a word** (`word\b[^;&|\n]*\s-opt`, `(?:\S+\s+)*`, `[\w.-]*`) is quadratic on a text that repeats the word, and a hook that times out lets the call run. Hook code that reads a whole command (`unreadTextVerdict`) uses the segment scan (`ruleHits`), the distance scan (`nearHits`: a verb and a target within N characters) or the chain walk (`chainHits`: `git … -x verb`), not such a regex; a new rule goes in one of those tables and in the plain-regex list, and `test/unread-scan.test.mjs` (differential fuzz, 1 MB per rule) must stay green.
 - **The memory package and its plugins are released from pankaj-mahaur/agent-daemon-memory, not here** (stage 5a removed ad's build and release scripts). A push here never publishes memory; moving ad to a new package release is a pin bump in `runtime/package.json` plus the full suite.
 - **Deleting a file:** check its importers first, including `new URL("./x.mjs", import.meta.url)`, `new Worker(...)` and `path.join(..., "x.mjs")` spawn targets (job files, launcher copies), and remove its `runtime/scripts/brand-allowlist.json` entries (`check-brand.mjs` lists the stale ones).
+- **Pinning a new agent-daemon-memory version** (template: PRs #78 and #80; the release itself is the `memory-release` skill, and `latest` needs the owner's OK):
+  1. `cd runtime && npm install agent-daemon-memory@<X.Y.Z> --save-exact`; `package.json` and the lockfile show exactly that version.
+  2. Update the docs that name the pin and the dependency test.
+  3. If the package's tools changed, update the mcp-protocol tool list.
+  4. `npm run ci:local`, then `gh workflow run nightly -R pankaj-mahaur/Agent-Daemon --ref <branch> -f os=all` and read the per-job results.
+  5. Merge on the owner's OK.
 - Pushing to a branch with an open PR, opening one, or releasing: run the `ad-ci-readiness` skill too (the CI pipeline mirrored here and in a Linux container, the PR's CI read per test, the release-readiness checklist).
 - Stage files by name (never `git add -A`), never `--no-verify`, commit with the attribution trailer, push the feature branch (never `main` directly). After a PR: bind it, read CI (the real-engine job may fail without failing the run — read its result).
 - Report to the user in one short block: docs updated, skills updated, learnings recorded, hygiene result, verification result, what was pushed.
