@@ -56,9 +56,13 @@ test("a store from a newer version: the record goes to the project's journal and
   if (!Database) return t.skip("better-sqlite3 not installed");
   const dbPath = path.join(ENV.AD_ROOT, "episodic.db");
   const db = new Database(dbPath);
-  db.exec("INSERT INTO schema_version (version) SELECT MAX(version) + 1 FROM schema_version");
-  db.exec("PRAGMA wal_checkpoint(TRUNCATE)");
-  db.close();
+  try {
+    db.exec("INSERT INTO schema_version (version) SELECT MAX(version) + 1 FROM schema_version");
+    db.exec("PRAGMA wal_checkpoint(TRUNCATE)");
+  } finally {
+    // An open handle would keep the temp HOME locked on Windows (EBUSY in the after hook).
+    db.close();
+  }
   const before = await fs.readFile(dbPath);
   const r = await driveServer(ENV, [
     INIT,
