@@ -32,7 +32,9 @@ const check = (cases, want, env) => {
 };
 
 test("a glob that can match a host's config folder is stopped", () => {
-  check(["rm -rf ~/.c*", "rm -rf ~/.claud?", "rm -rf ~/.[cC]laude", "rm -rf ~/.cod[e]x", "rm -rf $HOME/.*", 'rm -rf "$HOME"/.c*', "rm -rf ${HOME}/.cl*", "rm -rf -- ~/.cl*", "rm -rf ~/.{cl,co}*", "cd ~ && rm -rf .cl*", "cd /tmp && rm -rf ../home/dev/.cl*", "rm -rf /home/*/.claude", "rm -rf /h*/dev", "rm -rf ~/.c*/*", "mv ~/.cl* /tmp/", "find ~/.c* -delete", "rm -rf ~/.c*/session-env", "shopt -s extglob; rm -rf ~/.@(claude)", "shopt -s extglob\nrm -rf ~/!(x)", "rm -rf ~/.c[!x]*", "rm -rf ~/.**", "ls -d ~/.c* | xargs rm -rf", "bash -c 'rm -rf ~/.c*'"], "deny");
+  check(["rm -rf ~/.c*", "rm -rf ~/.claud?", "rm -rf ~/.[cC]laude", "rm -rf ~/.cod[e]x", "rm -rf $HOME/.*", 'rm -rf "$HOME"/.c*', "rm -rf ${HOME}/.cl*", "rm -rf -- ~/.cl*", "rm -rf ~/.{cl,co}*", "cd ~ && rm -rf .cl*", "cd /work && rm -rf ../home/dev/.cl*", "rm -rf /home/*/.claude", "rm -rf /h*/dev", "rm -rf ~/.c*/*", "mv ~/.cl* /tmp/", "find ~/.c* -delete", "rm -rf ~/.c*/session-env", "shopt -s extglob; rm -rf ~/.@(claude)", "shopt -s extglob\nrm -rf ~/!(x)", "rm -rf ~/.c[!x]*", "rm -rf ~/.**", "ls -d ~/.c* | xargs rm -rf", "bash -c 'rm -rf ~/.c*'"], "deny");
+  // (From /tmp: on macOS /tmp is a link to /private/tmp, so `..` there is /private and the delete never reaches /home/dev.)
+  if (process.platform === "linux") check(["cd /tmp && rm -rf ../home/dev/.cl*"], "deny");
   check(["rm -rf /cfg/cl*"], "deny", { CLAUDE_CONFIG_DIR: "/cfg/claude" });
 });
 

@@ -31,7 +31,7 @@ import { commandsIn, programName } from "../rules/shell.mjs";
 import { dialectOf } from "../rules/match.mjs";
 import { callOf, unreadTextVerdict } from "./tool-before.mjs";
 import { isOwnTarget, recordNewSession, resolveTmuxCommand, subWords, tmuxGlobals } from "./tmux-sessions.mjs";
-import { stateContext, judgeState, readsState, isFilter, judgeFileTool, patchPaths, cdGlobRoot, startupDeny } from "./self-protect-state.mjs";
+import { stateContext, judgeState, readsState, isFilter, judgeFileTool, patchPaths, cdGlobRoot, startupDeny, codeDeleteRule } from "./self-protect-state.mjs";
 import { ENTRY_NAMES, REPARENTING as REPARENTING_LIST, TERMINALS as TERMINAL_LIST, DESKTOP as DESKTOP_LIST } from "./self-protect-words.mjs";
 
 const lower = (s) => String(s ?? "").toLowerCase();
@@ -1150,6 +1150,12 @@ function judgeText(text, ctx, via, depth, joined = false) {
   const subs = substitutions(decoded, ps);
   if (subs.over && unreadTextVerdict(decoded) === "deny") return deny("a", WORDS.unread);
   for (const body of subs) out = worst(out, judgeText(body, { ...ctx, top: body }, via, depth + 1));
+  // A path built from parts (`D=.cl; rm -rf ~/${D}aude`, `printf -v p '%s' ~/.claude`, `p=$(echo ~/.cl)aude`): the line with
+  // its known parts filled in is judged once more, deny only.
+  if (ctx.state && !ps && !ctx.rewritten) {
+    const filled = builtPathText(decoded, ctx.homeDir);
+    if (filled) out = worst(out, denyOnly(judgeText(filled, { ...ctx, rewritten: true, top: filled }, via, depth + 1)));
+  }
   // A command held in a variable another program runs (GIT_PAGER, EDITOR…): judged as wrapped.
   for (const n of COMMAND_VARS) if (literals.has(n) && vars.set.has(n)) out = worst(out, judgeText(literals.get(n), ctx, [...via, n], depth + 1));
 
@@ -1203,6 +1209,8 @@ function judgeText(text, ctx, via, depth, joined = false) {
         else out = worst(out, deny("c", "ad's state read into a program that can write it"));
       }
     }
+    // A script file the command runs: its text judged as the line's own (deny only: an everyday script never asks).
+    if (ctx.state && !kind) out = worst(out, scriptFileRule(argv, prog, ctx, cwd, cwdKnown, decoded, via, depth, stateLiterals));
     // a: ad's commands.
     let entry = null;
     if (kind) entry = { kind, args: argv.slice(1) };
@@ -1235,6 +1243,146 @@ function judgeText(text, ctx, via, depth, joined = false) {
     out = worst(out, otherRoutes(prog, argv, ctx, via, depth, facts));
   }
   return out;
+}
+
+const denyOnly = (r) => (r?.decision === "deny" ? r : null);
+
+// ---- script files a line runs ----------------------------------------------------------------
+
+const SCRIPT_MAX = 64 * 1024;
+const SCRIPT_INTERPS = new Set(["node", "nodejs", "bun", "python", "python3", "python2", "perl", "ruby", "php"]);
+const FILE_SHELLS = new Set(["bash", "sh", "zsh", "dash", "ksh", "mksh", "ash"]);
+
+/** A small script file's text, or null (missing, too large, not a file, unreadable: no verdict from it). */
+function readScriptFile(p) {
+  try {
+    const st = fs.statSync(p);
+    if (!st.isFile() || st.size > SCRIPT_MAX) return null;
+    const t = fs.readFileSync(p, "utf8");
+    return t.includes("\0") ? null : t;
+  } catch {
+    return null;
+  }
+}
+
+/** The script file a command runs, with how it is read: { file, asShell: true | false | null (by its first line) }, or null. */
+export function scriptTarget(prog, argv) {
+  const first = (from, values = []) => {
+    for (let k = from; k < argv.length; k++) {
+      const x = String(argv[k]);
+      if (values.includes(x)) k++;
+      else if (x === "--") return argv[k + 1] ?? null;
+      else if (x === "-") return null;
+      else if (!x.startsWith("-") && !x.startsWith("+")) return x;
+    }
+    return null;
+  };
+  let file = null;
+  let shell = null;
+  if (prog === "source" || prog === ".") (file = argv[1] ?? null), (shell = true);
+  else if (FILE_SHELLS.has(prog)) {
+    if (argv.slice(1).some((x) => isScriptFlag(String(x)) || x === "-s")) return null;
+    (file = first(1, ["-o", "+o", "-O", "+O", "--rcfile", "--init-file"])), (shell = true);
+  } else if (SCRIPT_INTERPS.has(prog)) {
+    if (inlineCode(prog, argv) !== null || (/^python/.test(prog) && argv.includes("-m"))) return null;
+    (file = first(1, INTERP_VALUES[prog] ?? [])), (shell = false);
+  } else if (/[\\/]/.test(String(argv[0] ?? ""))) file = argv[0];
+  if (!file || /[$`*?[\]{}]/.test(file)) return null;
+  return { file: String(file), asShell: shell };
+}
+
+/** Text a line writes into `file` before running it (`echo '…' > x.sh`, `cat > x.sh <<EOF`), or "". Bounded. */
+export function writtenOnLine(line, file) {
+  const t = String(line).slice(0, SCRIPT_MAX);
+  const base = String(file).replace(/^\.\//, "");
+  const esc = base.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const target = String.raw`(?:>>?|\btee\s+(?:-a\s+)?)\s*["']?(?:\./)?${esc}["']?(?=[\s;&|)]|$)`;
+  const parts = [];
+  const unq = (w) => w.replace(/'([^']*)'|"((?:\\.|[^"\\])*)"/g, (_, a, b) => a ?? b.replace(/\\(.)/g, "$1"));
+  for (const m of t.matchAll(new RegExp(String.raw`(?:^|[;&|\n(])\s*(?:echo|printf)\s+((?:'[^']*'|"(?:\\.|[^"\\])*"|[^;&|<>\n'"])*?)\s*(?:\|\s*)?${target}`, "g"))) parts.push(unq(m[1]).replace(/^-[neE]+\s+/, "").replace(/\\n/g, "\n"));
+  for (const h of heredocs(t)) {
+    const head = t.slice(t.lastIndexOf("\n", h.head) + 1, h.bodyStart);
+    if (new RegExp(target).test(head)) parts.push(t.slice(h.bodyStart, h.bodyEnd));
+  }
+  return parts.join("\n");
+}
+
+/** A script run by its path whose first line names an interpreter: judged as code, not shell. */
+const SCRIPT_CODE_SHEBANG = /^#!.*\b(?:python[\d.]*|node|nodejs|bun|perl|ruby|php)\b/;
+
+/** A script file the command runs (on disk, or written earlier on the line): judged as the line's own commands, deny only. */
+function scriptFileRule(argv, prog, ctx, cwd, cwdKnown, decoded, via, depth, stateLiterals) {
+  const t = scriptTarget(prog, argv);
+  if (!t) return null;
+  const parts = [];
+  const written = writtenOnLine(decoded, t.file);
+  if (written) parts.push(written);
+  const rooted = /^(?:[\\/]|~|\$HOME|[A-Za-z]:)/.test(t.file);
+  if ((cwdKnown && cwd) || rooted) {
+    const abs = absolute(t.file, ctx, cwd ?? ctx.homeDir);
+    const cache = ctx.scripts ?? new Map();
+    if (!cache.has(abs)) {
+      cache.set(abs, null); // (a script that runs itself is read once)
+      if (cache.size <= 16 && typeof ctx.readScript === "function") {
+        let text = null;
+        try {
+          text = ctx.readScript(abs);
+        } catch {
+          text = null;
+        }
+        cache.set(abs, typeof text === "string" && text.length <= SCRIPT_MAX ? text : null);
+      }
+    }
+    const disk = cache.get(abs);
+    if (disk && !parts.includes(disk)) parts.push(disk);
+  }
+  if (!parts.length) return null;
+  const text = parts.join("\n");
+  const shell = t.asShell ?? !SCRIPT_CODE_SHEBANG.test(text);
+  if (shell) return denyOnly(judgeText(text, { ...ctx, dialect: "bash", cwd: cwdKnown ? cwd : undefined, top: text, rewritten: false }, [...via, "script"], depth + 1));
+  return denyOnly(codeDeleteRule(text, { ...ctx.state, literals: stateLiterals, line: decoded }, cwd, cwdKnown));
+}
+
+/**
+ * The line with its known parts filled in, or null (nothing to fill): assignments made earlier on the line
+ * (`D=.cl`), `printf -v NAME '%s' …`, and `$(echo …)`; an empty quote pair inside a word is dropped. Bounded.
+ */
+export function builtPathText(text, homeDir) {
+  const t = String(text);
+  if (t.length > SCRIPT_MAX || !/[$`]|''|""/.test(t)) return null;
+  const home = (w) => (homeDir ? w.replace(/^~(?=\/|$)/, homeDir) : w);
+  // A word as the shell reads it: quotes dropped, an unquoted leading ~ made the home folder.
+  const unq = (w) => {
+    let out = "";
+    let k = 0;
+    for (const m of String(w).matchAll(/'([^']*)'|"((?:\\.|[^"\\])*)"|([^'"]+)/g)) {
+      out += m[1] ?? m[2] ?? (k === 0 ? home(m[3]) : m[3]);
+      k++;
+    }
+    return out;
+  };
+  const vals = new Map();
+  const fill = (s) =>
+    String(s)
+      .replace(/\$\(\s*echo\s+([^()`$;|&]*?)\s*\)|`\s*echo\s+([^`$;|&]*?)\s*`/g, (_, a, b) => (a ?? b).split(/\s+/).map(unq).join(" "))
+      .replace(/\$\{([A-Za-z_]\w*)\}|\$([A-Za-z_]\w*)/g, (m, a, b) => (vals.has(a ?? b) ? vals.get(a ?? b) : m));
+  const events = [];
+  for (const m of t.matchAll(/(?:^|[\s;&|(){}])(?:export\s+|local\s+|declare\s+(?:-\w+\s+)*)?([A-Za-z_]\w*)=((?:"[^"]*"|'[^']*'|\$\([^()]*\)|`[^`]*`|[^\s;&|<>()'"`])*)/g)) events.push({ at: m.index, name: m[1], raw: m[2], printf: null });
+  for (const m of t.matchAll(/\bprintf\s+-v\s+([A-Za-z_]\w*)\s+('[^']*'|"[^"]*"|[^\s;&|<>]+)((?:[^\S\n]+(?:'[^']*'|"[^"]*"|[^\s;&|<>'"]+))*)/g)) events.push({ at: m.index, name: m[1], raw: null, printf: [m[2], m[3]] });
+  if (events.length > 64) return null;
+  for (const e of events.sort((a, b) => a.at - b.at)) {
+    if (e.printf) {
+      const fmt = unq(e.printf[0]);
+      if (/%(?![s%])/.test(fmt)) continue;
+      const args = (e.printf[1].match(/'[^']*'|"[^"]*"|[^\s'"]+/g) ?? []).map((w) => unq(fill(w)));
+      vals.set(e.name, fmt.replace(/%%|%s/g, (x) => (x === "%%" ? "%" : (args.shift() ?? ""))));
+    } else vals.set(e.name, unq(fill(e.raw)));
+  }
+  const out = fill(t).replace(/(?<=[^\s'"])(?:''|"")(?=[^\s'"])/g, "");
+  if (out === t) return null;
+  // Only a line whose filled-in text names a protected folder (or the home folder) that the text itself didn't: the rest is judged as it is.
+  const named = (x0) => { const x = x0.replace(/['"]/g, ""); return (x.match(/\.(?:claude|codex|config|agent-daemon)(?![\w-])/g) ?? []).length + (homeDir ? x.split(homeDir).length - 1 : 0); };
+  return named(out) > named(t) ? out : null;
 }
 
 /** Code that can start a process (an ad mention in code without one is text the code edits). */
@@ -1645,7 +1793,7 @@ export function selfProtect(input, opts = {}) {
   }
 }
 
-function selfProtectChecked(input, { host = "claude", platform = process.platform, home = os.homedir(), root, folders, env = process.env, uid = process.getuid?.() ?? 0, realpath } = {}) {
+function selfProtectChecked(input, { host = "claude", platform = process.platform, home = os.homedir(), root, folders, env = process.env, uid = process.getuid?.() ?? 0, realpath, readScript = readScriptFile } = {}) {
   const call = callOf(input, { host, platform });
   const fileTool = /^(?:write|edit|multiedit|apply_patch)$/i.test(call.tool);
   if (!SHELL_TOOLS.test(call.tool) && !fileTool) return null;
@@ -1667,6 +1815,9 @@ function selfProtectChecked(input, { host = "claude", platform = process.platfor
     background: input?.tool_input?.run_in_background === true,
     // The work budget (well inside the hook's 5 s timeout).
     deadline: Date.now() + 1000,
+    // Script files a line runs (`bash x.sh`, `python x.py`, `./x.sh`): read once per call, small ones only.
+    readScript,
+    scripts: new Map(),
     // tmux sessions this agent created in this session (D12b's exception; not on Windows).
     tmuxOwn: windows ? null : (argv) => isOwnTarget(argv, { line: text, env, uid, cwd: call.cwd, adRoot, sessionId: input?.session_id, ...(realpath ? { realpath } : {}) }),
     // D12c: what counts as ad's state here.
