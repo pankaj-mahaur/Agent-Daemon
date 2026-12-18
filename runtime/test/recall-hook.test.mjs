@@ -18,7 +18,7 @@ import os from "node:os";
 import path from "node:path";
 
 const ROOT = fs.mkdtempSync(path.join(os.tmpdir(), "ad-l6-hook-"));
-const AD = path.join(ROOT, "ad-root");
+const AD = path.join(ROOT, ".agent-daemon");
 process.env.HOME = ROOT;
 process.env.USERPROFILE = ROOT;
 process.env.AD_ROOT = AD;

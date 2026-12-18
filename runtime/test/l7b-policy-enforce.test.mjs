@@ -61,7 +61,7 @@ const ALL_POL = [POL(1, "recursive-delete"), POL(2, "force-push-default"), POL(3
 /** A snapshot with the policy (global) and optional project rules, like L7's tests write. */
 function setup({ projectRules = [], global = ALL_POL, paused = false, pausedAll = null } = {}) {
   const base = path.join(ROOT, `w-${++n}`);
-  const root = path.join(base, "ad");
+  const root = path.join(base, ".agent-daemon");
   const project = path.join(base, "work", "app");
   const home = path.join(base, "home");
   fs.mkdirSync(project, { recursive: true });
@@ -170,7 +170,7 @@ test("an unknown pattern type is asked, never passed silently", () => {
 });
 
 function runHook(raw, { root, home }) {
-  const e = { ...process.env, HOME: home, USERPROFILE: home, AD_ROOT: root };
+  const e = { ...process.env, HOME: path.dirname(root), USERPROFILE: path.dirname(root), AD_ROOT: root };
   for (const k of ["CLAUDE_PROJECT_DIR", "CLAUDE_CODE_ENTRYPOINT", "CLAUDE_CODE_SESSION_ATTENDED", "AD_WORKER", "AD_MEMORY_DB"]) delete e[k];
   return spawnSync(process.execPath, [HOOK, "tool.before"], { input: raw, env: e, encoding: "utf8", timeout: 60_000 });
 }

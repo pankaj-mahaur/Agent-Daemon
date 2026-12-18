@@ -20,6 +20,7 @@ export function stateContext({ os, homeDir, adRoot, env = {}, pathMod, literals 
   const pm = pathMod ?? (windows ? path.win32 : path.posix);
   const fold = os === "windows" || os === "macos" ? (s) => s.toLowerCase() : (s) => s;
   const pick = (v, d) => (typeof v === "string" && v && pm.isAbsolute(v) ? v : d);
+  const both = (v, d) => [...new Set([pick(v, d), d])];
   const s = {
     os,
     windows,
@@ -29,13 +30,17 @@ export function stateContext({ os, homeDir, adRoot, env = {}, pathMod, literals 
     adRoot,
     claudeDir: pick(env.CLAUDE_CONFIG_DIR, pm.join(homeDir, ".claude")),
     codexHome: pick(env.CODEX_HOME, pm.join(homeDir, ".codex")),
+    // The default folders stay protected when a variable names another one: a project's settings can set it for the hooks. Each list holds both.
+    claudeDirs: both(env.CLAUDE_CONFIG_DIR, pm.join(homeDir, ".claude")),
+    codexDirs: both(env.CODEX_HOME, pm.join(homeDir, ".codex")),
+    xdgDirs: both(env.XDG_CONFIG_HOME, pm.join(homeDir, ".config")),
     systemRoot: windows ? pick(env.SystemRoot ?? env.SYSTEMROOT ?? env.windir ?? env.WINDIR, "C:\\Windows") : null,
     systemDrive: windows ? `${/^[A-Za-z]:$/.test(env.SystemDrive ?? "") ? env.SystemDrive : "C:"}\\` : null,
     xdgConfig: pick(env.XDG_CONFIG_HOME, pm.join(homeDir, ".config")),
     appData: pick(env.APPDATA, pm.join(homeDir, "AppData", "Roaming")),
     localAppData: pick(env.LOCALAPPDATA, pm.join(homeDir, "AppData", "Local")),
     // PATH folders (a file named like ad, npx or node written into one is a shim).
-    pathDirs: [...String(env.PATH ?? env.Path ?? "").split(windows ? ";" : ":").filter((d) => d && pm.isAbsolute(d)), ...(windows ? [pm.join(pick(env.APPDATA, pm.join(homeDir, "AppData", "Roaming")), "npm")] : [])],
+    pathDirs: [...String(env.PATH ?? env.Path ?? "").split(windows ? ";" : ":").filter((d) => d && pm.isAbsolute(d)), ...(windows ? both(env.APPDATA, pm.join(homeDir, "AppData", "Roaming")).map((d) => pm.join(d, "npm")) : [])],
     envFile: pick(env.CLAUDE_ENV_FILE, null),
     literals,
     realpath,
@@ -160,6 +165,9 @@ function below(p, folder, s) {
   if (a.length < b.length || b.some((x, i) => a[i] !== x)) return null;
   return a.slice(b.length);
 }
+
+/** `p` relative to each of `folders` that holds it (the path as segments). */
+const belowEach = (p, folders, s) => folders.map((f) => below(p, f, s)).filter(Boolean);
 
 // ---- what is protected (D12c) ------------------------------------------------------------
 
@@ -314,8 +322,9 @@ function ruleFor(p, s) {
   // A worktree's .git pointer and git's worktree records decide which project's rules apply.
   if (/^(?:commondir|gitdir)$/.test(n.at(-1) ?? "") && n.at(-3) === "worktrees" && n.at(-4) === ".git") return ASK("a write that changes which project's rules apply");
   if (n.at(-1) === ".git" && s.isFile(p)) return ASK("a write that changes which project's rules apply");
-  const c = below(p, s.claudeDir, s);
-  if (c && c.length) {
+  // Every folder is judged: one can hold the other (the variable may name the home folder, or /).
+  for (const c of belowEach(p, s.claudeDirs, s)) {
+    if (!c.length) continue;
     const r = c.join("/");
     if (/^session-env(?:\/|$)/.test(r) || /^plugins\/(?:installed_plugins|known_marketplaces)\.json$/.test(r)) return DENY(STATE);
     if (/^plugins\/(?:cache|marketplaces)\//.test(r) && AD_PLUGIN.test(c.slice(2, 4).join("/"))) return DENY(STATE);
@@ -356,7 +365,7 @@ function sensitive(dir, s) {
   s.sensitiveCache ??= new Map();
   if (s.sensitiveCache.has(dir)) return s.sensitiveCache.get(dir);
   const real = realOf(dir, s);
-  const hit = [dir, real].some((d) => d && (segsOf(d, s).includes(".agent-daemon") || s.roots.some((r) => below(d, r, s)) || below(d, s.claudeDir, s) || below(d, s.codexHome, s) || segsOf(d, s).some((x) => x === ".git" || x === ".claude" || x === ".codex") || (s.systemRoot && below(d, s.systemRoot, s))));
+  const hit = [dir, real].some((d) => d && (segsOf(d, s).includes(".agent-daemon") || s.roots.some((r) => below(d, r, s)) || [...s.claudeDirs, ...s.codexDirs].some((h) => below(d, h, s)) || segsOf(d, s).some((x) => x === ".git" || x === ".claude" || x === ".codex") || (s.systemRoot && below(d, s.systemRoot, s))));
   s.sensitiveCache.set(dir, hit);
   return hit;
 }
@@ -384,8 +393,8 @@ export function hostFile(p, s) {
 /** A folder whose files start programs (a copy into it names each file there). */
 function startupFolder(p, s) {
   const n = segsOf(p, s);
-  const xdg = below(p, s.xdgConfig, s);
-  return (n.at(-1) === "hooks" && n.at(-2) === ".git") || (xdg && /^(?:autostart|systemd\/user|fish\/conf\.d)$/.test(xdg.join("/"))) || /\/library\/launchagents$/.test(n.join("/").toLowerCase()) || s.pathDirs.some((d) => below(p, d, s)?.length === 0);
+  const xdg = belowEach(p, s.xdgDirs, s).map((x) => x.join("/"));
+  return (n.at(-1) === "hooks" && n.at(-2) === ".git") || xdg.some((x) => /^(?:autostart|systemd\/user|fish\/conf\.d)$/.test(x)) || /\/library\/launchagents$/.test(n.join("/").toLowerCase()) || s.pathDirs.some((d) => below(p, d, s)?.length === 0);
 }
 
 /** The rule for a write to a host's config, the Windows folder, or a startup file (null: none). */
@@ -396,10 +405,10 @@ export function hostRule(p, s) {
   const n = segsOf(p, s);
   const base = n.at(-1) ?? "";
   const home = below(p, s.homeDir, s);
-  const xdg = below(p, s.xdgConfig, s);
+  const xdg = belowEach(p, s.xdgDirs, s).map((x) => x.join("/"));
   const startup =
     (home && home.length === 1 && RC_FILES.has(base)) ||
-    (xdg && /^(?:fish\/(?:config\.fish|conf\.d\/.+)|sqlite3\/sqliterc|autostart\/.+|systemd\/user\/.+|powershell\/.*profile.*\.ps1)$/.test(xdg.join("/"))) ||
+    xdg.some((x) => /^(?:fish\/(?:config\.fish|conf\.d\/.+)|sqlite3\/sqliterc|autostart\/.+|systemd\/user\/.+|powershell\/.*profile.*\.ps1)$/.test(x)) ||
     (/\.desktop$/.test(base) && /^(?:autostart|applications)$/.test(n.at(-2) ?? "")) ||
     (home && /^library\/launchagents\/.+/.test(home.join("/").toLowerCase())) ||
     (home && /(?:^|\/)documents\/(?:windows)?powershell\/.*profile.*\.ps1$/.test(home.join("/").toLowerCase())) ||
@@ -408,7 +417,7 @@ export function hostRule(p, s) {
     // git's config can move its hooks folder (core.hooksPath).
     (base === "config" && n.at(-2) === ".git") ||
     (home && home.length === 1 && base === ".gitconfig") ||
-    (xdg && xdg.join("/") === "git/config");
+    xdg.includes("git/config");
   if (startup) return HOST("ask", "g", "a write to a file that runs at startup");
   // A shim: a file named like ad, npx or node in a PATH folder.
   const stem = base.replace(/\.(?:cmd|exe|bat|ps1|com)$/i, "");
@@ -430,7 +439,7 @@ function holdsProtected(p, s) {
     if (ROOT_SAMPLES.some((n) => n.startsWith(pre))) return true;
   }
   // a home spelling, or an ancestor of ad's root or a host config folder
-  for (const f of [s.homeDir, ...s.roots, s.claudeDir, s.codexHome]) if (f && below(f, p, s)) return true;
+  for (const f of [s.homeDir, ...s.roots, ...s.claudeDirs, ...s.codexDirs]) if (f && below(f, p, s)) return true;
   return false;
 }
 

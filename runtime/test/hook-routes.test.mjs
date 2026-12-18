@@ -29,7 +29,7 @@ const stepsOf = async (profile) => (await resolveProfile(profile)).hooks.map((h)
 const key = (r) => `${r.hostEvent}:${r.event}`;
 
 function cleanEnv(home, extra = {}) {
-  const env = { ...process.env, HOME: home, USERPROFILE: home, AD_ROOT: path.join(home, "ad-root"), ...extra };
+  const env = { ...process.env, HOME: home, USERPROFILE: home, AD_ROOT: path.join(home, ".agent-daemon"), ...extra };
   for (const k of ["CLAUDE_CONFIG_DIR", "CODEX_HOME", "CLAUDE_PROJECT_DIR", "CLAUDE_CODE_ENTRYPOINT", "CLAUDE_CODE_SESSION_ATTENDED", "AD_WORKER", "AD_HOOK_HOST", "AD_PROFILE", "AD_TOOL_SHELL"]) if (!(k in extra)) delete env[k];
   return env;
 }
@@ -277,7 +277,7 @@ test("spawned dispatcher: every event exits 0 with JSON (or nothing), whatever t
     // A step that throws (a malformed edit payload): still exit 0 with {}, and the failure is logged.
     const broken = runHook("tool.after", { cwd: home, tool_name: "Edit", tool_input: { file_paths: { length: 1 } } }, { home });
     assert.deepEqual([broken.status, broken.stdout], [0, "{}"], broken.stderr);
-    assert.match(fs.readFileSync(path.join(home, "ad-root", "hooks", "hook.log"), "utf8"), /tool\.after failed: /);
+    assert.match(fs.readFileSync(path.join(home, ".agent-daemon", "hooks", "hook.log"), "utf8"), /tool\.after failed: /);
   } finally {
     fs.rmSync(home, { recursive: true, force: true, maxRetries: 30, retryDelay: 100 }); // a store upgrade the hook started may still be running
   }
@@ -300,7 +300,7 @@ test("the steps behind the routes act as their older hooks did", () => {
     const pr = runHook("tool.after", { tool_name: "Bash", tool_input: { command: "gh pr create" }, tool_response: { output: "https://github.com/o/r/pull/7" } }, { home });
     assert.match(pr.stderr, /PR created/);
     runHook("tool.after", { tool_name: "CronCreate", session_id: "s", tool_input: { prompt: "check the deploy" } }, { home });
-    assert.ok(fs.readFileSync(path.join(home, "ad-root", "hooks", "scheduled.jsonl"), "utf8").length > 0);
+    assert.ok(fs.readFileSync(path.join(home, ".agent-daemon", "hooks", "scheduled.jsonl"), "utf8").length > 0);
     // prompt.submit: the routing advice and recall come back as one context.
     const advice = runHook("prompt.submit", { session_id: "s", cwd: home, prompt: "please run a security audit of the login flow", hook_event_name: "UserPromptSubmit" }, { home });
     const ctx = JSON.parse(advice.stdout).hookSpecificOutput;

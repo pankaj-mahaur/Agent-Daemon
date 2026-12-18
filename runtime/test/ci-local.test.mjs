@@ -31,10 +31,11 @@ test("the seam list names test files and fmt reads well", () => {
 test("the isolated home points every home variable inside one folder", async () => {
   const { isolatedEnv } = await import("../scripts/ci-local.mjs");
   const e = isolatedEnv("/tmp/h");
-  for (const k of ["HOME", "USERPROFILE", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME", "XDG_CACHE_HOME", "CLAUDE_CONFIG_DIR", "CODEX_HOME"]) assert.ok(e[k].startsWith("/tmp/h"), k);
+  for (const k of ["HOME", "USERPROFILE", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME", "XDG_CACHE_HOME", "CLAUDE_CONFIG_DIR", "CODEX_HOME"]) assert.ok(e[k].replaceAll("\\", "/").startsWith("/tmp/h"), k);
 });
 
-test("the sandbox covers each real tool home, and only on Linux", async () => {
+// The plan is made of the Linux sandbox's own paths; on Windows path.join would spell them with backslashes, and no sandbox runs there.
+test("the sandbox covers each real tool home, and only on Linux", { skip: process.platform === "win32" && "the sandbox is Linux only" }, async () => {
   const { bindPlan, sandboxArgs } = await import("../scripts/ci-local.mjs");
   const plan = bindPlan(["/h", "/h", "/p"], "/s", { exists: (x) => x === "/h/.config/Code/User" });
   const dsts = plan.map((b) => b[1]);
