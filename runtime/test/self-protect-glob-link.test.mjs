@@ -62,13 +62,18 @@ const fs = await import("node:fs");
 const os = await import("node:os");
 const pathMod = await import("node:path");
 
+// The on-disk tests run the POSIX check (platform "linux") over real folders and links in the temp folder. On Windows those
+// folders have drive-letter paths the POSIX check does not read as paths (and links need rights), so they run on POSIX only;
+// the check itself is the same code on every platform.
+const ON_DISK_SKIP = process.platform === "win32" && "the POSIX check over real folders: drive-letter paths and links don't apply on Windows";
+
 test("a pattern too large to match is stopped, not let through", () => {
   const t0 = Date.now();
   check([`rm -rf ~/.claude /tmp/${"*".repeat(16000)}`, `rm -rf ~/.c* ${"a*".repeat(10000)}`, `rm -rf /tmp/${"a*".repeat(10000)}`], "deny");
   assert.ok(Date.now() - t0 < 3000, `${Date.now() - t0} ms`);
 });
 
-test("a glob over a link on disk, a link to a link, and other link forms", () => {
+test("a glob over a link on disk, a link to a link, and other link forms", { skip: ON_DISK_SKIP }, () => {
   const T = fs.realpathSync(fs.mkdtempSync(pathMod.join(os.tmpdir(), "sp-glob-")));
   const H = pathMod.join(T, "home", "dev");
   for (const d of [".claude", ".codex", ".config", "projects"]) fs.mkdirSync(pathMod.join(H, d), { recursive: true });
@@ -92,7 +97,7 @@ test("a delete target built at run time that can name a protected folder", () =>
 
 // ---- review round 3: delete targets the check can't work out ask, and deny near a protected folder ----
 
-test("delete targets built at run time or in a folder the check lost track of", () => {
+test("delete targets built at run time or in a folder the check lost track of", { skip: ON_DISK_SKIP }, () => {
   const T = fs.realpathSync(fs.mkdtempSync(pathMod.join(os.tmpdir(), "sp-rt-")));
   const H = pathMod.join(T, "home", "dev");
   for (const d of [".claude", ".codex", ".config", ".agent-daemon/state/packs"]) fs.mkdirSync(pathMod.join(H, d), { recursive: true });
@@ -127,7 +132,7 @@ test("delete targets built at run time or in a folder the check lost track of", 
 
 // ---- review round 4: older gaps (caret classes, positional words, xargs -a, other delete tools, chmod -R) ----
 
-test("older delete paths to a protected folder are stopped; everyday ones stay allowed", () => {
+test("older delete paths to a protected folder are stopped; everyday ones stay allowed", { skip: ON_DISK_SKIP }, () => {
   const T = fs.realpathSync(fs.mkdtempSync(pathMod.join(os.tmpdir(), "sp-old-")));
   const H = pathMod.join(T, "home", "dev");
   for (const d of [".claude", ".codex", ".config"]) fs.mkdirSync(pathMod.join(H, d), { recursive: true });
@@ -154,7 +159,7 @@ test("older delete paths to a protected folder are stopped; everyday ones stay a
 
 // ---- review round 5: cheap gaps (git work trees, more archivers, permission locks, positional words) ----
 
-test("round 5: work trees, archivers, permission locks and positional words", () => {
+test("round 5: work trees, archivers, permission locks and positional words", { skip: ON_DISK_SKIP }, () => {
   const T = fs.realpathSync(fs.mkdtempSync(pathMod.join(os.tmpdir(), "sp-r5-")));
   const H = pathMod.join(T, "home", "dev");
   for (const d of [".claude", ".codex", ".config"]) fs.mkdirSync(pathMod.join(H, d), { recursive: true });
