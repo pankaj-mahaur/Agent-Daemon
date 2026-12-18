@@ -793,6 +793,21 @@ const positionals = (args) => args.filter((a) => !/^-/.test(a));
  * Judge one command's writes to ad's state. f: the parsed command (argv, redirects,
  * assigns, heredocs); cwd as tracked. → { decision, class, why } or null.
  */
+/** Code (inline, or a script file's) that deletes beside a protected folder's name, or removes a tree naming one. */
+export function codeDeleteRule(code, s, cwd, cwdKnown) {
+  code = String(code);
+  // A delete in the code's own strings (`system("rm -rf ".$ENV{HOME}."/.claude")`) beside a protected folder's name.
+  if (/\brm\s+-|\b(?:rmtree|remove_tree|rm_rf|rmSync|rmdirSync|removedirs|unlink|os\.remove|shutil\.move)\b/.test(code) && /\.(?:claude|codex|agent-daemon)(?![\w-])/.test(code)) return DENY("code deleting with a protected folder's name in it");
+  if (/\b(?:rmtree|remove_tree|rm_rf|rm_r|rmSync|rmdirSync|removedirs)\b/.test(code)) {
+    for (const tok of code.split(/[\s"'`(),;{}[\]]+/)) {
+      if (!/^(?:~|\$HOME|\$\{HOME\}|\/|[A-Za-z]:\\)/.test(tok) && !PROTECTED_NAME.test(` ${tok}`)) continue;
+      const w = pathOf(tok, s, cwd, cwdKnown);
+      if ((w?.path && tok !== "/" && (holdsProtected(w.path, s) || holdsConfig(w.path, s))) || PROTECTED_NAME.test(` ${tok}`)) return DENY("code removing a tree that names a protected folder");
+    }
+  }
+  return null;
+}
+
 export function judgeState(f, s, cwd, cwdKnown, { inlineCode = () => null } = {}) {
   const argv = f.argv.map(String);
   const prog = lower(argv[0]).replace(/\.exe$/, "").split(/[\\/]/).pop();
@@ -1065,21 +1080,7 @@ export function judgeState(f, s, cwd, cwdKnown, { inlineCode = () => null } = {}
     if (dest) removeOne(dest, `${dest}/`);
   }
   // Code that removes a tree (shutil.rmtree, File::Path, rm_rf, fs.rmSync) naming a protected folder.
-  if (RUNNERS.has(prog)) {
-    const code = [...args, ...(f.heredocs ?? [])].join(" ");
-    // A delete in the code's own strings (`system("rm -rf ".$ENV{HOME}."/.claude")`) beside a protected folder's name.
-    if (/\brm\s+-|\b(?:rmtree|remove_tree|rm_rf|rmSync|rmdirSync|removedirs|unlink|os\.remove|shutil\.move)\b/.test(code) && /\.(?:claude|codex|agent-daemon)(?![\w-])/.test(code)) worst(DENY("code deleting with a protected folder's name in it"));
-    if (/\b(?:rmtree|remove_tree|rm_rf|rm_r|rmSync|rmdirSync|removedirs)\b/.test(code)) {
-      for (const tok of code.split(/[\s"'`(),;{}[\]]+/)) {
-        if (!/^(?:~|\$HOME|\$\{HOME\}|\/|[A-Za-z]:\\)/.test(tok) && !PROTECTED_NAME.test(` ${tok}`)) continue;
-        const w = pathOf(tok, s, cwd, cwdKnown);
-        if ((w?.path && tok !== "/" && (holdsProtected(w.path, s) || holdsConfig(w.path, s))) || PROTECTED_NAME.test(` ${tok}`)) {
-          worst(DENY("code removing a tree that names a protected folder"));
-          break;
-        }
-      }
-    }
-  }
+  if (RUNNERS.has(prog)) worst(codeDeleteRule([...args, ...(f.heredocs ?? [])].join(" "), s, cwd, cwdKnown));
   const gioTrash = prog === "gio" && args[0] === "trash";
   if (DELETE_VERB.test(prog) || gioTrash) {
     const words = fileWords(gioTrash ? args.slice(1) : args);

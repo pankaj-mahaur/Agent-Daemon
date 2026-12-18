@@ -626,7 +626,7 @@ test("self-protect: harmless run-time values and env assignments pass; real writ
     ["rm -rf ~/.agent-daemon", "deny"],
     ["cd ~ && rm -rf .agent-daemon", "deny"],
     ['cd "$HOME" && rm -rf .claude', "deny"],
-    ["X=$(echo ~/.agent-daemon); rm -rf $X", "ask"],
+    ["X=$(echo ~/.agent-daemon); rm -rf $X", "deny"], // (filled in: a delete of ad's root)
     ["echo x > ~/.claude/settings.json", "ask"],
     ["export X=1 > ~/.claude/settings.json", "ask"],
     ["export X=$(rm -rf ~/.agent-daemon)", "deny"],

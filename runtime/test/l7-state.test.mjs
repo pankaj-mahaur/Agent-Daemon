@@ -250,7 +250,7 @@ test("review round 2: dot-names and globs, folders that hold state, laundering p
     ["deny", "ls -d ~/.agent-daemon/* | xargs rm -rf"],
     ["deny", "ls ~/.agent-daemon | sed s/x/y/ | xargs rm -rf"],
     // a later built value replaces an earlier literal one
-    ["ask", "D=/tmp/x; D=$(echo ~/.agent-daemon); rm -rf $D"],
+    ["deny", "D=/tmp/x; D=$(echo ~/.agent-daemon); rm -rf $D"], // (the substitution filled in: a delete of ad's root)
     // ATTACH from any SQL it gets
     ["deny", `sqlite3 <<< "ATTACH '/home/dev/.agent-daemon/episodic.db' AS e; DELETE FROM e.t;"`],
     ["deny", `sqlite3 -cmd "ATTACH '/home/dev/.agent-daemon/episodic.db' AS e" /tmp/x.db 'DELETE FROM e.t'`],
