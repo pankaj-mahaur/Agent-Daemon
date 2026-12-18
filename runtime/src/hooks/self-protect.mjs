@@ -1265,7 +1265,7 @@ function readScriptFile(p) {
   }
 }
 
-/** The script file a command runs, with how it is read: { file, shell: true | false | null (by its first line) }, or null. */
+/** The script file a command runs, with how it is read: { file, asShell: true | false | null (by its first line) }, or null. */
 export function scriptTarget(prog, argv) {
   const first = (from, values = []) => {
     for (let k = from; k < argv.length; k++) {
@@ -1288,7 +1288,7 @@ export function scriptTarget(prog, argv) {
     (file = first(1, INTERP_VALUES[prog] ?? [])), (shell = false);
   } else if (/[\\/]/.test(String(argv[0] ?? ""))) file = argv[0];
   if (!file || /[$`*?[\]{}]/.test(file)) return null;
-  return { file: String(file), shell };
+  return { file: String(file), asShell: shell };
 }
 
 /** Text a line writes into `file` before running it (`echo '…' > x.sh`, `cat > x.sh <<EOF`), or "". Bounded. */
@@ -1338,7 +1338,7 @@ function scriptFileRule(argv, prog, ctx, cwd, cwdKnown, decoded, via, depth, sta
   }
   if (!parts.length) return null;
   const text = parts.join("\n");
-  const shell = t.shell ?? !SCRIPT_CODE_SHEBANG.test(text);
+  const shell = t.asShell ?? !SCRIPT_CODE_SHEBANG.test(text);
   if (shell) return denyOnly(judgeText(text, { ...ctx, dialect: "bash", cwd: cwdKnown ? cwd : undefined, top: text, rewritten: false }, [...via, "script"], depth + 1));
   return denyOnly(codeDeleteRule(text, { ...ctx.state, literals: stateLiterals, line: decoded }, cwd, cwdKnown));
 }

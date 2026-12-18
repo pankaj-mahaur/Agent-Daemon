@@ -53,7 +53,7 @@ test("the helpers stay bounded", () => {
   assert.equal(scriptTarget("bash", ["bash", "-c", "x"]), null);
   assert.equal(scriptTarget("python3", ["python3", "-m", "x"]), null);
   assert.equal(scriptTarget("bash", ["bash", "$F"]), null);
-  assert.deepEqual(scriptTarget("perl", ["perl", "-I", "lib", "x.pl"]), { file: "x.pl", shell: false });
+  assert.deepEqual(scriptTarget("perl", ["perl", "-I", "lib", "x.pl"]), { file: "x.pl", asShell: false });
   assert.equal(builtPathText("ls -la", HOME), null);
   assert.equal(builtPathText(`${"a=1; ".repeat(70)}rm -rf $a`, HOME), null);
   assert.equal(writtenOnLine("echo hi > other.sh; bash x.sh", "x.sh"), "");
