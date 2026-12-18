@@ -4,6 +4,10 @@ All notable changes to agent-daemon. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+### Changed
+
+- **The engine moves from Codex 0.163.0 to 0.177.4.** The protocol additions are all ignored or unused by ad; the four removed fields (audio URLs, the detached review delivery, an image result) were never used. Three new engine commands (`/presets`, `/dot`, `/rc`) answer with a note that ad doesn't run them, like the other engine-only commands. A provider's "context too long" error is now reported by the engine as a context overflow, so ad classifies it without needing the gateway to have seen the failure. The engine also refuses to resume a stored conversation onto another provider (it used to do it silently); ad moves a conversation by forking it, and a resume that asks for a new provider now reports that the conversation stayed on its old one. `/status` and `ad doctor` show the note for 0.177.4.
+
 ### Fixed
 
 - **Windows: the MCP shim tests wait for the server to exit.** `driveServer` settled while the killed server still held `episodic.db` and its `-wal`, so the #50 test's `wal_checkpoint(TRUNCATE)` failed with `SQLITE_IOERR_TRUNCATE` and the leaked handle made cleanup fail with `EBUSY`. It now settles on the child's `close`, and the test closes its own handle in `finally`.

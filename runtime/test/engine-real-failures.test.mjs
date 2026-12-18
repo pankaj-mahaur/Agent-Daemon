@@ -1,6 +1,6 @@
 // P4.3 step 1: what the REAL pinned engine and ad's gateway each see when a provider fails,
 // per scenario: the engine's turn error and retry notices, and the gateway's observation.
-// AD_REAL_ENGINE=1 runs it; AD_WRITE_FIXTURE=1 also writes test/fixtures/engine-failures-0.163.json
+// AD_REAL_ENGINE=1 runs it; AD_WRITE_FIXTURE=1 also writes test/fixtures/engine-failures-0.177.4.json
 // (the classifier's tests read it). A scripted Responses provider answers each scenario.
 
 import { test, before, after } from "node:test";
@@ -158,7 +158,7 @@ test("each provider failure: the engine's turn error and the gateway's observati
   }
   assert.ok(!JSON.stringify(out).includes(KEY), "never the key");
   if (process.env.AD_WRITE_FIXTURE === "1") {
-    const file = fileURLToPath(new URL("./fixtures/engine-failures-0.163.json", import.meta.url));
-    writeFileSync(file, `${JSON.stringify({ engine: "0.163.0", recorded: new Date().toISOString().slice(0, 10), scenarios: out }, null, 2)}\n`);
+    const file = fileURLToPath(new URL("./fixtures/engine-failures-0.177.4.json", import.meta.url));
+    writeFileSync(file, `${JSON.stringify({ engine: "0.177.4", recorded: new Date().toISOString().slice(0, 10), scenarios: out }, null, 2)}\n`);
   }
 });

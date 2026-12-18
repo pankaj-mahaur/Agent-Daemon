@@ -417,7 +417,9 @@ test("the agent-shell marker: a tool shell carries AD_TOOL_SHELL=1 from shell_en
 
 // ---- Start-up isolation (P0.2a, S-HOME): the user's own ~/.codex never reaches the model ----
 
-const SENTINELS = /SENTINEL_[A-Z_]+|sentinel-model-zz/g;
+// Codex 0.177 lists a skill by name and path only (no description), so the
+// skills carry their sentinel in the name; the model sentinel is in a setting.
+const SENTINELS = /sentinel-[a-z]+-zz/g;
 // A temp user home (HOME/USERPROFILE for ad and the engine): a git repo whose
 // ~/.codex has a sentinel skill and settings, and is trusted in ad's engine
 // settings; a project inside it with its own .git and a repo skill.
@@ -431,10 +433,10 @@ async function withIsolationTree(fn) {
   };
   put(join(home, ".git", "HEAD"), "ref: refs/heads/main\n");
   put(join(home, ".codex", "config.toml"), 'model = "sentinel-model-zz"\n');
-  put(join(home, ".codex", "skills", "sentinel-a", "SKILL.md"), "---\nname: sentinel-a\ndescription: SENTINEL_SKILL_A\n---\nbody\n");
+  put(join(home, ".codex", "skills", "sentinel-a-zz", "SKILL.md"), "---\nname: sentinel-a-zz\ndescription: the user's own skill\n---\nbody\n");
   const proj = join(home, "shop-app");
   put(join(proj, ".git", "HEAD"), "ref: refs/heads/main\n");
-  put(join(proj, ".codex", "skills", "repo-skill", "SKILL.md"), "---\nname: repo-skill\ndescription: SENTINEL_REPO_SKILL\n---\nbody\n");
+  put(join(proj, ".codex", "skills", "sentinel-repo-zz", "SKILL.md"), "---\nname: sentinel-repo-zz\ndescription: the repo's own skill\n---\nbody\n");
   mkdirSync(join(proj, "src"), { recursive: true });
   mkdirSync(join(home, "notes"), { recursive: true });
   const bodies = [];
@@ -480,14 +482,14 @@ test("start-up isolation: the user's settings and skills never reach the model (
     assert.ok(engine.homeEvents?.some((e) => e.type === "trustRemoved"));
     // From the repo project: its own skill, nothing from ~/.codex.
     const { threadId } = await engine.startThread({ cwd: join(proj, "src") });
-    assert.deepEqual(await turnSentinels(engine, threadId), ["SENTINEL_REPO_SKILL"]);
+    assert.deepEqual(await turnSentinels(engine, threadId), ["sentinel-repo-zz"]);
     // The home folder and a non-git subfolder of the git home are refused.
     await assert.rejects(engine.startThread({ cwd: home }), { code: "HOME_FOLDER_REFUSED" });
     await assert.rejects(engine.startThread({ cwd: join(home, "notes") }), { code: "HOME_FOLDER_REFUSED" });
     // Control: with the override the probe sees the leak (so the assertions above can fail).
     const open = await make({ allowHomeFolder: true });
     const t2 = await open.startThread({ cwd: join(home, "notes") });
-    assert.ok((await turnSentinels(open, t2.threadId)).includes("SENTINEL_SKILL_A"), "the control shows sentinel-a");
+    assert.ok((await turnSentinels(open, t2.threadId)).includes("sentinel-a-zz"), "the control shows sentinel-a-zz");
   });
 });
 
@@ -499,11 +501,11 @@ test("start-up isolation, markers-off launch: a resumed thread in a repo subfold
     const launch = { dir: launchAt, codexArgs: ["-c", "project_root_markers=[]"], mode: "markers-off" };
     const first = await make({ launch });
     const { threadId } = await first.startThread({ cwd: join(proj, "src") });
-    assert.deepEqual(await turnSentinels(first, threadId), ["SENTINEL_REPO_SKILL"]);
+    assert.deepEqual(await turnSentinels(first, threadId), ["sentinel-repo-zz"]);
     await first.close();
     const again = await make({ launch });
     await again.resumeThread(threadId);
-    assert.deepEqual(await turnSentinels(again, threadId), ["SENTINEL_REPO_SKILL"], "resumed with the real markers");
+    assert.deepEqual(await turnSentinels(again, threadId), ["sentinel-repo-zz"], "resumed with the real markers");
   });
 });
 

@@ -14,6 +14,7 @@ import notifications from "./protocol-notifications.json" with { type: "json" };
 
 export const IGNORED_NOTIFICATIONS = {
   "thread/attachment/updated": "thread attachments are not part of ad's UI",
+  "thread/section/changed": "thread sections (a way to group the engine's own thread list) are not part of ad's UI",
   "rawResponseItem/completed": "raw model output, only for debugging clients",
   "rawResponse/completed": "raw model output, only for debugging clients",
   "command/exec/outputDelta": "ad doesn't use the standalone command/exec request",
