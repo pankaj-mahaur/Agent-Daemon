@@ -179,3 +179,11 @@ test("round 5: work trees, archivers, permission locks and positional words", ()
     fs.rmSync(T, { recursive: true, force: true });
   }
 });
+
+test("round 5b: chmod modes, install modes, and functions or aliases that delete", () => {
+  const DENY = ["chmod 0 ~/.claude", "chmod 00 ~/.codex", "chmod u=,g=,o= ~/.claude", "chmod a=x ~/.claude", "chmod u-r ~/.claude", "install -dm000 ~/.claude", "install -d -m0 ~/.claude", "install -d --mode=0 ~/.codex", "install -d --mode 0 ~/.claude", "install -dm 000 ~/.claude",
+    "f() ( rm -rf \"$1\" ); f ~/.claude", "f() { g() { rm -rf \"$1\"; }; g \"$1\"; }; f ~/.claude", "function k { rm -rf $@; }; k x ~/.codex", "alias zap='rm -rf'; zap ~/.claude", "lock() { chmod -R 000 \"$1\"; }; lock ~/.claude"];
+  for (const c of DENY) assert.equal(decide(c), "deny", c);
+  const NONE = ["chmod 644 a", "chmod 755 x", "chmod u=rwx,g=,o= ~/.claude", "chmod go-rwx ~/.claude", "chmod 0 secret.txt", "install -dm755 out", "install -d --mode=0 out", "f() { rm -rf \"$1\"; }; f build", "alias zap='rm -rf'; zap build", "f() { echo hi; }; f ~/.claude", "f() { rm -rf x; }; ls ~/.claude"];
+  for (const c of NONE) assert.equal(decide(c), null, c);
+});

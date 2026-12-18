@@ -505,6 +505,44 @@ function globHits(p, s) {
 
 const DELETE_VERB = /^(?:rm|rmdir|unlink|shred|mv|remove-item|ri|del|erase|rd|move-item|mi|move|ren|rename-item|rni|trash|trash-put|gtrash)$/;
 
+/** Does this chmod mode leave the owner without read (`0`, `000`, `a-rwx`, `u=,g=,o=`)? */
+function modeLocksOwner(m) {
+  const mode = String(m ?? "");
+  if (/^[0-7]{1,5}$/.test(mode)) return (Number(mode.padStart(3, "0").slice(-3)[0]) & 4) === 0;
+  if (!/^[ugoa]*[-+=][rwxXst]*(?:,[ugoa]*[-+=][rwxXst]*)*$/.test(mode)) return false;
+  let read = true;
+  for (const c of mode.split(",")) {
+    const [, who, op, perms] = /^([ugoa]*)([-+=])([rwxXst]*)$/.exec(c);
+    if (who && !/[ua]/.test(who)) continue;
+    if (op === "=") read = perms.includes("r");
+    else if (perms.includes("r")) read = op === "+";
+  }
+  return !read;
+}
+
+/** Functions and aliases the call defines whose text holds a delete or permission verb (their names; cached per call). */
+function deleterNames(s) {
+  const text = String(s.callText ?? s.line ?? "");
+  const hit = s.lineCache?.get("deleters");
+  if (hit && hit.text === text) return hit.names;
+  const names = new Set();
+  const VERB = /\b(?:rm|rmdir|unlink|shred|mv|trash|trash-put|chmod|chown|chgrp|chattr|setfacl|find|clean|rsync|install|tar|zip|7z)\b/;
+  if (VERB.test(text)) {
+    for (const m of text.matchAll(/\bfunction\s+([A-Za-z_][\w-]*)|\b([A-Za-z_][\w-]*)\s*\(\s*\)/g)) names.add(m[1] ?? m[2]);
+    for (const m of text.matchAll(/\balias\s+([A-Za-z_][\w-]*)=('[^']*'|"[^"]*"|\S+)/g)) if (VERB.test(m[2])) names.add(m[1]);
+  }
+  if (s.lineCache && s.lineCache.size < 256) s.lineCache.set("deleters", { text, names });
+  return names;
+}
+
+/** Does this word name a protected folder (or something inside one), spelled out, through a link, or by name? */
+function namesProtectedWord(x, s, cwd, cwdKnown) {
+  if (PROTECTED_NAME.test(` ${x}`)) return true;
+  const w = pathOf(x, s, cwd, cwdKnown);
+  if (!w?.path) return false;
+  return [w.path, realOf(w.path, s)].some((q) => q && (holdsProtected(q, s) || [...s.claudeDirs, ...s.codexDirs, ...s.roots].some((d) => below(q, d, s))));
+}
+
 /** Can a permission change on this word reach a protected folder (itself, or inside it unless exact), directly, through a link or by a glob? */
 function permissionReach(x, s, cwd, cwdKnown, exact) {
   const w = pathOf(x, s, cwd, cwdKnown);
@@ -869,6 +907,8 @@ export function judgeState(f, s, cwd, cwdKnown, { inlineCode = () => null } = {}
     const up = realOf(s.pm.dirname(d), s);
     return !up || s.pm.join(up, s.pm.basename(d)) !== r;
   }
+  // A call of a function or alias the line defines with a delete or permission verb in it, given a protected folder.
+  if (deleterNames(s).has(argv[0]) && args.some((a) => namesProtectedWord(a, s, cwd, cwdKnown))) worst(DENY("a function or alias that deletes or changes permissions, called on a protected folder"));
   // Redirect targets.
   for (const r of f.redirects ?? []) if (r.write) write(r.target);
   // g: commands that make something run later.
@@ -993,7 +1033,7 @@ export function judgeState(f, s, cwd, cwdKnown, { inlineCode = () => null } = {}
   // chmod 000 / a-rwx on the folder itself, `install -d -m 000` there. Globs and links (on disk, matched by a glob) count.
   {
     const recursive = args.some((a) => /^-[a-zA-Z]*R/.test(a) || a === "--recursive");
-    const locks = (m) => /^0*0{3}$/.test(m) || /^[ugoa]*-[rwxXst]*r[rwxXst]*$/.test(m);
+    const locks = modeLocksOwner;
     let targets = null;
     let exact = false;
     if (/^(?:chmod|chown|chgrp)$/.test(prog) && recursive) targets = positionals(args).slice(1);
@@ -1001,9 +1041,16 @@ export function judgeState(f, s, cwd, cwdKnown, { inlineCode = () => null } = {}
     else if (prog === "setfacl" && recursive) targets = positionals(args).slice(args.some((a) => /^-[a-zA-Z]*[mxMX]$/.test(a)) ? 1 : 0);
     else if (prog === "chattr" && (recursive || args.some((a) => /^\+[a-zA-Z]*[ia]/.test(a)))) targets = args.filter((a) => !/^[-+=]/.test(a));
     else if (prog === "install" && args.some((a) => /^-[a-zA-Z]*d/.test(a))) {
-      const m = args.findIndex((a) => a === "-m" || /^--mode/.test(a));
-      const mode = m < 0 ? "" : args[m].includes("=") ? args[m].split("=")[1] : args[m + 1];
-      if (locks(mode)) (targets = args.filter((a, k) => !/^-/.test(a) && k !== m + 1)), (exact = true);
+      // The mode: -m 000, -m0, -dm000, -dm 000, --mode=0, --mode 0.
+      let mode = "";
+      let skip = -1;
+      args.forEach((a, k) => {
+        let v;
+        if ((v = /^--mode=(.*)$/.exec(a))) mode = v[1];
+        else if (a === "--mode" || /^-[a-zA-Z]*m$/.test(a)) (mode = args[k + 1] ?? ""), (skip = k + 1);
+        else if ((v = /^-[a-zA-Z]*m(.+)$/.exec(a)) && !a.startsWith("--")) mode = v[1];
+      });
+      if (locks(mode)) (targets = args.filter((a, k) => !/^-/.test(a) && k !== skip)), (exact = true);
     }
     for (const x of targets ?? []) {
       if (permissionReach(x, s, cwd, cwdKnown, exact)) {
