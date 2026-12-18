@@ -61,5 +61,5 @@ body:
     id: doctor
     attributes:
       label: doctor output
-      description: Optional. Output of `npx agent-daemon-memory@beta doctor` (or `ad doctor`), with private details removed.
+      description: Optional. Output of `npx agent-daemon-memory doctor` (or `ad doctor`), with private details removed.
       render: text

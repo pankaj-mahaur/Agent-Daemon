@@ -10,9 +10,9 @@ body:
         then paste the file it wrote below:
 
         ```sh
-        npx -y agent-daemon-memory@beta accept --host claude-code --surface cli   # or desktop, vscode
-        npx -y agent-daemon-memory@beta accept --host codex
-        npx -y agent-daemon-memory@beta accept --host cursor   # or vscode, gemini
+        npx -y agent-daemon-memory accept --host claude-code --surface cli   # or desktop, vscode
+        npx -y agent-daemon-memory accept --host codex
+        npx -y agent-daemon-memory accept --host cursor   # or vscode, gemini
         ```
 
         From ad's clone: `ad memory accept --host <host>`. The record names no home folder and

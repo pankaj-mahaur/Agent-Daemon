@@ -41,9 +41,9 @@ use it, run this in a terminal or in the agent's own shell (it needs no
 review token):
 
 ```sh
-npx -y agent-daemon-memory@beta accept --host claude-code --surface cli   # or desktop, vscode
-npx -y agent-daemon-memory@beta accept --host codex
-npx -y agent-daemon-memory@beta accept --host cursor   # or vscode, gemini: installer route
+npx -y agent-daemon-memory accept --host claude-code --surface cli   # or desktop, vscode
+npx -y agent-daemon-memory accept --host codex
+npx -y agent-daemon-memory accept --host cursor   # or vscode, gemini: installer route
 ```
 
 From ad's clone, `ad memory accept --host <host>` does the same. It writes one
