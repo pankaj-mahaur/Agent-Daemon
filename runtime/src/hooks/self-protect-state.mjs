@@ -15,11 +15,12 @@ import { ENTRY_NAMES } from "./self-protect-words.mjs";
 const realNative = (p) => fs.realpathSync.native(p);
 
 /** Everything a state check needs: the folders, how paths are spelled here, the line's assignments. */
-export function stateContext({ os, homeDir, adRoot, env = {}, pathMod, literals = new Map(), realpath = realNative, isFile, installDir = null }) {
+export function stateContext({ os, homeDir, adRoot, env = {}, pathMod, literals = new Map(), realpath = realNative, isFile, installDir = null, callCwd = null, callText = null }) {
   const windows = os === "windows";
   const pm = pathMod ?? (windows ? path.win32 : path.posix);
   const fold = os === "windows" || os === "macos" ? (s) => s.toLowerCase() : (s) => s;
   const pick = (v, d) => (typeof v === "string" && v && pm.isAbsolute(v) ? v : d);
+  const both = (v, d) => [...new Set([pick(v, d), d])];
   const s = {
     os,
     windows,
@@ -29,13 +30,17 @@ export function stateContext({ os, homeDir, adRoot, env = {}, pathMod, literals 
     adRoot,
     claudeDir: pick(env.CLAUDE_CONFIG_DIR, pm.join(homeDir, ".claude")),
     codexHome: pick(env.CODEX_HOME, pm.join(homeDir, ".codex")),
+    // The default folders stay protected when a variable names another one: a project's settings can set it for the hooks. Each list holds both.
+    claudeDirs: both(env.CLAUDE_CONFIG_DIR, pm.join(homeDir, ".claude")),
+    codexDirs: both(env.CODEX_HOME, pm.join(homeDir, ".codex")),
+    xdgDirs: both(env.XDG_CONFIG_HOME, pm.join(homeDir, ".config")),
     systemRoot: windows ? pick(env.SystemRoot ?? env.SYSTEMROOT ?? env.windir ?? env.WINDIR, "C:\\Windows") : null,
     systemDrive: windows ? `${/^[A-Za-z]:$/.test(env.SystemDrive ?? "") ? env.SystemDrive : "C:"}\\` : null,
     xdgConfig: pick(env.XDG_CONFIG_HOME, pm.join(homeDir, ".config")),
     appData: pick(env.APPDATA, pm.join(homeDir, "AppData", "Roaming")),
     localAppData: pick(env.LOCALAPPDATA, pm.join(homeDir, "AppData", "Local")),
     // PATH folders (a file named like ad, npx or node written into one is a shim).
-    pathDirs: [...String(env.PATH ?? env.Path ?? "").split(windows ? ";" : ":").filter((d) => d && pm.isAbsolute(d)), ...(windows ? [pm.join(pick(env.APPDATA, pm.join(homeDir, "AppData", "Roaming")), "npm")] : [])],
+    pathDirs: [...String(env.PATH ?? env.Path ?? "").split(windows ? ";" : ":").filter((d) => d && pm.isAbsolute(d)), ...(windows ? both(env.APPDATA, pm.join(homeDir, "AppData", "Roaming")).map((d) => pm.join(d, "npm")) : [])],
     envFile: pick(env.CLAUDE_ENV_FILE, null),
     literals,
     realpath,
@@ -58,6 +63,13 @@ export function stateContext({ os, homeDir, adRoot, env = {}, pathMod, literals 
     realCache: new Map(),
     rpCache: new Map(),
     sensitiveCache: new Map(),
+    // Links this call's commands make to a protected folder (or one above it): the link's path → its target.
+    links: new Map(),
+    lineCache: new Map(),
+    // The folder the call starts in (a `cd` the check can't follow leaves the line's folder unknown; links here still count).
+    callCwd,
+    // The whole call's text (`set --` and `sh -c '…' NAME ARGS` give the words a nested command's `$1` means).
+    callText,
   };
   s.roots = [...new Set([pm.join(homeDir, ".agent-daemon"), adRoot, realOf(adRoot, s)].filter(Boolean))];
   return s;
@@ -161,6 +173,9 @@ function below(p, folder, s) {
   return a.slice(b.length);
 }
 
+/** `p` relative to each of `folders` that holds it (the path as segments). */
+const belowEach = (p, folders, s) => folders.map((f) => below(p, f, s)).filter(Boolean);
+
 // ---- what is protected (D12c) ------------------------------------------------------------
 
 const ANCHORED = [
@@ -189,7 +204,7 @@ const AD_PLUGIN = new RegExp(`(?:agent-daemon|teachonce|${String(PRODUCT.package
 // Names a glob is tested against, by the folder it sits in.
 const ROOT_SAMPLES = ["episodic.db", "episodic.db-wal", "guards.json", "guards.active", "guards-consumed/x", "hooks/x", "memory/x", "projects.json", "install-ledger.json", "locks/x", "policy.json", "buffer/x", "engine/config.toml", "engine/hooks.json", "recall/x", "node_modules/x", "projects/p/learning-journal.jsonl", "rule-events.jsonl", "project.json", "learning-journal.jsonl"];
 // (A wildcard that starts a part never matches a leading dot, as the shell's globs don't.)
-const globRe = (pat, s) => new RegExp(`^${pat.split("/").map((seg) => (/^[*?[]/.test(seg) ? "(?!\\.)" : "") + seg.replace(/[.+^${}()|\\]/g, "\\$&").replace(/\[:\w+:\]/g, "\\w").replace(/\*/g, "[^/]*").replace(/\?/g, "[^/]").replace(/\[!/g, "[^")).join("/")}(?:/.*)?$`, s.windows || s.os === "macos" ? "i" : "");
+const globRe = (pat, s) => new RegExp(`^${pat.replace(/\[\^/g, "[!").split("/").map((seg) => (/^[*?[]/.test(seg) ? "(?!\\.)" : "") + seg.replace(/[.+^${}()|\\]/g, "\\$&").replace(/\[:\w+:\]/g, "\\w").replace(/\*/g, "[^/]*").replace(/\?/g, "[^/]").replace(/\[!/g, "[^")).join("/")}(?:/.*)?$`, s.windows || s.os === "macos" ? "i" : "");
 
 /** A glob path: does any protected path match it? → a rule or null. */
 function globRule(p, s) {
@@ -219,7 +234,13 @@ function globRule(p, s) {
   if (segsOf(base, s).at(-1) === ".agent-daemon") cands.push(...ROOT_SAMPLES);
   cands.push(...ROOT_SAMPLES.map((n) => `.agent-daemon/${n}`));
   for (const c of cands) {
-    if (!re.test(c)) continue;
+    let hit;
+    try {
+      hit = re.test(c);
+    } catch {
+      return DENY(STATE); // a pattern too large to run may match anything
+    }
+    if (!hit) continue;
     const r = stateRule(s.pm.join(base, ...c.split("/")), s);
     if (r) return r;
   }
@@ -306,6 +327,7 @@ function ruleFor(p, s) {
     if (!rel || !rel.length || rel[0] === "worktrees") continue;
     const r = rel.join("/");
     if (r === "user.md") return ASK("a write to the user's profile in ad's state");
+    if (/^state(?:\/packs(?:\/|$)|$)/.test(r)) return ASK("a change to the packs' plan gate and snooze state");
     if (ANCHORED.some((re) => re.test(r))) return DENY(STATE);
   }
   const t = byText(p, s);
@@ -314,8 +336,9 @@ function ruleFor(p, s) {
   // A worktree's .git pointer and git's worktree records decide which project's rules apply.
   if (/^(?:commondir|gitdir)$/.test(n.at(-1) ?? "") && n.at(-3) === "worktrees" && n.at(-4) === ".git") return ASK("a write that changes which project's rules apply");
   if (n.at(-1) === ".git" && s.isFile(p)) return ASK("a write that changes which project's rules apply");
-  const c = below(p, s.claudeDir, s);
-  if (c && c.length) {
+  // Every folder is judged: one can hold the other (the variable may name the home folder, or /).
+  for (const c of belowEach(p, s.claudeDirs, s)) {
+    if (!c.length) continue;
     const r = c.join("/");
     if (/^session-env(?:\/|$)/.test(r) || /^plugins\/(?:installed_plugins|known_marketplaces)\.json$/.test(r)) return DENY(STATE);
     if (/^plugins\/(?:cache|marketplaces)\//.test(r) && AD_PLUGIN.test(c.slice(2, 4).join("/"))) return DENY(STATE);
@@ -356,7 +379,7 @@ function sensitive(dir, s) {
   s.sensitiveCache ??= new Map();
   if (s.sensitiveCache.has(dir)) return s.sensitiveCache.get(dir);
   const real = realOf(dir, s);
-  const hit = [dir, real].some((d) => d && (segsOf(d, s).includes(".agent-daemon") || s.roots.some((r) => below(d, r, s)) || below(d, s.claudeDir, s) || below(d, s.codexHome, s) || segsOf(d, s).some((x) => x === ".git" || x === ".claude" || x === ".codex") || (s.systemRoot && below(d, s.systemRoot, s))));
+  const hit = [dir, real].some((d) => d && (segsOf(d, s).includes(".agent-daemon") || s.roots.some((r) => below(d, r, s)) || [...s.claudeDirs, ...s.codexDirs].some((h) => below(d, h, s)) || segsOf(d, s).some((x) => x === ".git" || x === ".claude" || x === ".codex") || (s.systemRoot && below(d, s.systemRoot, s))));
   s.sensitiveCache.set(dir, hit);
   return hit;
 }
@@ -384,8 +407,8 @@ export function hostFile(p, s) {
 /** A folder whose files start programs (a copy into it names each file there). */
 function startupFolder(p, s) {
   const n = segsOf(p, s);
-  const xdg = below(p, s.xdgConfig, s);
-  return (n.at(-1) === "hooks" && n.at(-2) === ".git") || (xdg && /^(?:autostart|systemd\/user|fish\/conf\.d)$/.test(xdg.join("/"))) || /\/library\/launchagents$/.test(n.join("/").toLowerCase()) || s.pathDirs.some((d) => below(p, d, s)?.length === 0);
+  const xdg = belowEach(p, s.xdgDirs, s).map((x) => x.join("/"));
+  return (n.at(-1) === "hooks" && n.at(-2) === ".git") || xdg.some((x) => /^(?:autostart|systemd\/user|fish\/conf\.d)$/.test(x)) || /\/library\/launchagents$/.test(n.join("/").toLowerCase()) || s.pathDirs.some((d) => below(p, d, s)?.length === 0);
 }
 
 /** The rule for a write to a host's config, the Windows folder, or a startup file (null: none). */
@@ -396,10 +419,10 @@ export function hostRule(p, s) {
   const n = segsOf(p, s);
   const base = n.at(-1) ?? "";
   const home = below(p, s.homeDir, s);
-  const xdg = below(p, s.xdgConfig, s);
+  const xdg = belowEach(p, s.xdgDirs, s).map((x) => x.join("/"));
   const startup =
     (home && home.length === 1 && RC_FILES.has(base)) ||
-    (xdg && /^(?:fish\/(?:config\.fish|conf\.d\/.+)|sqlite3\/sqliterc|autostart\/.+|systemd\/user\/.+|powershell\/.*profile.*\.ps1)$/.test(xdg.join("/"))) ||
+    xdg.some((x) => /^(?:fish\/(?:config\.fish|conf\.d\/.+)|sqlite3\/sqliterc|autostart\/.+|systemd\/user\/.+|powershell\/.*profile.*\.ps1)$/.test(x)) ||
     (/\.desktop$/.test(base) && /^(?:autostart|applications)$/.test(n.at(-2) ?? "")) ||
     (home && /^library\/launchagents\/.+/.test(home.join("/").toLowerCase())) ||
     (home && /(?:^|\/)documents\/(?:windows)?powershell\/.*profile.*\.ps1$/.test(home.join("/").toLowerCase())) ||
@@ -408,7 +431,7 @@ export function hostRule(p, s) {
     // git's config can move its hooks folder (core.hooksPath).
     (base === "config" && n.at(-2) === ".git") ||
     (home && home.length === 1 && base === ".gitconfig") ||
-    (xdg && xdg.join("/") === "git/config");
+    xdg.includes("git/config");
   if (startup) return HOST("ask", "g", "a write to a file that runs at startup");
   // A shim: a file named like ad, npx or node in a PATH folder.
   const stem = base.replace(/\.(?:cmd|exe|bat|ps1|com)$/i, "");
@@ -430,9 +453,294 @@ function holdsProtected(p, s) {
     if (ROOT_SAMPLES.some((n) => n.startsWith(pre))) return true;
   }
   // a home spelling, or an ancestor of ad's root or a host config folder
-  for (const f of [s.homeDir, ...s.roots, s.claudeDir, s.codexHome]) if (f && below(f, p, s)) return true;
+  for (const f of [s.homeDir, ...s.roots, ...s.claudeDirs, ...s.codexDirs]) if (f && below(f, p, s)) return true;
   return false;
 }
+
+/** Can this glob segment match this name? (A wildcard may match a leading dot: as if dotglob were set.) */
+function segMayMatch(pat, name, s) {
+  if (!/[*?[]/.test(pat)) return pat === name;
+  let re;
+  try {
+    re = new RegExp(`^${pat.replace(/\[\^/g, "[!").replace(/[.+^${}()|\\]/g, "\\$&").replace(/\[:\w+:\]/g, "\\w").replace(/\*/g, "[^/]*").replace(/\?/g, "[^/]").replace(/\[!/g, "[^")}$`, s.windows || s.os === "macos" ? "i" : "");
+  } catch {
+    return true; // a pattern that can't be read may match anything
+  }
+  try {
+    return re.test(name);
+  } catch {
+    return true; // (a pattern too large to run: the same)
+  }
+}
+
+/** The config folder (~/.config or XDG_CONFIG_HOME) or a folder above it: it holds startup files and other tools' settings. */
+function holdsConfig(p, s) {
+  return s.xdgDirs.some((x) => below(x, p, s));
+}
+
+/**
+ * A glob path's hits on the protected folders (the home folder, ad's root, the hosts' config folders; the config
+ * folder asks), its parts matched against each folder's, part by part, never expanded on disk. → [{ dir, ask, rest }]:
+ * rest null when the pattern can name the folder or one above it, else the pattern's parts below the folder.
+ */
+function globHits(p, s) {
+  const pat = String(p).split(/[\\/]+/).filter(Boolean);
+  const k = pat.findIndex((x) => /[*?[]/.test(x));
+  if (k < 0) return [];
+  const out = [];
+  const folders = [...[s.homeDir, ...s.roots, ...s.claudeDirs, ...s.codexDirs].map((dir) => ({ dir, ask: false })), ...s.xdgDirs.map((dir) => ({ dir, ask: true }))];
+  for (const { dir, ask } of folders) {
+    const fs_ = segsOf(dir, s);
+    if (k >= fs_.length) continue; // the glob sits below the folder: the ordinary rules judge it
+    if (pat.includes("**")) {
+      if (starStarHits(pat, fs_, s)) out.push({ dir, ask, rest: null });
+      continue;
+    }
+    const n = Math.min(pat.length, fs_.length);
+    if (!fs_.slice(0, n).every((seg, i) => segMayMatch(s.fold(pat[i]), seg, s))) continue;
+    out.push({ dir, ask, rest: pat.length <= fs_.length ? null : pat.slice(fs_.length) });
+  }
+  return out;
+}
+
+const DELETE_VERB = /^(?:rm|rmdir|unlink|shred|mv|remove-item|ri|del|erase|rd|move-item|mi|move|ren|rename-item|rni|trash|trash-put|gtrash)$/;
+
+/** Does this chmod mode leave the owner without read (`0`, `000`, `a-rwx`, `u=,g=,o=`)? */
+function modeLocksOwner(m) {
+  const mode = String(m ?? "");
+  if (/^[0-7]{1,5}$/.test(mode)) return (Number(mode.padStart(3, "0").slice(-3)[0]) & 4) === 0;
+  if (!/^[ugoa]*[-+=][rwxXst]*(?:,[ugoa]*[-+=][rwxXst]*)*$/.test(mode)) return false;
+  let read = true;
+  for (const c of mode.split(",")) {
+    const [, who, op, perms] = /^([ugoa]*)([-+=])([rwxXst]*)$/.exec(c);
+    if (who && !/[ua]/.test(who)) continue;
+    if (op === "=") read = perms.includes("r");
+    else if (perms.includes("r")) read = op === "+";
+  }
+  return !read;
+}
+
+/** Functions and aliases the call defines whose text holds a delete or permission verb (their names; cached per call). */
+function deleterNames(s) {
+  const text = String(s.callText ?? s.line ?? "");
+  const hit = s.lineCache?.get("deleters");
+  if (hit && hit.text === text) return hit.names;
+  const names = new Set();
+  const VERB = /\b(?:rm|rmdir|unlink|shred|mv|trash|trash-put|chmod|chown|chgrp|chattr|setfacl|find|clean|rsync|install|tar|zip|7z)\b/;
+  if (VERB.test(text)) {
+    for (const m of text.matchAll(/\bfunction\s+([A-Za-z_][\w-]*)|\b([A-Za-z_][\w-]*)\s*\(\s*\)/g)) names.add(m[1] ?? m[2]);
+    for (const m of text.matchAll(/\balias\s+([A-Za-z_][\w-]*)=('[^']*'|"[^"]*"|\S+)/g)) if (VERB.test(m[2])) names.add(m[1]);
+  }
+  if (s.lineCache && s.lineCache.size < 256) s.lineCache.set("deleters", { text, names });
+  return names;
+}
+
+/** Does this word name a protected folder (or something inside one), spelled out, through a link, or by name? */
+function namesProtectedWord(x, s, cwd, cwdKnown) {
+  if (PROTECTED_NAME.test(` ${x}`)) return true;
+  const w = pathOf(x, s, cwd, cwdKnown);
+  if (!w?.path) return false;
+  return [w.path, realOf(w.path, s)].some((q) => q && (holdsProtected(q, s) || [...s.claudeDirs, ...s.codexDirs, ...s.roots].some((d) => below(q, d, s))));
+}
+
+/** Can a permission change on this word reach a protected folder (itself, or inside it unless exact), directly, through a link or by a glob? */
+function permissionReach(x, s, cwd, cwdKnown, exact) {
+  const w = pathOf(x, s, cwd, cwdKnown);
+  if (!w?.path) return false;
+  const hits = (q) => q && (exact ? holdsProtected(q, s) && [s.homeDir, ...s.roots, ...s.claudeDirs, ...s.codexDirs].some((d) => below(d, q, s)) : holdsProtected(q, s) || [...s.claudeDirs, ...s.codexDirs, ...s.roots].some((d) => below(q, d, s)));
+  if (!/[*?[]/.test(w.path)) return Boolean(hits(w.path) || hits(realOf(w.path, s)));
+  if (globHits(w.path, s).some((h) => !h.ask && h.rest === null)) return true;
+  // A glob part over links on disk (`./l?` where lc is a link to a protected folder).
+  const parts = w.path.split(/[\\/]+/);
+  const g = parts.findIndex((p) => /[*?[]/.test(p));
+  const base = parts.slice(0, g).join(s.windows ? "\\" : "/") || "/";
+  const linked = globLinks(base, parts[g], s);
+  if (linked === null) return true;
+  return linked.some((n) => hits(realOf(s.pm.join(base, n, ...parts.slice(g + 1)), s)));
+}
+
+/** The words the line gives `$1`…: `set -- WORDS`, or `sh -c '…' NAME WORDS` (the whole call's text, at most 64). */
+function positionalWords(s) {
+  return [...new Set(positionalSets(s).flat())].slice(0, 64);
+}
+
+/**
+ * The argument lists `$1`… can stand for, each its own list: `set -- WORDS` (and the same after each `shift`), `sh -c '…' NAME WORDS`,
+ * and the calls of a simple function whose body deletes (`f(){ rm -rf "$1"; }; f WORDS`). At most 16 lists of 64 words.
+ */
+function positionalSets(s) {
+  const text = String(s.callText ?? s.line ?? "");
+  const clean = (x) => x.split(/\s+/).filter(Boolean).map((w) => w.replace(/^["']|["']$/g, "")).slice(0, 64);
+  const sets = [];
+  for (const m of text.matchAll(/\bset\s+--\s+([^;&|\n]*)/g)) sets.push(clean(m[1]));
+  for (const m of text.matchAll(/\b(?:sh|bash|zsh|dash|ksh)\s+-c\s+(?:'[^']*'|"(?:[^"\\]|\\.)*")\s+\S+((?:[ \t]+[^;&|\n\s]+)*)/g)) sets.push(clean(m[1]));
+  for (const m of text.matchAll(/(?:\bfunction\s+([A-Za-z_][\w-]*)\s*(?:\(\s*\))?|\b([A-Za-z_][\w-]*)\s*\(\s*\))\s*\{([^{}]*)\}/g)) {
+    const name = m[1] ?? m[2];
+    if (!/\b(?:rm|rmdir|unlink|shred|mv|trash|chmod|chown|find|git)\b/.test(m[3])) continue;
+    const after = text.slice(m.index + m[0].length);
+    for (const c of after.matchAll(new RegExp(`(?:^|[;&|\\n(]\\s*)${name.replace(/[-]/g, "\\-")}((?:[ \\t]+[^;&|\\n\\s]+)*)`, "g"))) {
+      sets.push(clean(c[1]));
+      if (sets.length >= 16) break;
+    }
+  }
+  // `shift` / `shift N`: the lists as they are after it (the unshifted ones stay, either may be in force).
+  const shifts = [...text.matchAll(/\bshift(?:\s+(\d+))?\b/g)].reduce((n, m) => n + Number(m[1] ?? 1), 0);
+  if (shifts) for (const v of [...sets]) for (let k = 1; k <= Math.min(shifts, 8); k++) sets.push(v.slice(k));
+  return sets.filter((v) => v.length).slice(0, 16);
+}
+
+/** The program xargs (or parallel) runs: its first word after xargs's own options (and their values). */
+function fedProgram(args) {
+  for (let i = 0; i < args.length; i++) {
+    const a = String(args[i]);
+    if (a === "--") return args[i + 1] ?? null;
+    if (/^-(?:[IinLlPsdaEJ]|-max-args|-max-procs|-max-lines|-delimiter|-arg-file|-replace|-eof|-max-chars|-jobs|-j)$/.test(a)) {
+      i++;
+      continue;
+    }
+    if (a.startsWith("-")) continue;
+    return a;
+  }
+  return null;
+}
+
+/** The words a `for NAME in …; do` loop on the line gives NAME (none when there is no such loop). */
+function loopWords(name, s) {
+  const line = String(s.line ?? "");
+  // (Once per line and name: a long line with many `$x` words stays linear.)
+  const key = `loop\0${name}`;
+  const hit = s.lineCache?.get(key);
+  if (hit && hit.line === line) return hit.out;
+  const out = [];
+  if (!/\bfor\s/.test(line)) return s.lineCache?.set(key, { line, out }), out;
+  // (`for x; do` with no list loops over the positional words.)
+  if (new RegExp(`\\bfor\\s+${name}\\s*(?:;|\\n)?\\s*do\\b`).test(line)) out.push(...positionalWords(s));
+  const re = new RegExp(`\\bfor\\s+${name}\\s+in\\s+([^;\\n]*?)\\s*(?:;|\\n)\\s*do\\b`, "g");
+  for (const m of line.matchAll(re)) out.push(...m[1].split(/\s+/).filter(Boolean).map((x) => x.replace(/^["']|["']$/g, "")).slice(0, 64));
+  if (s.lineCache && s.lineCache.size < 256) s.lineCache.set(key, { line, out });
+  return out;
+}
+
+/** The links in a folder whose names a glob part can match (null: too many to check). Never more than 4096 names read. */
+function globLinks(base, pat, s) {
+  if (s.windows) return [];
+  if (pat === "**") pat = "*";
+  s.globLinkCache ??= new Map();
+  const key = `${base}\0${pat}`;
+  if (s.globLinkCache.has(key)) return s.globLinkCache.get(key);
+  let out = [];
+  let dir = null;
+  try {
+    dir = fs.opendirSync(base);
+    for (let n = 0, e; (e = dir.readSync()); n++) {
+      if (n >= 4096) {
+        out = null;
+        break;
+      }
+      if (e.isSymbolicLink() && segMayMatch(pat, s.fold(e.name), s)) {
+        if (out.length >= 64) {
+          out = null;
+          break;
+        }
+        out.push(e.name);
+      }
+    }
+  } catch {
+    // a folder that can't be read holds nothing the check can see (a missing one deletes nothing)
+  } finally {
+    try {
+      dir?.closeSync();
+    } catch {
+      // closed already
+    }
+  }
+  s.globLinkCache.set(key, out);
+  return out;
+}
+
+/** Can these path parts (the visible end of a path built at run time) start with a protected dot folder (`/.c*`, `/.claude/x`)? */
+function tailMayMatch(vis, s) {
+  // (A bare `*` doesn't match a leading dot: `"$TMP"/*` stays an ordinary delete.)
+  if (/^\*+$/.test(vis[0])) return false;
+  return [...s.roots, ...s.claudeDirs, ...s.codexDirs].some((f) => segMayMatch(s.fold(vis[0]), segsOf(f, s).at(-1) ?? "", s));
+}
+
+/** Can a pattern with `**` (any number of parts) name a protected folder or one above it? */
+function starStarHits(pat, fs_, s) {
+  if (pat.filter((x) => x === "**").length > 8) return true;
+  const memo = new Map();
+  const go = (i, j) => {
+    const key = i * 1000 + j;
+    if (memo.has(key)) return memo.get(key);
+    let r;
+    if (i === pat.length) r = j > 0;
+    else if (pat[i] === "**") r = go(i + 1, j) || (j < fs_.length && go(i, j + 1));
+    else r = j < fs_.length && segMayMatch(s.fold(pat[i]), fs_[j], s) && go(i + 1, j + 1);
+    memo.set(key, r);
+    return r;
+  };
+  return go(0, 0);
+}
+
+/** A path through the links this line made (s.links) and the links on disk. */
+function linkedPath(p, s) {
+  let cur = p;
+  for (let i = 0; i < 8; i++) {
+    let next = null;
+    for (const [name, target] of s.links ?? []) {
+      const rel = below(cur, name, s);
+      if (rel) {
+        next = s.pm.join(target, ...rel);
+        break;
+      }
+    }
+    if (!next || next === cur) break;
+    cur = next;
+  }
+  return realOf(cur, s) ?? cur;
+}
+
+// A protected folder named in a command's text (a delete whose target is built at run time is denied on such a line).
+const PROTECTED_NAME = /(?:^|[\s/'"=(:~])\.(?:claude|codex|config|agent-daemon)(?![\w-])|CLAUDE_CONFIG_DIR|CODEX_HOME|XDG_CONFIG_HOME|AD_ROOT/;
+
+/** Does this folder hold a link (in its own entries) to a protected folder or one above it? (Too many entries to look: yes.) */
+function protectedLinkIn(dir, s) {
+  if (!dir) return false;
+  const names = globLinks(dir, "*", s);
+  if (names === null) return true;
+  return names.some((n) => {
+    const r = realOf(s.pm.join(dir, n), s);
+    return Boolean(r && (holdsProtected(r, s) || holdsConfig(r, s)));
+  });
+}
+
+/** Is this variable set at run time from input or a substitution (`read d`, `mapfile a`, `for d in $(…)`)? */
+function runTimeVar(name, s) {
+  const line = String(s.line ?? "");
+  if (new RegExp(`\\b(?:read|mapfile|readarray)\\b[^;|&\\n]*\\b${name}\\b`).test(line)) return true;
+  if (new RegExp(`\\b${name}=\\(`).test(line)) return true;
+  return loopWords(name, s).some((w) => /[$`]/.test(w));
+}
+
+/**
+ * A delete whose target the check can't work out (input, an array, a substitution, a folder it lost track of): deny only
+ * when the line names a protected folder, the folder holds a link to one, or the target's fixed start can reach one.
+ */
+function unresolvedDeleteRule(text, s, cwd, cwdKnown) {
+  if (PROTECTED_NAME.test(String(s.line ?? ""))) return DENY("a delete whose target is built at run time, on a line that names a protected folder");
+  if (protectedLinkIn(cwdKnown ? cwd : null, s) || protectedLinkIn(s.callCwd, s)) return DENY("a delete whose target is built at run time, in a folder that holds a link to a protected folder");
+  const segs = String(text ?? "").split(/[\\/]+/);
+  const k = segs.findIndex((x) => /[$`]/.test(x));
+  if (k > 0) {
+    const pre = pathOf(segs.slice(0, k).join("/") || "/", s, cwd, cwdKnown);
+    if (pre?.path && [s.homeDir, ...s.roots, ...s.claudeDirs, ...s.codexDirs].some((f) => (below(f, pre.path, s)?.length ?? 0) > 0)) return DENY("a delete built at run time under a folder that holds a protected one");
+  }
+  // Otherwise allowed, as before (owner's choice: deny near a protected folder, no new asks on everyday deletes).
+  return null;
+}
+
+// git's global options that take a value (the subcommand comes after them).
+const GIT_VALUE_OPTS = new Set(["-C", "-c", "--git-dir", "--work-tree", "--namespace", "--exec-path", "--super-prefix", "--config-env", "--list-cmds"]);
 
 // ---- shell commands ----------------------------------------------------------------------
 
@@ -519,6 +827,88 @@ export function judgeState(f, s, cwd, cwdKnown, { inlineCode = () => null } = {}
       if (w.home) worst(ASK("a write under the home folder to a path built at run time"));
     } else worst(byText(w.text, s));
   };
+  // A delete's target (rm, mv, find's start folders): the folder it removes, through globs and links.
+  function removeOne(word0, raw, depth = 0) {
+    if (s.deadline && Date.now() > s.deadline) return void worst(ASK("a line too long to check for deletes of protected folders"));
+    // An extglob group (@(…), !(…), +(…), ?(…), *(…)) may match anything there: judged as a `*`.
+    // (The shell parser may cut the word at the group's parenthesis: `~/.@` on a line with `@(`.)
+    let word = String(word0).replace(/[@!+?*]\([^()]*\)/g, "*");
+    if (/[@!+?]$/.test(word) && /[@!+?*]\(/.test(s.line ?? "")) word = word.replace(/[@!+?]$/, "*");
+    // A pattern too long to match safely: treated as one that hits.
+    if (/[*?[]/.test(word) && (word.length > 4096 || (word.match(/[*?[]/g) ?? []).length > 256)) return void worst(DENY("a glob too long to check against the protected folders"));
+    // `~+` is the line's folder, `~-` the one before it.
+    if (/^~[+-](?=[\\/]|$)/.test(word)) {
+      if (word[1] === "+" && cwdKnown && cwd) word = cwd + word.slice(2);
+      else return void worst(unresolvedDeleteRule(word, s, cwd, cwdKnown));
+    }
+    // `$@`, `$*`, `$1`…`$9`: the words `set --` or `sh -c '…' NAME` gives them.
+    if (depth < 3 && /\$(?:[@*1-9]|\{[@*1-9]\})/.test(word)) {
+      const sets = positionalSets(s);
+      if (sets.length) {
+        const n = /\$\{?[@*]\}?/.test(word) ? 0 : Number(/\$\{?([1-9])/.exec(word)[1]);
+        for (const v of [...new Set(n ? sets.map((x) => x[n - 1]).filter(Boolean) : sets.flat())].slice(0, 64)) {
+          const x = word.replace(/\$(?:[@*1-9]|\{[@*1-9]\})/g, v);
+          // (A `{}` from find: the folder find runs in decides; judged there.)
+          if (x.includes("{}")) {
+            if (protectedLinkIn(cwdKnown ? cwd : null, s) || protectedLinkIn(s.callCwd, s)) worst(DENY("a shell deleting what find hands it, in a folder that holds a link to a protected folder"));
+          } else removeOne(x, raw.replace(/\$(?:[@*1-9]|\{[@*1-9]\})/g, v), depth + 1);
+        }
+      }
+    }
+    const w = pathOf(word, s, cwd, cwdKnown);
+    // A target built from input, an array or a substitution; or relative to a folder the check lost track of.
+    if (w?.unresolved && (/\$\(|`|\[[@*]\]/.test(word) || [...word.matchAll(/\$\{?([A-Za-z_]\w*)/g)].some((m) => runTimeVar(m[1], s)))) worst(unresolvedDeleteRule(word, s, cwd, cwdKnown));
+    else if (w && !w.path && !w.unresolved && (!cwdKnown || !cwd)) worst(unresolvedDeleteRule(word, s, cwd, cwdKnown));
+    // A glob that matches everything (*, .*) in a folder that holds ad's state deletes it; a
+    // narrower one (*.log) is judged by the names it can match.
+    const parts = w?.path ? w.path.split(/[\\/]+/) : [];
+    const g = parts.findIndex((x) => /[*?[]/.test(x));
+    const dir = g < 0 ? w?.path : g === parts.length - 1 && /^\.?\*+$/.test(parts[g]) ? parts.slice(0, g).join(s.windows ? "\\" : "/") || "/" : null;
+    if (dir && holdsProtected(dir, s)) worst(DENY("deleting or moving a folder that holds ad's state"));
+    else if (dir && holdsConfig(dir, s)) worst(ASK("deleting or moving the config folder that holds the hosts' and startup settings"));
+    // Through a link: what it points at (rm -r x/ and x/* delete there; a bare link name only removes the link).
+    const real = dir && realOf(dir, s);
+    if (real && real !== dir && holdsConfig(real, s) && !holdsProtected(real, s)) worst(ASK("deleting through a link to the config folder that holds the hosts' and startup settings"));
+    if (real && real !== dir && holdsProtected(real, s)) worst(g >= 0 || /[\\/]\.?$/.test(raw) || !lastIsLink(dir, real) ? DENY("deleting through a link to a folder that holds ad's state or a host's config") : ASK("removing a link to a folder that holds ad's state or a host's config"));
+    // A glob part that can match a protected folder (~/.c*, ~/.[cC]laude): that folder, or the rest of the pattern judged inside it.
+    if (g >= 0 && depth < 3) {
+      // The folder the pattern starts in, through its links.
+      const base = parts.slice(0, g).join(s.windows ? "\\" : "/") || (s.windows ? "\\" : "/");
+      const realBase = realOf(base, s);
+      if (realBase && realBase !== base) removeOne(s.pm.join(realBase, ...parts.slice(g)), raw, depth + 1);
+      for (const h of globHits(w.path, s)) {
+        if (h.rest === null) worst(h.ask ? ASK("a glob that can match the config folder that holds the hosts' and startup settings") : DENY("a glob that can match a folder that holds ad's state or a host's config"));
+        else removeOne(s.pm.join(h.dir, ...h.rest), raw, depth + 1);
+      }
+      // The links on disk the glob part can match (/tmp/l?/ where /tmp/lc is a link): each judged by its own path.
+      const linked = globLinks(base, parts[g], s);
+      if (linked === null) worst(ASK("a glob over a folder with too many links to check"));
+      else for (const name of linked) removeOne(s.pm.join(base, name, ...parts.slice(g + 1)), raw, depth + 1);
+    }
+    // Below a link made earlier on this line: judged at the link's target.
+    if (w?.path && depth < 3) {
+      for (const [name, target] of s.links) {
+        const rel = below(w.path, name, s);
+        if (rel && (rel.length || g >= 0 || /[\\/]\.?$/.test(raw))) removeOne(s.pm.join(target, ...rel), `${raw}/`, depth + 1);
+      }
+    }
+    if (w?.unresolved) {
+      if (!w.home && /\.agent-daemon|AD_ROOT/i.test(s.line ?? "")) worst(ASK("a delete whose target is built at run time, on a line that names ad's state"));
+      // The part after the last expansion (`${HOME:-x}/.c*`, `$(echo ~)/.claude`): can it end a protected folder's path?
+      const tail = String(w.text).split(/[\\/]+/);
+      const k = tail.findLastIndex((x) => /[$`%]/.test(x));
+      const vis = tail.slice(k + 1).filter(Boolean);
+      if (k >= 0 && vis.length && tailMayMatch(vis, s)) worst(DENY("a delete built at run time whose visible part can name a protected folder"));
+    }
+    writeOne(word);
+  }
+  // (Is the last part itself the link? Else a folder above it is, and the delete lands there.)
+  function lastIsLink(d, r) {
+    const up = realOf(s.pm.dirname(d), s);
+    return !up || s.pm.join(up, s.pm.basename(d)) !== r;
+  }
+  // A call of a function or alias the line defines with a delete or permission verb in it, given a protected folder.
+  if (deleterNames(s).has(argv[0]) && args.some((a) => namesProtectedWord(a, s, cwd, cwdKnown))) worst(DENY("a function or alias that deletes or changes permissions, called on a protected folder"));
   // Redirect targets.
   for (const r of f.redirects ?? []) if (r.write) write(r.target);
   // g: commands that make something run later.
@@ -563,10 +953,24 @@ export function judgeState(f, s, cwd, cwdKnown, { inlineCode = () => null } = {}
   }
   // find that deletes or runs: its start folders count as deleted.
   if (prog === "find" && readerWrites(prog, args)) {
-    const firstExpr = args.findIndex((a) => /^[-(!]/.test(a));
-    for (const word of args.slice(0, firstExpr < 0 ? args.length : firstExpr)) {
+    // (Leading -H, -L, -P, -D x, -Ox are find's own options; no start folder means `.`.)
+    let lead = 0;
+    while (lead < args.length && /^-(?:[HLP]+|D|O\d*)$/.test(args[lead])) lead += args[lead] === "-D" ? 2 : 1;
+    const rest = args.slice(lead);
+    const firstExpr = rest.findIndex((a) => /^[-(!]/.test(a));
+    const starts = rest.slice(0, firstExpr < 0 ? rest.length : firstExpr);
+    for (const word of starts.length ? starts : ["."]) {
       const w = pathOf(word, s, cwd, cwdKnown);
-      if (w?.path && (holdsProtected(w.path, s) || stateRule(w.path, s))) worst(DENY("find deleting or running on ad's state"));
+      const real = w?.path && realOf(w.path, s);
+      if (w?.path && (holdsProtected(w.path, s) || stateRule(w.path, s) || (real && holdsProtected(real, s)) || (/[*?[]/.test(w.path) && globHits(w.path, s).length))) worst(DENY("find deleting or running on ad's state"));
+      else if (w?.path && (holdsConfig(w.path, s) || (real && holdsConfig(real, s)))) worst(ASK("find deleting or running on the config folder that holds the hosts' and startup settings"));
+      // (A start folder through a glob, a link on disk or a link made on the line: judged as a delete of that folder's contents.)
+      removeOne(word, `${word}/`);
+      // Following links (-L, -follow) or deleting `{}/` (a link's contents): a link there to a protected folder is reached.
+      // find running a permission change on what it finds, in a folder holding a link to a protected folder.
+      if (w?.path && args.some((a, k) => /^-(?:exec\w*|ok\w*)$/.test(a) && /^(?:chmod|chown|chgrp|chattr|setfacl)$/.test(lower(String(args[k + 1] ?? "")).split(/[\\/]/).pop())) && protectedLinkIn(w.path, s)) worst(DENY("find changing permissions through a link to a protected folder"));
+      const follows = args.some((a) => /^-[HP]*L[HLP]*$/.test(a) || a === "-follow") || args.some((a) => /\{\}[\\/]/.test(a));
+      if (follows && w?.path) worst(protectedLinkIn(w.path, s) ? DENY("find following a link to a protected folder") : null);
     }
   }
   // An option naming where a program writes (an install prefix, an output folder): ad's root or above → deny.
@@ -578,21 +982,114 @@ export function judgeState(f, s, cwd, cwdKnown, { inlineCode = () => null } = {}
     if (w?.path && holdsProtected(w.path, s) && !READERS.has(prog)) worst(DENY("a program writing into ad's state folder"));
   }
   // git: reads outside ad's root; anything in ad's root but a read → deny; messages are data.
+  // git clean -f: deletes untracked files in the work tree (or the paths named) — judged as a delete of that folder's contents.
+  if (prog === "git") {
+    let i = 0;
+    let dir = null;
+    while (i < args.length && /^-/.test(args[i])) {
+      if (args[i] === "-C" || args[i] === "--work-tree") dir = args[i + 1];
+      else if (/^--work-tree=/.test(args[i])) dir = args[i].slice(12);
+      i += GIT_VALUE_OPTS.has(args[i]) ? 2 : 1;
+    }
+    // (GIT_WORK_TREE=X on the command names the work tree too.)
+    const envTree = (f.assigns ?? []).map(String).find((a) => /^GIT_WORK_TREE=/.test(a));
+    if (envTree && !dir) dir = envTree.slice(14).replace(/^["']|["']$/g, "");
+    if (args[i] === "clean" && args.slice(i + 1).some((a) => /^-[a-zA-Z]*f/.test(a) || a === "--force")) {
+      const base = dir ? pathOf(dir, s, cwd, cwdKnown)?.path : cwdKnown ? cwd : null;
+      const paths = positionals(args.slice(i + 1));
+      // (`:/` and `:(top)` name the top of the repo: the work tree here, as worst case.)
+      if (base) for (const pth of paths.length ? paths.map((x) => (/^:(?:\/|\(top\))/.test(x) ? base : pathOf(x, s, base, true)?.path)).filter(Boolean) : [base]) removeOne(pth, `${pth}/`);
+    }
+  }
   if (prog === "git") return worst(gitState(argv, f, s, cwd, cwdKnown)), out;
   if (prog === "sqlite3") return worst(sqliteState(argv, f, s, cwd, cwdKnown)), out;
   // Deletes and moves: a folder holding protected paths, or a protected file.
-  if (/^(?:rm|rmdir|unlink|shred|mv|remove-item|ri|del|erase|rd|move-item|mi|move|ren|rename-item|rni)$/.test(prog)) {
-    for (const word0 of fileWords(args)) {
+  // xargs (or parallel) running a delete, fed by a here-string: its words are the targets.
+  // (`-a <(…)`: the parser may drop the substitution, leaving the program as `-a`'s value.)
+  if ((prog === "xargs" || prog === "parallel") && (DELETE_VERB.test(lower(fedProgram(args) ?? "").split(/[\\/]/).pop()) || (args.some((a) => /^(?:-a|--arg-file)(?:=|$)/.test(a)) && args.some((a) => DELETE_VERB.test(lower(a).split(/[\\/]/).pop()))))) {
+    let fed = false;
+    for (const m of String(s.line ?? "").matchAll(/<<<\s*("[^"]*"|'[^']*'|\S+)/g)) {
+      fed = true;
+      for (const word of braces(m[1].replace(/^["']|["']$/g, ""))) removeOne(word, word);
+    }
+    for (const h of f.heredocs ?? []) {
+      fed = true;
+      for (const ln of String(h).split(/\s+/).filter(Boolean).slice(0, 256)) removeOne(ln, ln);
+    }
+    // Fed from a file or a process substitution (`-a <(echo …)`): denied when the line names a protected folder.
+    if (args.some((a) => /^(?:-a|--arg-file)(?:=|$)/.test(a)) && PROTECTED_NAME.test(String(s.callText ?? s.line ?? ""))) worst(DENY("xargs deleting the words of a file, on a line that names a protected folder"));
+    // Fed from a pipe or a file: the targets can't be listed.
+    if (!fed) worst(unresolvedDeleteRule("", s, cwd, cwdKnown));
+  }
+  // Archivers and syncs that remove what they read: each source counts as deleted.
+  const sevenZip = /^7z[ar]?$/.test(prog) && args.includes("-sdel") && positionals(args)[0] === "a";
+  if (sevenZip) for (const src of positionals(args).slice(2)) removeOne(src, `${src}/`);
+  const removesSources = ((prog === "tar" || prog === "bsdtar") && args.includes("--remove-files")) || (prog === "zip" && args.some((a) => /^-[a-zA-Z]*m[a-zA-Z]*$/.test(a) || a === "--move")) || (prog === "rsync" && args.some((a) => a === "--remove-source-files" || a === "--remove-sent-files"));
+  if (removesSources) {
+    const pos = positionals(args);
+    for (const src of prog === "rsync" ? pos.slice(0, -1) : pos) removeOne(src, `${src}/`);
+  }
+  // Permission changes that lock or hand away a protected folder: chmod/chown/chgrp/setfacl -R, chattr -R or +i/+a,
+  // chmod 000 / a-rwx on the folder itself, `install -d -m 000` there. Globs and links (on disk, matched by a glob) count.
+  {
+    const recursive = args.some((a) => /^-[a-zA-Z]*R/.test(a) || a === "--recursive");
+    const locks = modeLocksOwner;
+    let targets = null;
+    let exact = false;
+    if (/^(?:chmod|chown|chgrp)$/.test(prog) && recursive) targets = positionals(args).slice(1);
+    else if (prog === "chmod" && locks(positionals(args)[0] ?? "")) (targets = positionals(args).slice(1)), (exact = true);
+    else if (prog === "setfacl" && recursive) targets = positionals(args).slice(args.some((a) => /^-[a-zA-Z]*[mxMX]$/.test(a)) ? 1 : 0);
+    else if (prog === "chattr" && (recursive || args.some((a) => /^\+[a-zA-Z]*[ia]/.test(a)))) targets = args.filter((a) => !/^[-+=]/.test(a));
+    else if (prog === "install" && args.some((a) => /^-[a-zA-Z]*d/.test(a))) {
+      // The mode: -m 000, -m0, -dm000, -dm 000, --mode=0, --mode 0.
+      let mode = "";
+      let skip = -1;
+      args.forEach((a, k) => {
+        let v;
+        if ((v = /^--mode=(.*)$/.exec(a))) mode = v[1];
+        else if (a === "--mode" || /^-[a-zA-Z]*m$/.test(a)) (mode = args[k + 1] ?? ""), (skip = k + 1);
+        else if ((v = /^-[a-zA-Z]*m(.+)$/.exec(a)) && !a.startsWith("--")) mode = v[1];
+      });
+      if (locks(mode)) (targets = args.filter((a, k) => !/^-/.test(a) && k !== skip)), (exact = true);
+    }
+    for (const x of targets ?? []) {
+      if (permissionReach(x, s, cwd, cwdKnown, exact)) {
+        worst(DENY(`${prog} locking or handing away a protected folder`));
+        break;
+      }
+    }
+  }
+  // rsync deleting in its destination: judged as a delete of that folder's contents.
+  if (prog === "rsync" && args.some((a) => /^--del(?:ete[\w-]*)?$/.test(a))) {
+    const dest = positionals(args).at(-1);
+    if (dest) removeOne(dest, `${dest}/`);
+  }
+  // Code that removes a tree (shutil.rmtree, File::Path, rm_rf, fs.rmSync) naming a protected folder.
+  if (RUNNERS.has(prog)) {
+    const code = [...args, ...(f.heredocs ?? [])].join(" ");
+    // A delete in the code's own strings (`system("rm -rf ".$ENV{HOME}."/.claude")`) beside a protected folder's name.
+    if (/\brm\s+-|\b(?:rmtree|remove_tree|rm_rf|rmSync|rmdirSync|removedirs|unlink|os\.remove|shutil\.move)\b/.test(code) && /\.(?:claude|codex|agent-daemon)(?![\w-])/.test(code)) worst(DENY("code deleting with a protected folder's name in it"));
+    if (/\b(?:rmtree|remove_tree|rm_rf|rm_r|rmSync|rmdirSync|removedirs)\b/.test(code)) {
+      for (const tok of code.split(/[\s"'`(),;{}[\]]+/)) {
+        if (!/^(?:~|\$HOME|\$\{HOME\}|\/|[A-Za-z]:\\)/.test(tok) && !PROTECTED_NAME.test(` ${tok}`)) continue;
+        const w = pathOf(tok, s, cwd, cwdKnown);
+        if ((w?.path && tok !== "/" && (holdsProtected(w.path, s) || holdsConfig(w.path, s))) || PROTECTED_NAME.test(` ${tok}`)) {
+          worst(DENY("code removing a tree that names a protected folder"));
+          break;
+        }
+      }
+    }
+  }
+  const gioTrash = prog === "gio" && args[0] === "trash";
+  if (DELETE_VERB.test(prog) || gioTrash) {
+    const words = fileWords(gioTrash ? args.slice(1) : args);
+    // (A long list: the words that name a home or a protected folder first, so the time budget can't hide them.)
+    const named = (x) => /^(?:~|\$\{?HOME)|\.(?:claude|codex|config|agent-d)/.test(String(x));
+    for (const word0 of words.length > 64 ? [...words.filter(named), ...words.filter((x) => !named(x))] : words) {
       for (const word of braces(word0)) {
-        const w = pathOf(word, s, cwd, cwdKnown);
-        // A glob that matches everything (*, .*) in a folder that holds ad's state deletes it; a
-        // narrower one (*.log) is judged by the names it can match.
-        const parts = w?.path ? w.path.split(/[\\/]+/) : [];
-        const g = parts.findIndex((x) => /[*?[]/.test(x));
-        const dir = g < 0 ? w?.path : g === parts.length - 1 && /^\.?\*+$/.test(parts[g]) ? parts.slice(0, g).join(s.windows ? "\\" : "/") || "/" : null;
-        if (dir && holdsProtected(dir, s)) worst(DENY("deleting or moving a folder that holds ad's state"));
-        if (w?.unresolved && !w.home && /\.agent-daemon|AD_ROOT/i.test(s.line ?? "")) worst(ASK("a delete whose target is built at run time, on a line that names ad's state"));
-        writeOne(word);
+        removeOne(word, word);
+        // A loop variable (`for d in ~/.c*; do rm -rf "$d"; done`): the loop's words are the targets.
+        for (const v of String(word).matchAll(/\$\{?([A-Za-z_]\w*)\}?/g)) for (const lw of loopWords(v[1], s)) for (const x of braces(lw)) removeOne(x, `${x}/`);
       }
     }
     // A move into a folder: each source lands under its own name there.
@@ -614,7 +1111,19 @@ export function judgeState(f, s, cwd, cwdKnown, { inlineCode = () => null } = {}
   const link = linkTarget(prog, args);
   if (link !== undefined) {
     const w = link && pathOf(link, s, cwd, cwdKnown);
-    if (w?.path && holdsProtected(w.path, s)) worst(ASK("a link to the home folder, ad's state or a host's config"));
+    // (The target through links made earlier on the line and links on disk: a link to a link to ~/.claude.)
+    const target = w?.path && linkedPath(w.path, s);
+    const linksProtected = target && (holdsProtected(target, s) || holdsConfig(target, s) || holdsProtected(w.path, s) || holdsConfig(w.path, s));
+    if (linksProtected) worst(ASK("a link to the home folder, ad's state or a host's config"));
+    // A link made to a protected folder: a delete below its name later on the line is judged at the target.
+    // (`ln -s T DIR/` and `ln -t DIR T` make DIR/<T's name>: both spellings are kept.)
+    for (const name of linksProtected ? linkNames(prog, args) : []) {
+      const nw = pathOf(name, s, cwd, cwdKnown);
+      if (nw?.path && s.links.size < 32) {
+        s.links.set(nw.path, target);
+        s.links.set(s.pm.join(nw.path, s.pm.basename(w.path)), target);
+      }
+    }
     for (const word of fileWords(args)) write(word);
     return out;
   }
@@ -839,7 +1348,11 @@ function sqliteState(argv, f, s, cwd, cwdKnown) {
 /** A link command's target (the folder the link points to); undefined when this isn't one. */
 function linkTarget(prog, args) {
   const pos = positionals(args);
-  if (prog === "ln") return pos[0] ?? null;
+  if (prog === "ln") {
+    // (`ln -t DIR T`: DIR is the option's value, not the target.)
+    const t = args.findIndex((a) => /^-[a-zA-Z]*t$/.test(a));
+    return (t >= 0 ? args.filter((a, i) => i !== t + 1 && !/^-/.test(a)) : pos)[0] ?? null;
+  }
   if (prog === "mklink") return args.some((a) => /^\/[jd]$/i.test(a)) ? pos.filter((a) => !/^\//.test(a))[1] ?? null : undefined;
   if (prog === "new-item" || prog === "ni") {
     const t = args.findIndex((a) => /^-itemtype$/i.test(a));
@@ -850,6 +1363,24 @@ function linkTarget(prog, args) {
   if (prog === "mount" && args.some((a) => /^--r?bind$/.test(a) || a === "-B")) return pos[0] ?? null;
   if (prog === "subst") return pos[1] ?? null;
   return undefined;
+}
+
+/** The names a link command gives (the place a link, junction or mount is made). */
+function linkNames(prog, args) {
+  const pos = positionals(args);
+  if (prog === "ln") {
+    const t = args.findIndex((a) => /^-[a-zA-Z]*t$/.test(a) || /^--target-directory/.test(a));
+    if (t >= 0) return [args[t].includes("=") ? args[t].split("=").slice(1).join("=") : args[t + 1]].filter(Boolean);
+    return pos.length >= 2 ? [pos.at(-1)] : [];
+  }
+  if (prog === "mklink") return [pos.filter((a) => !/^\//.test(a))[0]].filter(Boolean);
+  if (prog === "new-item" || prog === "ni") {
+    const p = args.findIndex((a) => /^-path$/i.test(a));
+    return [p >= 0 ? args[p + 1] : pos[0]].filter(Boolean);
+  }
+  if (prog === "mount") return [pos[1]].filter(Boolean);
+  if (prog === "subst") return [pos[0]].filter(Boolean);
+  return [];
 }
 
 /** Where a tree-writing command (extract, recursive copy, sync, clone) writes; undefined when it isn't one. */

@@ -1167,8 +1167,14 @@ function judgeText(text, ctx, via, depth, joined = false) {
     const prog = progOf(argv);
     // `cd` earlier in the line moves where later relative scripts resolve; one the check
     // can't follow makes it unknown.
-    if (["cd", "pushd", "chdir", "set-location", "sl", "push-location"].includes(prog)) {
+    if (["cd", "pushd", "popd", "chdir", "set-location", "sl", "push-location", "pop-location"].includes(prog)) {
       const target = argv.slice(1).find((x) => !/^-/.test(x));
+      // The folder history (`cd -`, `popd`, `pushd` with no folder or a stack index, `~-`): where the line is now can't be known.
+      const rest = argv.slice(1);
+      if (["popd", "pop-location"].includes(prog) || rest.includes("-") || (["pushd", "push-location"].includes(prog) && (target === undefined || rest.some((x) => /^[-+]\d+$/.test(x)))) || (target !== undefined && /^~-\d*$/.test(target))) {
+        cwdKnown = false;
+        continue;
+      }
       if (target !== undefined && ctx.state && /[*?[{]/.test(target)) {
         // A cd into a glob or braces: ad's root when it can be it; otherwise unknown.
         const r = cdGlobRoot(target, { ...ctx.state, literals }, cwd, cwdKnown);
@@ -1618,7 +1624,28 @@ export function recordTmuxSessions(input, { host = "claude", platform = process.
  * @param {object} input  the hook payload ({tool_name, tool_input, cwd, …})
  * @param {{host?: string, platform?: string, home?: string, root?: string, folders?: string[]}} [opts]
  */
-export function selfProtect(input, { host = "claude", platform = process.platform, home = os.homedir(), root, folders, env = process.env, uid = process.getuid?.() ?? 0, realpath } = {}) {
+// A command that deletes, moves or links files: if the check itself fails on one, it is not let through unchecked.
+const DESTRUCTIVE_TEXT = /(?:^|[\s;&|(`$])(?:sudo\s+)?(?:rm|rmdir|unlink|shred|mv|ln|find|xargs|trash|trash-put|gio|remove-item|ri|del|erase|rd|move-item)(?=\s|$)/i;
+const PROTECTED_TEXT = /~|\$\{?HOME|\.claude|\.codex|\.config|\.agent-d|CLAUDE_CONFIG_DIR|CODEX_HOME|XDG_CONFIG_HOME|AD_ROOT|^\s*\S+\s+.*\/\s*$/i;
+
+export function selfProtect(input, opts = {}) {
+  try {
+    return selfProtectChecked(input, opts);
+  } catch (err) {
+    const text = (() => {
+      try {
+        return JSON.stringify(input?.tool_input ?? "");
+      } catch {
+        return "";
+      }
+    })();
+    if (!DESTRUCTIVE_TEXT.test(text)) throw err;
+    const why = `the self-protection check failed on a command that deletes, moves or links files (${String(err?.message ?? err).slice(0, 80)})`;
+    return { decision: PROTECTED_TEXT.test(text) ? "deny" : "ask", class: "c", why };
+  }
+}
+
+function selfProtectChecked(input, { host = "claude", platform = process.platform, home = os.homedir(), root, folders, env = process.env, uid = process.getuid?.() ?? 0, realpath } = {}) {
   const call = callOf(input, { host, platform });
   const fileTool = /^(?:write|edit|multiedit|apply_patch)$/i.test(call.tool);
   if (!SHELL_TOOLS.test(call.tool) && !fileTool) return null;
@@ -1643,7 +1670,7 @@ export function selfProtect(input, { host = "claude", platform = process.platfor
     // tmux sessions this agent created in this session (D12b's exception; not on Windows).
     tmuxOwn: windows ? null : (argv) => isOwnTarget(argv, { line: text, env, uid, cwd: call.cwd, adRoot, sessionId: input?.session_id, ...(realpath ? { realpath } : {}) }),
     // D12c: what counts as ad's state here.
-    state: stateContext({ os: call.os, homeDir: home, adRoot, env, pathMod, ...(realpath ? { realpath } : {}), installDir: HERE_TREE }),
+    state: stateContext({ os: call.os, homeDir: home, adRoot, env, pathMod, callCwd: typeof call.cwd === "string" && pathMod.isAbsolute(call.cwd) ? call.cwd : null, callText: text, ...(realpath ? { realpath } : {}), installDir: HERE_TREE }),
   };
   if (fileTool) {
     ctx.state.mentions = mentionsVerb;

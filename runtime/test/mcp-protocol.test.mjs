@@ -24,6 +24,8 @@ const TOOLS = [
   "memory_stats", "user_facts_list", "memory_feedback", "memory_record_correction", "memory_record_learning",
   // 3.4.0 adds the work-mode, verify and wrap-up tools.
   "memory_mode", "verify_plan", "verify_run", "verify_status", "verify_trust", "wrapup_brief", "wrapup_submit",
+  // 3.5.0 adds the plan, handoff and project map packs and the skill-evolution insights.
+  "plan_get", "plan_write", "handoff_get", "handoff_propose", "map_get", "skills_insights",
 ];
 
 test("the shim answers initialize and lists the tools hosts see", async () => {
@@ -56,9 +58,13 @@ test("a store from a newer version: the record goes to the project's journal and
   if (!Database) return t.skip("better-sqlite3 not installed");
   const dbPath = path.join(ENV.AD_ROOT, "episodic.db");
   const db = new Database(dbPath);
-  db.exec("INSERT INTO schema_version (version) SELECT MAX(version) + 1 FROM schema_version");
-  db.exec("PRAGMA wal_checkpoint(TRUNCATE)");
-  db.close();
+  try {
+    db.exec("INSERT INTO schema_version (version) SELECT MAX(version) + 1 FROM schema_version");
+    db.exec("PRAGMA wal_checkpoint(TRUNCATE)");
+  } finally {
+    // An open handle would keep the temp HOME locked on Windows (EBUSY in the after hook).
+    db.close();
+  }
   const before = await fs.readFile(dbPath);
   const r = await driveServer(ENV, [
     INIT,

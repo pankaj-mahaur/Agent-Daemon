@@ -32,7 +32,7 @@
   },
   "dependencies": {
     "@openai/codex": "0.177.4",
-    "agent-daemon-memory": "3.4.1",
+    "agent-daemon-memory": "3.5.0",
     "better-sqlite3": "^12.11.1",
     "chokidar": "^4.0.1",
     "jsonc-parser": "3.3.1",

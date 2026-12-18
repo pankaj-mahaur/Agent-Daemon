@@ -582,6 +582,16 @@
       "reason": "the word lists self-protection acts on (L7 D12b): nested agents by name and their home variables (CLAUDE_CONFIG_DIR, CODEX_HOME)"
     },
     {
+      "path": "runtime/test/self-protect-host-dirs.test.mjs",
+      "rules": ["A"],
+      "reason": "self-protection of the hosts' default folders when CLAUDE_CONFIG_DIR or CODEX_HOME names another one: the variables are what the test sets"
+    },
+    {
+      "path": "runtime/test/self-protect-glob-link.test.mjs",
+      "rules": ["A"],
+      "reason": "self-protection of the hosts' config folders against globs, links and run-time targets: the folder names are what the test deletes"
+    },
+    {
       "path": "runtime/test/l7-self-protect.test.mjs",
       "rules": ["A"],
       "reason": "self-protection per host: Codex payloads and argv arrays, and nested agents started with a moved home, are what the tests check"
