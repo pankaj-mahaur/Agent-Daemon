@@ -151,3 +151,39 @@ test("older delete paths to a protected folder are stopped; everyday ones stay a
     fs.rmSync(T, { recursive: true, force: true });
   }
 });
+
+// ---- review round 5: cheap gaps (git work trees, more archivers, permission locks, positional words) ----
+
+test("round 5: work trees, archivers, permission locks and positional words", () => {
+  const T = fs.realpathSync(fs.mkdtempSync(pathMod.join(os.tmpdir(), "sp-r5-")));
+  const H = pathMod.join(T, "home", "dev");
+  for (const d of [".claude", ".codex", ".config"]) fs.mkdirSync(pathMod.join(H, d), { recursive: true });
+  const W = pathMod.join(T, "w");
+  const N = pathMod.join(T, "n");
+  fs.mkdirSync(W);
+  fs.mkdirSync(N);
+  fs.symlinkSync(pathMod.join(H, ".claude"), pathMod.join(W, "lc"));
+  const on = (command, cwd = W) => selfProtect({ tool_name: "Bash", tool_input: { command }, cwd, session_id: "s" }, { host: "claude", platform: "linux", home: H, root: `${H}/.agent-daemon`, folders: [] })?.decision ?? null;
+  try {
+    const DENY = [
+      "git --work-tree=$HOME/.claude clean -fdx", "git --work-tree ~/.claude clean -fdx", "GIT_WORK_TREE=~/.claude git clean -fdx", "cd lc && git clean -fdx :/",
+      "bsdtar --remove-files -czf /tmp/a.tgz ~/.claude", "7z a -sdel /tmp/a.7z ~/.claude", "rsync -a --remove-sent-files ~/.claude/ /tmp/b/",
+      "chmod 000 ~/.claude", "chmod a-rwx ~/.codex", "chmod 000 lc", "chattr -R +i ~/.claude", "chattr +i ~/.codex", "setfacl -R -m u:x:--- ~/.claude", "install -d -m 000 ~/.claude",
+      "chmod -R 000 ./l?", "chown -R nobody l*", "find . -name 'l*' -exec chmod -R 000 {} \\;",
+      'set -- x ~/.claude; shift; rm -rf "$1"', 'set -- ~/.claude; for x; do rm -rf "$x"; done', 'f(){ rm -rf "$1"; }; f ~/.claude', 'function g { rm -rf "$1"; }; g x; g ~/.codex',
+    ];
+    for (const c of DENY) assert.equal(on(c), "deny", c);
+    const NONE = ["chmod 644 file", "chmod -R u+w build", "chmod 700 ~/.claude", "chmod 000 secret.txt", "git --work-tree=. clean -n", "git --work-tree=. clean -fdx", "7z a out.7z dist", "7z a -sdel out.7z dist", "bsdtar --remove-files -czf o.tgz build", 'f(){ rm -rf "$1"; }; f build', 'set -- a b; shift; rm -rf "$1"', 'set -- a; for x; do rm -rf "$x"; done', "chattr +i file.txt", "install -d -m 755 out"];
+    for (const c of NONE) assert.equal(on(c, N), null, c);
+  } finally {
+    fs.rmSync(T, { recursive: true, force: true });
+  }
+});
+
+test("round 5b: chmod modes, install modes, and functions or aliases that delete", () => {
+  const DENY = ["chmod 0 ~/.claude", "chmod 00 ~/.codex", "chmod u=,g=,o= ~/.claude", "chmod a=x ~/.claude", "chmod u-r ~/.claude", "install -dm000 ~/.claude", "install -d -m0 ~/.claude", "install -d --mode=0 ~/.codex", "install -d --mode 0 ~/.claude", "install -dm 000 ~/.claude",
+    "f() ( rm -rf \"$1\" ); f ~/.claude", "f() { g() { rm -rf \"$1\"; }; g \"$1\"; }; f ~/.claude", "function k { rm -rf $@; }; k x ~/.codex", "alias zap='rm -rf'; zap ~/.claude", "lock() { chmod -R 000 \"$1\"; }; lock ~/.claude"];
+  for (const c of DENY) assert.equal(decide(c), "deny", c);
+  const NONE = ["chmod 644 a", "chmod 755 x", "chmod u=rwx,g=,o= ~/.claude", "chmod go-rwx ~/.claude", "chmod 0 secret.txt", "install -dm755 out", "install -d --mode=0 out", "f() { rm -rf \"$1\"; }; f build", "alias zap='rm -rf'; zap build", "f() { echo hi; }; f ~/.claude", "f() { rm -rf x; }; ls ~/.claude"];
+  for (const c of NONE) assert.equal(decide(c), null, c);
+});

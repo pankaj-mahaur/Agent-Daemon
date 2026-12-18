@@ -505,13 +505,88 @@ function globHits(p, s) {
 
 const DELETE_VERB = /^(?:rm|rmdir|unlink|shred|mv|remove-item|ri|del|erase|rd|move-item|mi|move|ren|rename-item|rni|trash|trash-put|gtrash)$/;
 
+/** Does this chmod mode leave the owner without read (`0`, `000`, `a-rwx`, `u=,g=,o=`)? */
+function modeLocksOwner(m) {
+  const mode = String(m ?? "");
+  if (/^[0-7]{1,5}$/.test(mode)) return (Number(mode.padStart(3, "0").slice(-3)[0]) & 4) === 0;
+  if (!/^[ugoa]*[-+=][rwxXst]*(?:,[ugoa]*[-+=][rwxXst]*)*$/.test(mode)) return false;
+  let read = true;
+  for (const c of mode.split(",")) {
+    const [, who, op, perms] = /^([ugoa]*)([-+=])([rwxXst]*)$/.exec(c);
+    if (who && !/[ua]/.test(who)) continue;
+    if (op === "=") read = perms.includes("r");
+    else if (perms.includes("r")) read = op === "+";
+  }
+  return !read;
+}
+
+/** Functions and aliases the call defines whose text holds a delete or permission verb (their names; cached per call). */
+function deleterNames(s) {
+  const text = String(s.callText ?? s.line ?? "");
+  const hit = s.lineCache?.get("deleters");
+  if (hit && hit.text === text) return hit.names;
+  const names = new Set();
+  const VERB = /\b(?:rm|rmdir|unlink|shred|mv|trash|trash-put|chmod|chown|chgrp|chattr|setfacl|find|clean|rsync|install|tar|zip|7z)\b/;
+  if (VERB.test(text)) {
+    for (const m of text.matchAll(/\bfunction\s+([A-Za-z_][\w-]*)|\b([A-Za-z_][\w-]*)\s*\(\s*\)/g)) names.add(m[1] ?? m[2]);
+    for (const m of text.matchAll(/\balias\s+([A-Za-z_][\w-]*)=('[^']*'|"[^"]*"|\S+)/g)) if (VERB.test(m[2])) names.add(m[1]);
+  }
+  if (s.lineCache && s.lineCache.size < 256) s.lineCache.set("deleters", { text, names });
+  return names;
+}
+
+/** Does this word name a protected folder (or something inside one), spelled out, through a link, or by name? */
+function namesProtectedWord(x, s, cwd, cwdKnown) {
+  if (PROTECTED_NAME.test(` ${x}`)) return true;
+  const w = pathOf(x, s, cwd, cwdKnown);
+  if (!w?.path) return false;
+  return [w.path, realOf(w.path, s)].some((q) => q && (holdsProtected(q, s) || [...s.claudeDirs, ...s.codexDirs, ...s.roots].some((d) => below(q, d, s))));
+}
+
+/** Can a permission change on this word reach a protected folder (itself, or inside it unless exact), directly, through a link or by a glob? */
+function permissionReach(x, s, cwd, cwdKnown, exact) {
+  const w = pathOf(x, s, cwd, cwdKnown);
+  if (!w?.path) return false;
+  const hits = (q) => q && (exact ? holdsProtected(q, s) && [s.homeDir, ...s.roots, ...s.claudeDirs, ...s.codexDirs].some((d) => below(d, q, s)) : holdsProtected(q, s) || [...s.claudeDirs, ...s.codexDirs, ...s.roots].some((d) => below(q, d, s)));
+  if (!/[*?[]/.test(w.path)) return Boolean(hits(w.path) || hits(realOf(w.path, s)));
+  if (globHits(w.path, s).some((h) => !h.ask && h.rest === null)) return true;
+  // A glob part over links on disk (`./l?` where lc is a link to a protected folder).
+  const parts = w.path.split(/[\\/]+/);
+  const g = parts.findIndex((p) => /[*?[]/.test(p));
+  const base = parts.slice(0, g).join(s.windows ? "\\" : "/") || "/";
+  const linked = globLinks(base, parts[g], s);
+  if (linked === null) return true;
+  return linked.some((n) => hits(realOf(s.pm.join(base, n, ...parts.slice(g + 1)), s)));
+}
+
 /** The words the line gives `$1`…: `set -- WORDS`, or `sh -c '…' NAME WORDS` (the whole call's text, at most 64). */
 function positionalWords(s) {
+  return [...new Set(positionalSets(s).flat())].slice(0, 64);
+}
+
+/**
+ * The argument lists `$1`… can stand for, each its own list: `set -- WORDS` (and the same after each `shift`), `sh -c '…' NAME WORDS`,
+ * and the calls of a simple function whose body deletes (`f(){ rm -rf "$1"; }; f WORDS`). At most 16 lists of 64 words.
+ */
+function positionalSets(s) {
   const text = String(s.callText ?? s.line ?? "");
-  const out = [];
-  for (const m of text.matchAll(/\bset\s+--\s+([^;&|\n]*)/g)) out.push(...m[1].split(/\s+/));
-  for (const m of text.matchAll(/\b(?:sh|bash|zsh|dash|ksh)\s+-c\s+(?:'[^']*'|"(?:[^"\\]|\\.)*")\s+\S+((?:[ \t]+[^;&|\n\s]+)*)/g)) out.push(...m[1].split(/\s+/));
-  return out.filter(Boolean).map((x) => x.replace(/^["']|["']$/g, "")).slice(0, 64);
+  const clean = (x) => x.split(/\s+/).filter(Boolean).map((w) => w.replace(/^["']|["']$/g, "")).slice(0, 64);
+  const sets = [];
+  for (const m of text.matchAll(/\bset\s+--\s+([^;&|\n]*)/g)) sets.push(clean(m[1]));
+  for (const m of text.matchAll(/\b(?:sh|bash|zsh|dash|ksh)\s+-c\s+(?:'[^']*'|"(?:[^"\\]|\\.)*")\s+\S+((?:[ \t]+[^;&|\n\s]+)*)/g)) sets.push(clean(m[1]));
+  for (const m of text.matchAll(/(?:\bfunction\s+([A-Za-z_][\w-]*)\s*(?:\(\s*\))?|\b([A-Za-z_][\w-]*)\s*\(\s*\))\s*\{([^{}]*)\}/g)) {
+    const name = m[1] ?? m[2];
+    if (!/\b(?:rm|rmdir|unlink|shred|mv|trash|chmod|chown|find|git)\b/.test(m[3])) continue;
+    const after = text.slice(m.index + m[0].length);
+    for (const c of after.matchAll(new RegExp(`(?:^|[;&|\\n(]\\s*)${name.replace(/[-]/g, "\\-")}((?:[ \\t]+[^;&|\\n\\s]+)*)`, "g"))) {
+      sets.push(clean(c[1]));
+      if (sets.length >= 16) break;
+    }
+  }
+  // `shift` / `shift N`: the lists as they are after it (the unshifted ones stay, either may be in force).
+  const shifts = [...text.matchAll(/\bshift(?:\s+(\d+))?\b/g)].reduce((n, m) => n + Number(m[1] ?? 1), 0);
+  if (shifts) for (const v of [...sets]) for (let k = 1; k <= Math.min(shifts, 8); k++) sets.push(v.slice(k));
+  return sets.filter((v) => v.length).slice(0, 16);
 }
 
 /** The program xargs (or parallel) runs: its first word after xargs's own options (and their values). */
@@ -538,6 +613,8 @@ function loopWords(name, s) {
   if (hit && hit.line === line) return hit.out;
   const out = [];
   if (!/\bfor\s/.test(line)) return s.lineCache?.set(key, { line, out }), out;
+  // (`for x; do` with no list loops over the positional words.)
+  if (new RegExp(`\\bfor\\s+${name}\\s*(?:;|\\n)?\\s*do\\b`).test(line)) out.push(...positionalWords(s));
   const re = new RegExp(`\\bfor\\s+${name}\\s+in\\s+([^;\\n]*?)\\s*(?:;|\\n)\\s*do\\b`, "g");
   for (const m of line.matchAll(re)) out.push(...m[1].split(/\s+/).filter(Boolean).map((x) => x.replace(/^["']|["']$/g, "")).slice(0, 64));
   if (s.lineCache && s.lineCache.size < 256) s.lineCache.set(key, { line, out });
@@ -766,9 +843,10 @@ export function judgeState(f, s, cwd, cwdKnown, { inlineCode = () => null } = {}
     }
     // `$@`, `$*`, `$1`…`$9`: the words `set --` or `sh -c '…' NAME` gives them.
     if (depth < 3 && /\$(?:[@*1-9]|\{[@*1-9]\})/.test(word)) {
-      const pos = positionalWords(s);
-      if (pos.length) {
-        for (const v of /\$\{?[@*]\}?/.test(word) ? pos : [pos[Number(/\$\{?([1-9])/.exec(word)[1]) - 1]].filter(Boolean)) {
+      const sets = positionalSets(s);
+      if (sets.length) {
+        const n = /\$\{?[@*]\}?/.test(word) ? 0 : Number(/\$\{?([1-9])/.exec(word)[1]);
+        for (const v of [...new Set(n ? sets.map((x) => x[n - 1]).filter(Boolean) : sets.flat())].slice(0, 64)) {
           const x = word.replace(/\$(?:[@*1-9]|\{[@*1-9]\})/g, v);
           // (A `{}` from find: the folder find runs in decides; judged there.)
           if (x.includes("{}")) {
@@ -829,6 +907,8 @@ export function judgeState(f, s, cwd, cwdKnown, { inlineCode = () => null } = {}
     const up = realOf(s.pm.dirname(d), s);
     return !up || s.pm.join(up, s.pm.basename(d)) !== r;
   }
+  // A call of a function or alias the line defines with a delete or permission verb in it, given a protected folder.
+  if (deleterNames(s).has(argv[0]) && args.some((a) => namesProtectedWord(a, s, cwd, cwdKnown))) worst(DENY("a function or alias that deletes or changes permissions, called on a protected folder"));
   // Redirect targets.
   for (const r of f.redirects ?? []) if (r.write) write(r.target);
   // g: commands that make something run later.
@@ -887,6 +967,8 @@ export function judgeState(f, s, cwd, cwdKnown, { inlineCode = () => null } = {}
       // (A start folder through a glob, a link on disk or a link made on the line: judged as a delete of that folder's contents.)
       removeOne(word, `${word}/`);
       // Following links (-L, -follow) or deleting `{}/` (a link's contents): a link there to a protected folder is reached.
+      // find running a permission change on what it finds, in a folder holding a link to a protected folder.
+      if (w?.path && args.some((a, k) => /^-(?:exec\w*|ok\w*)$/.test(a) && /^(?:chmod|chown|chgrp|chattr|setfacl)$/.test(lower(String(args[k + 1] ?? "")).split(/[\\/]/).pop())) && protectedLinkIn(w.path, s)) worst(DENY("find changing permissions through a link to a protected folder"));
       const follows = args.some((a) => /^-[HP]*L[HLP]*$/.test(a) || a === "-follow") || args.some((a) => /\{\}[\\/]/.test(a));
       if (follows && w?.path) worst(protectedLinkIn(w.path, s) ? DENY("find following a link to a protected folder") : null);
     }
@@ -905,13 +987,18 @@ export function judgeState(f, s, cwd, cwdKnown, { inlineCode = () => null } = {}
     let i = 0;
     let dir = null;
     while (i < args.length && /^-/.test(args[i])) {
-      if (args[i] === "-C") dir = args[i + 1];
+      if (args[i] === "-C" || args[i] === "--work-tree") dir = args[i + 1];
+      else if (/^--work-tree=/.test(args[i])) dir = args[i].slice(12);
       i += GIT_VALUE_OPTS.has(args[i]) ? 2 : 1;
     }
+    // (GIT_WORK_TREE=X on the command names the work tree too.)
+    const envTree = (f.assigns ?? []).map(String).find((a) => /^GIT_WORK_TREE=/.test(a));
+    if (envTree && !dir) dir = envTree.slice(14).replace(/^["']|["']$/g, "");
     if (args[i] === "clean" && args.slice(i + 1).some((a) => /^-[a-zA-Z]*f/.test(a) || a === "--force")) {
       const base = dir ? pathOf(dir, s, cwd, cwdKnown)?.path : cwdKnown ? cwd : null;
       const paths = positionals(args.slice(i + 1));
-      if (base) for (const pth of paths.length ? paths.map((x) => pathOf(x, s, base, true)?.path).filter(Boolean) : [base]) removeOne(pth, `${pth}/`);
+      // (`:/` and `:(top)` name the top of the repo: the work tree here, as worst case.)
+      if (base) for (const pth of paths.length ? paths.map((x) => (/^:(?:\/|\(top\))/.test(x) ? base : pathOf(x, s, base, true)?.path)).filter(Boolean) : [base]) removeOne(pth, `${pth}/`);
     }
   }
   if (prog === "git") return worst(gitState(argv, f, s, cwd, cwdKnown)), out;
@@ -935,22 +1022,39 @@ export function judgeState(f, s, cwd, cwdKnown, { inlineCode = () => null } = {}
     if (!fed) worst(unresolvedDeleteRule("", s, cwd, cwdKnown));
   }
   // Archivers and syncs that remove what they read: each source counts as deleted.
-  const removesSources = (prog === "tar" && args.includes("--remove-files")) || (prog === "zip" && args.some((a) => /^-[a-zA-Z]*m[a-zA-Z]*$/.test(a) || a === "--move")) || (prog === "rsync" && args.includes("--remove-source-files"));
+  const sevenZip = /^7z[ar]?$/.test(prog) && args.includes("-sdel") && positionals(args)[0] === "a";
+  if (sevenZip) for (const src of positionals(args).slice(2)) removeOne(src, `${src}/`);
+  const removesSources = ((prog === "tar" || prog === "bsdtar") && args.includes("--remove-files")) || (prog === "zip" && args.some((a) => /^-[a-zA-Z]*m[a-zA-Z]*$/.test(a) || a === "--move")) || (prog === "rsync" && args.some((a) => a === "--remove-source-files" || a === "--remove-sent-files"));
   if (removesSources) {
     const pos = positionals(args);
     for (const src of prog === "rsync" ? pos.slice(0, -1) : pos) removeOne(src, `${src}/`);
   }
-  // chmod/chown/chgrp -R on a protected folder (or a link to one) locks it or hands it away.
-  if (/^(?:chmod|chown|chgrp)$/.test(prog) && args.some((a) => /^-[a-zA-Z]*R/.test(a) || a === "--recursive")) {
-    for (const x of positionals(args).slice(1)) {
-      const w = pathOf(x, s, cwd, cwdKnown);
-      const real = w?.path && realOf(w.path, s);
-      if (w?.path && [w.path, real].some((q) => q && (holdsProtected(q, s) || [...s.claudeDirs, ...s.codexDirs, ...s.roots].some((d) => below(q, d, s))))) {
-        worst(DENY(`${prog} -R on a protected folder`));
-        break;
-      }
-      if (w?.path && /[*?[]/.test(w.path) && globHits(w.path, s).some((h) => !h.ask)) {
-        worst(DENY(`${prog} -R on a glob that can match a protected folder`));
+  // Permission changes that lock or hand away a protected folder: chmod/chown/chgrp/setfacl -R, chattr -R or +i/+a,
+  // chmod 000 / a-rwx on the folder itself, `install -d -m 000` there. Globs and links (on disk, matched by a glob) count.
+  {
+    const recursive = args.some((a) => /^-[a-zA-Z]*R/.test(a) || a === "--recursive");
+    const locks = modeLocksOwner;
+    let targets = null;
+    let exact = false;
+    if (/^(?:chmod|chown|chgrp)$/.test(prog) && recursive) targets = positionals(args).slice(1);
+    else if (prog === "chmod" && locks(positionals(args)[0] ?? "")) (targets = positionals(args).slice(1)), (exact = true);
+    else if (prog === "setfacl" && recursive) targets = positionals(args).slice(args.some((a) => /^-[a-zA-Z]*[mxMX]$/.test(a)) ? 1 : 0);
+    else if (prog === "chattr" && (recursive || args.some((a) => /^\+[a-zA-Z]*[ia]/.test(a)))) targets = args.filter((a) => !/^[-+=]/.test(a));
+    else if (prog === "install" && args.some((a) => /^-[a-zA-Z]*d/.test(a))) {
+      // The mode: -m 000, -m0, -dm000, -dm 000, --mode=0, --mode 0.
+      let mode = "";
+      let skip = -1;
+      args.forEach((a, k) => {
+        let v;
+        if ((v = /^--mode=(.*)$/.exec(a))) mode = v[1];
+        else if (a === "--mode" || /^-[a-zA-Z]*m$/.test(a)) (mode = args[k + 1] ?? ""), (skip = k + 1);
+        else if ((v = /^-[a-zA-Z]*m(.+)$/.exec(a)) && !a.startsWith("--")) mode = v[1];
+      });
+      if (locks(mode)) (targets = args.filter((a, k) => !/^-/.test(a) && k !== skip)), (exact = true);
+    }
+    for (const x of targets ?? []) {
+      if (permissionReach(x, s, cwd, cwdKnown, exact)) {
+        worst(DENY(`${prog} locking or handing away a protected folder`));
         break;
       }
     }
