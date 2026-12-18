@@ -54,6 +54,9 @@ The engine's own rules come with the commands:
 | `/mention` | yes | yes | an `@` in the prompt, and the file picker |
 | `/status` | yes | yes | account, model, sandbox, tokens, limits, and the session ad records (`ses_… · binding 2 (switched 14:02, you asked)`) |
 | `/daemon` | no | yes | manages the engine's background server; `ad` runs its own engine and never uses it |
+| `/presets` | no | yes | isn't planned for `ad`: it saves reusable prompts in the engine's own settings; `ad`'s skills and commands do that job |
+| `/dot` | no | yes | opens the engine's hosted Dot conversation, which `ad` doesn't use |
+| `/rc`, `/remote` | no | yes | remote control of a background server; `ad` runs its own engine and never exposes it |
 | `/warnings` | yes | yes | notices kept from this session, unknown events, settings `ad` couldn't use |
 | `/cd` | yes | no | continue the conversation in another folder (the engine forks it there); asks first if the folder isn't trusted yet. Refused for a folder that would load your own `~/.codex` skills (see [harness.md](harness.md#working-in-your-home-folder)) |
 | `/pwd`, `/cwd` | yes | yes | show the current working directory |

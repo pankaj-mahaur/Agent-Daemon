@@ -1,5 +1,5 @@
 // P4.3: failure classification. Every row the real engine and gateway recorded
-// (fixtures/engine-failures-0.163.json) against Tables A (gateway) and B (engine), plus
+// (fixtures/engine-failures-0.177.4.json) against Tables A (gateway) and B (engine), plus
 // the ChatGPT-only shapes with their texts from the pinned binary.
 
 import { test } from "node:test";
@@ -8,7 +8,7 @@ import { readFileSync } from "node:fs";
 import { classifyEngine, classifyTurnError, classifyUpstream, engineInfo, FALLBACK_CLASSES } from "../src/providers/errors.mjs";
 import { ENGINE } from "../src/engine/attribution.mjs";
 
-const raw = JSON.parse(readFileSync(new URL("./fixtures/engine-failures-0.163.json", import.meta.url), "utf8")).scenarios;
+const raw = JSON.parse(readFileSync(new URL("./fixtures/engine-failures-0.177.4.json", import.meta.url), "utf8")).scenarios;
 // The recorded turn error, as the engine's events module hands it on: { message, info }.
 const normalized = ({ message, additionalDetails, misalignment, ...rest }) => ({ message, details: additionalDetails, info: Object.values(rest)[0] ?? null });
 const fx = Object.fromEntries(Object.entries(raw).map(([k, v]) => [k, { ...v, turnError: normalized(v.turnError) }]));
@@ -26,7 +26,7 @@ const EXPECT = {
   OR402: ["quotaExhausted", "unknown"],
   GEMDAY: ["quotaExhausted", "rateLimit"],
   S503: ["provider5xx", "provider5xx"],
-  CTX400: ["contextOverflow", "unknown"],
+  CTX400: ["contextOverflow", "contextOverflow"], // 0.177 reports a context 400 as contextWindowExceeded (0.163: other)
   CTXSSE: ["contextOverflow", "contextOverflow"],
   FAILUNK: ["unknown", "unknown"],
   OVERLOAD: ["provider5xx", "provider5xx"],
@@ -78,11 +78,14 @@ test("responseTooManyFailedAttempts{429} with no observation is rateLimit, with 
   assert.equal(classifyTurnError({ error: err, observation: obsOf("QUOTA"), accountKind: "api", now: NOW }).class, "quotaExhausted");
 });
 
-test("a 400 arrives as other: unknown unless the gateway saw a context error; the engine's text is never parsed", () => {
+test("a context 400 is contextWindowExceeded on 0.177 (it was other on 0.163); an other 400 is unknown unless the gateway saw a context error; the engine's text is never parsed", () => {
   const err = fx.CTX400.turnError;
-  assert.match(err.message, /context_length_exceeded/, "the body is in the engine's text…");
-  assert.equal(classifyEngine({ info: err.info, message: err.message, accountKind: "api" }).class, "unknown", "…and ad doesn't read it there");
-  assert.equal(classifyTurnError({ error: err, observation: obsOf("CTX400"), accountKind: "api", now: NOW }).class, "contextOverflow");
+  assert.equal(engineInfo(err.info).name, "contextWindowExceeded", "the pinned engine names the error itself");
+  assert.equal(classifyEngine({ info: err.info, message: err.message, accountKind: "api" }).class, "contextOverflow");
+  // The 0.163 shape: the body only in the engine's text, the info "other".
+  const body = { message: `{"error":{"code":"context_length_exceeded","message":"This model's maximum context length is 8192 tokens."}}`, info: "other" };
+  assert.equal(classifyEngine({ info: body.info, message: body.message, accountKind: "api" }).class, "unknown", "ad doesn't read the text");
+  assert.equal(classifyTurnError({ error: body, observation: obsOf("CTX400"), accountKind: "api", now: NOW }).class, "contextOverflow");
 });
 
 // ChatGPT accounts never pass the gateway: Table B with the binary's own texts.

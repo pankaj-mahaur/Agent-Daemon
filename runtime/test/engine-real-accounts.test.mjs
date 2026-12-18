@@ -94,7 +94,7 @@ test("S-THREADCFG: two threads on two providers each reach their own upstream th
   });
 });
 
-test("S-THREADCFG Q5: a subscribed thread ignores a new provider on resume and the response says so", { skip, timeout: TIMEOUT }, async () => {
+test("S-THREADCFG Q5: a subscribed thread ignores a new provider on resume and the response says so; an unloaded one refuses it (0.177)", { skip, timeout: TIMEOUT }, async () => {
   await withEngine(async ({ server, turn, cwd, A, B }) => {
     const t = (await server.request("thread/start", { cwd, modelProvider: "ad-aaaa" })).thread;
     await turn(t.id, "PING first");
@@ -104,13 +104,17 @@ test("S-THREADCFG Q5: a subscribed thread ignores a new provider on resume and t
     await turn(t.id, "PING second");
     assert.equal(B.requests.length, before, "the next turn still goes to A");
     assert.ok(A.requests.some((x) => x.text === "PING second"));
-    // Unsubscribed and idle: applied.
+    // Unsubscribed and idle (unloaded): 0.163 applied the new provider; 0.177 refuses it, so
+    // a conversation moves to another provider by a fork (engine/switch.mjs), never a resume.
     await server.request("thread/unsubscribe", { threadId: t.id });
     await new Promise((res) => setTimeout(res, 1500));
-    const r2 = await server.request("thread/resume", { threadId: t.id, modelProvider: "ad-bbbb" });
-    assert.equal(r2.thread?.modelProvider ?? r2.modelProvider, "ad-bbbb");
+    await assert.rejects(server.request("thread/resume", { threadId: t.id, modelProvider: "ad-bbbb" }), (e) => e.code === -32600 && /Cannot change this thread's model provider from `ad-aaaa` to `ad-bbbb` on resume/.test(e.raw ?? e.message));
+    // The thread itself is untouched: resumed as it was, its next turn still goes to A.
+    const again = await server.request("thread/resume", { threadId: t.id });
+    assert.equal(again.thread?.modelProvider ?? again.modelProvider, "ad-aaaa");
     await turn(t.id, "PING third");
-    assert.ok(B.requests.some((x) => x.text === "PING third"));
+    assert.ok(A.requests.some((x) => x.text === "PING third"));
+    assert.ok(!B.requests.some((x) => x.text === "PING third"));
   });
 });
 

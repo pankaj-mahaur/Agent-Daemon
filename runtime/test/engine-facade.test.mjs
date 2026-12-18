@@ -523,6 +523,15 @@ test("a resume the engine still ignores (another client keeps the thread loaded)
   });
 });
 
+test("0.177 refuses a resume of an unloaded thread onto another provider: RETARGET_IGNORED with the provider it kept", async () => {
+  await withEngine({ env: { FAKE_RESUME_REFUSES: "1" } }, async (engine) => {
+    const { threadId } = await engine.threads.start({ cwd: "/work", modelProvider: "ad-a" });
+    await assert.rejects(engine.threads.resume(threadId, { modelProvider: "ad-b" }), (e) => e.code === "RETARGET_IGNORED" && /kept this conversation on ad-a/.test(e.message) && e.kept.modelProvider === "ad-a" && e.wanted.modelProvider === "ad-b");
+    // A plain resume of the same thread works.
+    assert.equal((await engine.threads.resume(threadId, { cwd: "/work" })).modelProvider, "ad-a");
+  });
+});
+
 test("a fork naming a provider is checked by the façade; the ignored fork's id comes with the error", async () => {
   await withEngine({ env: { FAKE_FORK_KEEPS_PROVIDER: "1" } }, async (engine) => {
     const { threadId } = await engine.threads.start({ cwd: "/work", modelProvider: "ad-a" });

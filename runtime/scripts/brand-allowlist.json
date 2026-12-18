@@ -205,12 +205,7 @@
       "reason": "P6.1: records what the pinned binary sends on the wire; it starts that binary (from its npm package) and speaks the protocol to it on purpose"
     },
     {
-      "path": "runtime/test/fixtures/gateway/",
-      "rules": ["A"],
-      "reason": "P6.1: recorded engine requests; the model slug gpt-5.1-codex is a real model name the recording used"
-    },
-    {
-      "path": "runtime/test/fixtures/engine-failures-0.163.json",
+      "path": "runtime/test/fixtures/engine-failures-0.177.4.json",
       "rules": ["A"],
       "reason": "P4.3: the turn errors the pinned binary reported, recorded as it sends them (its own field names)"
     },

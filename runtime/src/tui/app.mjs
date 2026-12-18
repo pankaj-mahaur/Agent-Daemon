@@ -151,6 +151,10 @@ export const NOT_IN_AD = {
   // 0.163.
   config: "/config isn't in ad: /theme, /statusline, /title, /keymap and /vim change those settings, and /debug-config shows where each comes from.",
   daybreak: "/daybreak isn't in ad yet: it turns on the engine's broader access for cybersecurity work, for eligible accounts.",
+  // 0.177.
+  presets: "/presets isn't planned for ad: it saves reusable prompts in the engine's own settings; ad's skills and commands do that job.",
+  dot: "/dot opens the engine's hosted Dot conversation, which ad doesn't use.",
+  rc: "/rc (and its alias /remote) manages remote control of a background server; ad runs its own engine and never exposes it.",
 };
 
 // Engine commands the engine allows during a task that ad runs only after it:
