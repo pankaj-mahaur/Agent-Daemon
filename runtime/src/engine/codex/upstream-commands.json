@@ -1,5 +1,5 @@
 {
-  "tag": "rust-v0.177.4",
+  "tag": "rust-v0.179.0",
   "names": [
     "model",
     "presets",
@@ -31,6 +31,7 @@
     "plan",
     "voice",
     "goal",
+    "persistent",
     "agents",
     "dot",
     "side",
@@ -369,6 +370,16 @@
       "aliases": [],
       "desc": "set or view the goal for a long-running task",
       "args": true,
+      "duringTask": true,
+      "sideAllowed": false,
+      "visible": "always",
+      "popup": "shown"
+    },
+    {
+      "name": "persistent",
+      "aliases": [],
+      "desc": "enable persistent mode",
+      "args": false,
       "duringTask": true,
       "sideAllowed": false,
       "visible": "always",
