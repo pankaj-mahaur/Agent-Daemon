@@ -1,5 +1,5 @@
 {
-  "codexVersion": "0.177.4",
+  "codexVersion": "0.179.0",
   "source": "codex-rs/app-server-protocol/src/protocol/common.rs",
   "stable": [
     "error",

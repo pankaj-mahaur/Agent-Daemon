@@ -1,10 +1,11 @@
 {
-  "pinned": "0.177.4",
+  "pinned": "0.179.0",
   "tested": [
     "0.159.2",
     "0.160.0",
     "0.163.0",
-    "0.177.4"
+    "0.177.4",
+    "0.179.0"
   ],
   "whatChanged": {
     "0.177.4": "Three new engine commands ad answers with a note (/presets, /dot, /rc). The engine now lists a skill by name and path only, not its description. Four protocol fields ad never used were removed (audio urls, the detached review delivery, an image result). ad maps all 64 stable notifications; the 26 experimental ones are ignored on purpose.",

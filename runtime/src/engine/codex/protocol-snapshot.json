@@ -1,5 +1,5 @@
 {
-  "codexVersion": "0.177.4",
+  "codexVersion": "0.179.0",
   "methods": {
     "clientRequests": [
       "account/gatewayOAuth/cancel",
@@ -3105,6 +3105,7 @@
         "disabledPluginIds",
         "instructionSources",
         "itemsBackwardsCursor",
+        "itemsRevision",
         "model",
         "modelProvider",
         "reasoningEffort",
@@ -3121,6 +3122,7 @@
         "disabledPluginIds": "array<string>",
         "instructionSources": "array<LegacyAppPathString>",
         "itemsBackwardsCursor": "null|string",
+        "itemsRevision": "null|string",
         "model": "string",
         "modelProvider": "string",
         "reasoningEffort": "ReasoningEffort|null",
