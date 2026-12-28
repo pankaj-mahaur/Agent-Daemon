@@ -1,5 +1,5 @@
 {
-  "tag": "rust-v0.177.4",
+  "tag": "rust-v0.180.0",
   "names": [
     "model",
     "presets",
@@ -31,6 +31,7 @@
     "plan",
     "voice",
     "goal",
+    "persistent",
     "agents",
     "dot",
     "side",
@@ -129,7 +130,7 @@
       "aliases": [],
       "desc": "remap TUI shortcuts",
       "args": true,
-      "duringTask": false,
+      "duringTask": true,
       "sideAllowed": false,
       "visible": "always",
       "popup": "shown"
@@ -139,7 +140,7 @@
       "aliases": [],
       "desc": "toggle Vim mode for the composer",
       "args": false,
-      "duringTask": false,
+      "duringTask": true,
       "sideAllowed": false,
       "visible": "always",
       "popup": "shown"
@@ -159,7 +160,7 @@
       "aliases": [],
       "desc": "toggle experimental features",
       "args": false,
-      "duringTask": false,
+      "duringTask": true,
       "sideAllowed": false,
       "visible": "always",
       "popup": "shown"
@@ -179,7 +180,7 @@
       "aliases": [],
       "desc": "configure memory use and generation",
       "args": false,
-      "duringTask": false,
+      "duringTask": true,
       "sideAllowed": false,
       "visible": "always",
       "popup": "shown"
@@ -239,7 +240,7 @@
       "aliases": [],
       "desc": "start a new chat during a conversation",
       "args": true,
-      "duringTask": false,
+      "duringTask": true,
       "sideAllowed": false,
       "visible": "always",
       "popup": "shown"
@@ -329,7 +330,7 @@
       "aliases": [],
       "desc": "configure Codex preferences",
       "args": false,
-      "duringTask": false,
+      "duringTask": true,
       "sideAllowed": false,
       "visible": "always",
       "popup": "shown"
@@ -369,6 +370,16 @@
       "aliases": [],
       "desc": "set or view the goal for a long-running task",
       "args": true,
+      "duringTask": true,
+      "sideAllowed": false,
+      "visible": "always",
+      "popup": "shown"
+    },
+    {
+      "name": "persistent",
+      "aliases": [],
+      "desc": "enable persistent mode",
+      "args": false,
       "duringTask": true,
       "sideAllowed": false,
       "visible": "always",
@@ -449,7 +460,7 @@
       "aliases": [],
       "desc": "choose the TUI mode for the next launch",
       "args": false,
-      "duringTask": false,
+      "duringTask": true,
       "sideAllowed": false,
       "visible": "always",
       "popup": "shown"
@@ -541,7 +552,7 @@
     {
       "name": "usage",
       "aliases": [],
-      "desc": "view account usage or use a usage limit reset",
+      "desc": "view ChatGPT account analytics",
       "args": true,
       "duringTask": true,
       "sideAllowed": true,
@@ -583,7 +594,7 @@
       "aliases": [],
       "desc": "choose a syntax highlighting theme",
       "args": false,
-      "duringTask": false,
+      "duringTask": true,
       "sideAllowed": false,
       "visible": "always",
       "popup": "shown"
@@ -595,7 +606,7 @@
       ],
       "desc": "choose or hide the terminal pet",
       "args": true,
-      "duringTask": false,
+      "duringTask": true,
       "sideAllowed": false,
       "visible": "always",
       "popup": "shown"

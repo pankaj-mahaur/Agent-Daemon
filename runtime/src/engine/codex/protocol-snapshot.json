@@ -1,5 +1,5 @@
 {
-  "codexVersion": "0.177.4",
+  "codexVersion": "0.180.0",
   "methods": {
     "clientRequests": [
       "account/gatewayOAuth/cancel",
@@ -8,6 +8,7 @@
       "account/login/cancel",
       "account/login/start",
       "account/logout",
+      "account/organizationMessages/dismiss",
       "account/rateLimitResetCredit/consume",
       "account/rateLimits/read",
       "account/read",
@@ -684,10 +685,12 @@
       "required": [],
       "props": [
         "cwd",
+        "excludeOrigins",
         "includeLayers"
       ],
       "types": {
         "cwd": "null|string",
+        "excludeOrigins": "boolean|null",
         "includeLayers": "boolean"
       }
     },
@@ -963,6 +966,13 @@
             "type": "enum(input_text)"
           }
         }
+      ]
+    },
+    "FunctionCallOutputKind": {
+      "enum": [
+        "automation",
+        "delegation",
+        "toolResult"
       ]
     },
     "FuzzyFileSearchParams": {
@@ -2872,12 +2882,14 @@
         "output"
       ],
       "props": [
+        "kind",
         "name",
         "namespace",
         "output",
         "retain"
       ],
       "types": {
+        "kind": "FunctionCallOutputKind|null",
         "name": "string",
         "namespace": "null|string",
         "output": "FunctionCallOutputBody",
@@ -3105,6 +3117,7 @@
         "disabledPluginIds",
         "instructionSources",
         "itemsBackwardsCursor",
+        "itemsRevision",
         "model",
         "modelProvider",
         "reasoningEffort",
@@ -3121,6 +3134,7 @@
         "disabledPluginIds": "array<string>",
         "instructionSources": "array<LegacyAppPathString>",
         "itemsBackwardsCursor": "null|string",
+        "itemsRevision": "null|string",
         "model": "string",
         "modelProvider": "string",
         "reasoningEffort": "ReasoningEffort|null",
@@ -3476,6 +3490,7 @@
           "tag": "agentMessage",
           "props": [
             "delivery",
+            "fileEnvironment",
             "id",
             "memoryCitation",
             "moderation",
@@ -3486,6 +3501,7 @@
           ],
           "types": {
             "delivery": "AgentMessageDelivery|null",
+            "fileEnvironment": "MessageFileEnvironment|null",
             "id": "string",
             "memoryCitation": "MemoryCitation|null",
             "moderation": "AgentMessageModeration|null",
@@ -3636,6 +3652,8 @@
           "tag": "functionCallOutput",
           "props": [
             "id",
+            "isSteer",
+            "kind",
             "name",
             "namespace",
             "output",
@@ -3643,6 +3661,8 @@
           ],
           "types": {
             "id": "string",
+            "isSteer": "boolean",
+            "kind": "FunctionCallOutputKind|null",
             "name": "string",
             "namespace": "null|string",
             "output": "FunctionCallOutputBody",
