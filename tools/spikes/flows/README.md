@@ -1,5 +1,7 @@
 # Flows F0 spikes
 
+The record of the spike. The maintained copy of these scripts, and the nightly job that runs `s-run.sh`, are in [agent-daemon-memory](https://github.com/pankaj-mahaur/agent-daemon-memory/tree/main/tools/spikes/flows), with the flows code. In this copy `s-run.sh` fails two checks on Windows and does not run inside the macOS sandbox.
+
 Re-runnable checks behind the flows layer's F0 spikes. They drive the real `claude` binary against a local, step-scripted mock of the Messages API (`mock-anthropic.mjs`): no account, no network, no usage. Every run gets its own throwaway `HOME` and `CLAUDE_CONFIG_DIR` under `/var/tmp/ad-flows-spikes` (set `SPIKE_ROOT` to move it); the user's own config is never read.
 
 | Script | Spike | What it checks |

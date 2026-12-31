@@ -41,8 +41,6 @@ gh workflow run nightly -R pankaj-mahaur/Agent-Daemon --ref <branch> -f os=ubunt
 gh workflow run test -R pankaj-mahaur/agent-daemon-memory --ref <branch> -f os=ubuntu-latest   # memory repo
 ```
 
-- With `os=ubuntu` the nightly ends "failure" only because the `flows run` matrix is empty: read the per-job results.
-- `flows run / windows plain` fails on Windows git (symlinks, file mode): informational.
 - GitHub often cancels macOS jobs: re-run them, a cancel is not a pass.
 
 The same steps one by one (the old `test.yml` `test` job), from the repo root:
@@ -147,6 +145,7 @@ One table per leg (this machine, the Linux container, the PR's CI per job), each
 | Windows test fails after ~3 s or ~15 s | a PowerShell start timing out on a cold runner: the lock-identity lookup gives up at 3 s, DPAPI at 15 s | compare the test's `duration_ms` with the timeouts in src before blaming logic; pass the test its own `timeoutMs` / `identityOf` (the product's fallback is correct) |
 | A test hangs until the job is cancelled | it opened a console device (`\\.\CONIN$`, `/dev/tty`): on Windows a console handle opens even under CI, and the read waits forever | guard on `process.stdin.isTTY` and inject a fake terminal (`tty: null`, `isTTY`, `ask`, and `run` for editors). In product code open `\\.\CONIN$` with `"r+"`: a bare `CONIN$` is a file in the cwd |
 | A test passes on one OS and flips on another | a synthetic path judged with the host's platform (`NUL` is the null device only on Windows) | items judged with `process.platform` name real files; synthetic paths choose linux or win32 and `path.posix` / `path.win32` explicitly |
+| A guard test gets `null` instead of `deny` on Windows only | the guard is told `platform: "linux"` but given a real temp folder: `D:\…` is not a POSIX path, so nothing is found on disk | run each case as linux, darwin and win32: the OS that is here reads the disk, the others get a folder of their own path form and `readScript` (`self-protect-scripts.test.mjs`). Don't skip it on Windows: running it as win32 found a real bypass |
 | Windows CI misses a faked Claude Code transcript folder that Linux finds | Windows temp paths contain `~` (`RUNNER~1`) and a hand-written slug kept it | build the folder name with `claudeProjectSlug` (every non-alphanumeric character becomes `-`) |
 | macOS job cancelled at exactly 15 min with 0 steps run | no runner was assigned: not a test failure, not `timeout-minutes` | `gh run rerun <id> --failed`; it can take two reruns when runners are short |
 | Node 22 cancels a test: "Promise resolution is still pending" | an unref'd worker plus an unref'd wait timer leave nothing holding the event loop | keep the timer ref'd and always clear it |
@@ -157,7 +156,6 @@ One table per leg (this machine, the Linux container, the PR's CI per job), each
 | macOS fixture: a byte-identical check hits `ENOENT` on `objects/maintenance.lock` | newer git runs maintenance detached after a commit | fixture repos set `maintenance.auto=false` and `gc.auto=0` |
 | Node 22.16: a side-effect probe finds a file handle still open | the module loader's fs close is still in flight | let the close settle before asserting |
 | Windows: a child spawned with an env allowlist can't find commands | Windows env keys are `Path`, `SystemRoot`, `ComSpec`, not upper case | match allowlisted env keys case-insensitively; compare paths with forward slashes |
-| `flows run / macos-latest sandboxed` and `flows run / windows-latest plain` fail | report-only legs that fail on `main` too (December 2026) | read them per test; they block a merge only if a test the change touched fails |
 | `AD_HOOK_LATENCY=strict`, or a latency budget, fails | a slow file system (a worktree on an NTFS mount fails the baseline too) or a runner burst (every case slow, not one) | run HEAD and the change back to back on the same machine; measure again rather than raise the budget |
 
 ## Running agents or lanes in parallel

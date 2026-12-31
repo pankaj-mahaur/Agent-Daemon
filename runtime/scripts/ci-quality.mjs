@@ -161,7 +161,7 @@ export function renderSection(stats, meta) {
   } else {
     out.push("No test was named in a failed log in these runs.");
   }
-  out.push("", "The flows-run legs other than macOS plain and the real-engine job are non-blocking, so a low pass rate there doesn't fail a run ([CI](#ci)).", "", END);
+  out.push("", "The real-engine job is non-blocking, so a low pass rate there doesn't fail a run ([CI](#ci)).", "", END);
   return out.join("\n");
 }
 
