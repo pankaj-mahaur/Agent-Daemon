@@ -1385,8 +1385,11 @@ export function builtPathText(text, homeDir) {
   const out = fill(t).replace(/(?<=[^\s'"])(?:''|"")(?=[^\s'"])/g, "");
   if (out === t) return null;
   // Only a line whose filled-in text names a protected folder (or the home folder) that the text itself didn't: the rest is judged as it is.
-  const named = (x0) => { const x = x0.replace(/['"]/g, ""); return (x.match(/\.(?:claude|codex|config|agent-daemon)(?![\w-])/g) ?? []).length + (homeSh ? slashed(x).split(homeSh).length - 1 : 0); };
-  return named(out) > named(t) ? out : null;
+  // The two counts are compared apart: filling a `$` inside a home folder's own name takes one home away, which must not hide a new .claude.
+  const bare = (x) => x.replace(/['"]/g, "");
+  const dots = (x) => (bare(x).match(/\.(?:claude|codex|config|agent-daemon)(?![\w-])/g) ?? []).length;
+  const homes = (x) => (homeSh ? slashed(bare(x)).split(homeSh).length - 1 : 0);
+  return dots(out) > dots(t) || homes(out) > homes(t) ? out : null;
 }
 
 /** Code that can start a process (an ad mention in code without one is text the code edits). */

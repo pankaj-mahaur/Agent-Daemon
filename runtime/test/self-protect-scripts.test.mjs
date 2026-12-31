@@ -96,4 +96,8 @@ test("the helpers stay bounded", () => {
   assert.equal(writtenOnLine("echo hi > other.sh; bash x.sh", "x.sh"), "");
   // A Windows home folder is filled in as Git Bash spells it: a bare backslash would be read as an escape.
   assert.equal(builtPathText("p=$(echo ~/.cl)aude; rm -rf $p", "C:\\Users\\dev"), "p=C:/Users/dev/.claude; rm -rf C:/Users/dev/.claude");
+  // A `$` in the home folder's own name: filling it takes that home away from the count, and the new .claude still counts.
+  for (const line of ["b=x; printf -v D '%s' .claude; cd ~; rm -rf $D; ls C:/Users/a$b", "b=x; D=.cl; rm -rf ~/\"$D\"aude; ls 'C:/Users/a$b'"]) {
+    assert.match((builtPathText(line, "C:\\Users\\a$b") ?? "").replaceAll('"', ""), /rm -rf \S*\.claude/, line);
+  }
 });
