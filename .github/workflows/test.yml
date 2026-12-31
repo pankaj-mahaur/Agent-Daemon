@@ -3,7 +3,7 @@ name: test
 # PRs and pushes to main get the lints only (about a minute). The tests do not run here: run
 # `npm run ci:local` before every push or PR (docs/contributing.md). The full matrix (the
 # whole suite on ubuntu, macOS and Windows, the memory install and state export/import
-# matrices, the real engine, the flows run) is in nightly.yml, which runs every night and on
+# matrices, the real engine) is in nightly.yml, which runs every night and on
 # demand (docs/testing.md, "CI").
 
 on:

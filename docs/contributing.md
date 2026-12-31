@@ -336,7 +336,7 @@ Body should explain **why**, not what. The diff shows what. Add an entry under `
 - Fill in the pull request template: what changed, why, how you tested it, and the checklist
 - Open PRs early as drafts if you want feedback
 - Squash-merge into `main` (we prefer linear history); only maintainers merge
-- **The tests run on your machine, not on GitHub's PR checks.** Run `npm run ci:local` (in `runtime/`) before every push or PR: it is the gate. A PR's GitHub checks are only `lint` and `skills-lint` (about a minute). The full matrix (the whole suite on Ubuntu / macOS / Windows × Node 22, the memory install jobs on Node 22.16 and 24, the state export / import jobs, the real engine, the flows run) runs every night and on demand (`nightly.yml`) and opens a `nightly-ci` issue when it fails. The full list: [testing.md](testing.md#ci).
+- **The tests run on your machine, not on GitHub's PR checks.** Run `npm run ci:local` (in `runtime/`) before every push or PR: it is the gate. A PR's GitHub checks are only `lint` and `skills-lint` (about a minute). The full matrix (the whole suite on Ubuntu / macOS / Windows × Node 22, the memory install jobs on Node 22.16 and 24, the state export / import jobs, the real engine) runs every night and on demand (`nightly.yml`) and opens a `nightly-ci` issue when it fails. The full list: [testing.md](testing.md#ci).
 - Public copy: run the claims lint (see [The lints](#the-lints)).
 - Before pushing, run `npm run ci:local`; the [`ad-ci-readiness`](../.claude/skills/ad-ci-readiness/SKILL.md) project skill mirrors the CI pipeline on your machine and in a Linux container, and holds the release-readiness checklist.
 
