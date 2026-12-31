@@ -96,6 +96,21 @@ test("the helpers stay bounded", () => {
   assert.equal(writtenOnLine("echo hi > other.sh; bash x.sh", "x.sh"), "");
 });
 
+test("a long run of spaces in $(echo …) doesn't use up the check's time", () => {
+  const gap = " ".repeat(20000);
+  for (const o of OSES) for (const line of [`ls $(echo ${gap};true); rm -rf ~/.claude`, `ls $(echo a${gap}b) \`echo ${gap}\`; D=.cl; rm -rf ~/"$D"aude`]) assert.equal(decide(o, line), "deny", o.platform);
+});
+
+test("spaces the shell doesn't split at (no-break space and the like) never stop the check", () => {
+  for (const gap of ["\u{A0}", "\u{2003}", "\u{3000}", "\u{FEFF}", "\v", "\f"]) {
+    for (const o of OSES) {
+      assert.equal(decide(o, gap), null);
+      assert.equal(decide(o, `ls${gap}-la`), null);
+      assert.equal(decide(o, `ls${gap}-la; rm -rf ~/.claude`), "deny");
+    }
+  }
+});
+
 test("a Windows home folder with a `$` in its name: both spellings are judged, the stricter answer wins", () => {
   const win = OSES.find((o) => o.platform === "win32");
   for (const [home, line] of [

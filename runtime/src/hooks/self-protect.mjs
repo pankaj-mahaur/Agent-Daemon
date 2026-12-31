@@ -282,7 +282,8 @@ function wordSpans(t, ps) {
     const start = i;
     let v = "";
     let sub = false;
-    while (i < n && !/[\s;|&()<>]/.test(t[i])) {
+    // Ends at what the loop above skips, no more: with \s here a no-break space ended a word that never began, and the loop had no end.
+    while (i < n && !/[ \t\r\n;|&()<>]/.test(t[i])) {
       const ch = t[i];
       if (ch === esc && t[i + 1] === "\n") {
         i += 2;
@@ -1153,12 +1154,8 @@ function judgeText(text, ctx, via, depth, joined = false) {
   // A path built from parts (`D=.cl; rm -rf ~/${D}aude`, `printf -v p '%s' ~/.claude`, `p=$(echo ~/.cl)aude`): the line with
   // its known parts filled in is judged once more, deny only.
   if (ctx.state && !ps && !ctx.rewritten) {
-    // A Windows home folder is filled in both ways: as written, and with forward slashes, as Git Bash expands ~ (the filled-in line
-    // is read as shell again, where a bare backslash is an escape and `rm -rf C:\Users\…` would name no folder). The stricter answer wins.
-    for (const home of new Set([ctx.homeDir, ctx.homeDir?.replaceAll("\\", "/")])) {
-      const filled = builtPathText(decoded, home);
-      if (filled) out = worst(out, denyOnly(judgeText(filled, { ...ctx, rewritten: true, top: filled }, via, depth + 1)));
-    }
+    const filled = builtPathText(decoded, ctx.fillHome ?? ctx.homeDir);
+    if (filled) out = worst(out, denyOnly(judgeText(filled, { ...ctx, rewritten: true, top: filled }, via, depth + 1)));
   }
   // A command held in a variable another program runs (GIT_PAGER, EDITOR…): judged as wrapped.
   for (const n of COMMAND_VARS) if (literals.has(n) && vars.set.has(n)) out = worst(out, judgeText(literals.get(n), ctx, [...via, n], depth + 1));
@@ -1368,7 +1365,8 @@ export function builtPathText(text, homeDir) {
   const vals = new Map();
   const fill = (s) =>
     String(s)
-      .replace(/\$\(\s*echo\s+([^()`$;|&]*?)\s*\)|`\s*echo\s+([^`$;|&]*?)\s*`/g, (_, a, b) => (a ?? b).split(/\s+/).map(unq).join(" "))
+      // (One class for words and spaces, trimmed after: a lazy group between two \s runs took seconds on a long run of spaces.)
+      .replace(/\$\(\s*echo\s([^()`$;|&]*)\)|`\s*echo\s([^`$;|&]*)`/g, (_, a, b) => (a ?? b).trim().split(/\s+/).map(unq).join(" "))
       .replace(/\$\{([A-Za-z_]\w*)\}|\$([A-Za-z_]\w*)/g, (m, a, b) => (vals.has(a ?? b) ? vals.get(a ?? b) : m));
   const events = [];
   for (const m of t.matchAll(/(?:^|[\s;&|(){}])(?:export\s+|local\s+|declare\s+(?:-\w+\s+)*)?([A-Za-z_]\w*)=((?:"[^"]*"|'[^']*'|\$\([^()]*\)|`[^`]*`|[^\s;&|<>()'"`])*)/g)) events.push({ at: m.index, name: m[1], raw: m[2], printf: null });
@@ -1837,7 +1835,19 @@ function selfProtectChecked(input, { host = "claude", platform = process.platfor
   const c = call.input?.command;
   if (Array.isArray(c) && c.length >= 3 && SHELL_PROGS.has(lower(programName(String(c[0])))) && isScriptFlag(String(c.at(-2))) && c.slice(1, -2).every((x) => /^[-+]/.test(String(x)) || /^(?:pipefail|errexit|nounset)$/.test(String(x)))) {
     const pwsh = /^(?:pwsh|powershell)$/.test(lower(programName(String(c[0]))));
-    return judgeText(String(c.at(-1)), { ...ctx, dialect: pwsh ? "powershell" : "bash" }, [], 0);
+    return judgeLine(String(c.at(-1)), { ...ctx, dialect: pwsh ? "powershell" : "bash" });
   }
-  return judgeText(text, ctx, [], 0);
+  return judgeLine(text, ctx);
+}
+
+/**
+ * The verdict on the whole line. With a Windows home folder a line that isn't denied is judged once more, a path built from parts
+ * filled in with forward slashes, as Git Bash expands ~ (that text is read as shell again, where a bare backslash is an escape and
+ * `rm -rf C:\Users\…` would name no folder). After the first pass and deny only: it can't cost the first pass time or soften it.
+ */
+function judgeLine(text, ctx) {
+  const first = judgeText(text, ctx, [], 0);
+  const fillHome = String(ctx.homeDir ?? "").replaceAll("\\", "/");
+  if (first?.decision === "deny" || fillHome === String(ctx.homeDir ?? "") || Date.now() > ctx.deadline) return first;
+  return worst(first, denyOnly(judgeText(text, { ...ctx, fillHome }, [], 0)));
 }
