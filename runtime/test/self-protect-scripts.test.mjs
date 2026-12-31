@@ -94,10 +94,16 @@ test("the helpers stay bounded", () => {
   assert.equal(builtPathText("ls -la", "/home/dev"), null);
   assert.equal(builtPathText(`${"a=1; ".repeat(70)}rm -rf $a`, "/home/dev"), null);
   assert.equal(writtenOnLine("echo hi > other.sh; bash x.sh", "x.sh"), "");
-  // A Windows home folder is filled in as Git Bash spells it: a bare backslash would be read as an escape.
-  assert.equal(builtPathText("p=$(echo ~/.cl)aude; rm -rf $p", "C:\\Users\\dev"), "p=C:/Users/dev/.claude; rm -rf C:/Users/dev/.claude");
-  // A `$` in the home folder's own name: filling it takes that home away from the count, and the new .claude still counts.
-  for (const line of ["b=x; printf -v D '%s' .claude; cd ~; rm -rf $D; ls C:/Users/a$b", "b=x; D=.cl; rm -rf ~/\"$D\"aude; ls 'C:/Users/a$b'"]) {
-    assert.match((builtPathText(line, "C:\\Users\\a$b") ?? "").replaceAll('"', ""), /rm -rf \S*\.claude/, line);
+});
+
+test("a Windows home folder with a `$` in its name: both spellings are judged, the stricter answer wins", () => {
+  const win = OSES.find((o) => o.platform === "win32");
+  for (const [home, line] of [
+    ["C:\\Users\\a$b", "b=x; printf -v D '%s' .claude; cd ~; rm -rf $D; ls C:/Users/a$b"],
+    ["C:\\Users\\a$b", "b=x; D=.cl; rm -rf ~/\"$D\"aude; ls 'C:/Users/a$b'"],
+    ["C:\\Users\\$b", "b=; printf -v D '%s' ~; rm -rf \"$D\"; ls C:/Users/$b"],
+    ["\\\\srv\\homes$\\dev", "D=~; rm -rf $D/.claude"],
+  ]) {
+    assert.equal(decide({ ...win, home, homeSh: home.replaceAll("\\", "/") }, line), "deny", `${home}: ${line}`);
   }
 });

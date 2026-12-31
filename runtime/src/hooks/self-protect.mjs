@@ -1153,8 +1153,12 @@ function judgeText(text, ctx, via, depth, joined = false) {
   // A path built from parts (`D=.cl; rm -rf ~/${D}aude`, `printf -v p '%s' ~/.claude`, `p=$(echo ~/.cl)aude`): the line with
   // its known parts filled in is judged once more, deny only.
   if (ctx.state && !ps && !ctx.rewritten) {
-    const filled = builtPathText(decoded, ctx.homeDir);
-    if (filled) out = worst(out, denyOnly(judgeText(filled, { ...ctx, rewritten: true, top: filled }, via, depth + 1)));
+    // A Windows home folder is filled in both ways: as written, and with forward slashes, as Git Bash expands ~ (the filled-in line
+    // is read as shell again, where a bare backslash is an escape and `rm -rf C:\Users\…` would name no folder). The stricter answer wins.
+    for (const home of new Set([ctx.homeDir, ctx.homeDir?.replaceAll("\\", "/")])) {
+      const filled = builtPathText(decoded, home);
+      if (filled) out = worst(out, denyOnly(judgeText(filled, { ...ctx, rewritten: true, top: filled }, via, depth + 1)));
+    }
   }
   // A command held in a variable another program runs (GIT_PAGER, EDITOR…): judged as wrapped.
   for (const n of COMMAND_VARS) if (literals.has(n) && vars.set.has(n)) out = worst(out, judgeText(literals.get(n), ctx, [...via, n], depth + 1));
@@ -1350,11 +1354,7 @@ function scriptFileRule(argv, prog, ctx, cwd, cwdKnown, decoded, via, depth, sta
 export function builtPathText(text, homeDir) {
   const t = String(text);
   if (t.length > SCRIPT_MAX || !/[$`]|''|""/.test(t)) return null;
-  // A Windows home folder goes in with forward slashes, as Git Bash expands ~: the filled-in line is read as shell
-  // again, where a bare backslash is an escape and `rm -rf C:\Users\…` would name no folder.
-  const slashed = (w) => (homeDir?.includes("\\") ? w.replaceAll("\\", "/") : w);
-  const homeSh = homeDir ? slashed(homeDir) : homeDir;
-  const home = (w) => (homeSh ? w.replace(/^~(?=\/|$)/, () => homeSh) : w);
+  const home = (w) => (homeDir ? w.replace(/^~(?=\/|$)/, homeDir) : w);
   // A word as the shell reads it: quotes dropped, an unquoted leading ~ made the home folder.
   const unq = (w) => {
     let out = "";
@@ -1385,11 +1385,8 @@ export function builtPathText(text, homeDir) {
   const out = fill(t).replace(/(?<=[^\s'"])(?:''|"")(?=[^\s'"])/g, "");
   if (out === t) return null;
   // Only a line whose filled-in text names a protected folder (or the home folder) that the text itself didn't: the rest is judged as it is.
-  // The two counts are compared apart: filling a `$` inside a home folder's own name takes one home away, which must not hide a new .claude.
-  const bare = (x) => x.replace(/['"]/g, "");
-  const dots = (x) => (bare(x).match(/\.(?:claude|codex|config|agent-daemon)(?![\w-])/g) ?? []).length;
-  const homes = (x) => (homeSh ? slashed(bare(x)).split(homeSh).length - 1 : 0);
-  return dots(out) > dots(t) || homes(out) > homes(t) ? out : null;
+  const named = (x0) => { const x = x0.replace(/['"]/g, ""); return (x.match(/\.(?:claude|codex|config|agent-daemon)(?![\w-])/g) ?? []).length + (homeDir ? x.split(homeDir).length - 1 : 0); };
+  return named(out) > named(t) ? out : null;
 }
 
 /** Code that can start a process (an ad mention in code without one is text the code edits). */
